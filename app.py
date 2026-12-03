@@ -1,7 +1,6 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-import plotly.graph_objects as go
 from supabase import create_client
 import hashlib
 from datetime import datetime, date, timedelta
@@ -18,7 +17,7 @@ except Exception:
     PDF_AVAILABLE = False
 
 # =========================================================================
-# إعدادات الصفحة والتنسيق العام (هوية بصرية موحدة + PWA + إصلاح عرض الموبايل)
+# إعدادات الصفحة والتنسيق العام (هوية بصرية موحدة + PWA + استجابة الموبايل)
 # =========================================================================
 st.set_page_config(
     page_title="معامل أ.د/ أسامة عبدالمتعال",
@@ -33,9 +32,7 @@ st.markdown("""
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="المخازن">
-<meta name="application-name" content="المخازن">
 <link rel="manifest" href="./app/static/manifest.json">
-<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/MohamedElnosary/osama-lab-erp/main/static/lab-logo.png">
 
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
@@ -82,7 +79,6 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     padding: 0 !important;
 }
 
-/* الجدول الموحد النظيف مع دعم تلوين الصف بالكامل */
 .unified-tbl {
     width: 100%;
     border-collapse: separate;
@@ -133,7 +129,6 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     filter: brightness(0.98);
 }
 
-/* خلايا الصفوف التفاعلية */
 .tbl-hdr-cell {
     background: linear-gradient(90deg, #0e4d92 0%, #0284c7 100%);
     color: #ffffff;
@@ -161,7 +156,6 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     word-break: break-word;
 }
 
-/* التبويبات كأزرار واضحة وكبيرة وبخط عريض في كل صفحات البرنامج */
 .stTabs [data-baseweb="tab-list"] {
     gap: 10px !important;
     flex-wrap: wrap !important;
@@ -299,9 +293,6 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     border: 1px solid #bae6fd;
 }
 
-/* =====================================================================
-   تنسيق القائمة الجانبية الاحترافي (كروت تنقل عريضة وخط كبير)
-   ===================================================================== */
 [data-testid="stSidebar"] {
     background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;
     border-left: 2px solid #93c5fd !important;
@@ -362,7 +353,6 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     color: #ffffff !important;
 }
 
-/* إصلاحات عرض الموبايل لتجنب التداخل أو العمود الجانبي أو قص النص */
 @media (max-width: 768px) {
     .main .block-container {
         padding-left: 0.65rem !important;
@@ -440,9 +430,6 @@ def df_to_styled_table(df: pd.DataFrame):
         rows_data.append(["" if pd.isna(row[c]) else str(row[c]) for c in df.columns])
     render_styled_table(headers, rows_data)
 
-# =========================================================================
-# دالة توليد ملف PDF عام للتقارير والطلبيات وأذونات الصرف
-# =========================================================================
 @st.cache_resource
 def get_arabic_font_path():
     font_path = "/tmp/Amiri-Regular.ttf"
@@ -468,10 +455,16 @@ def _ascii_safe(text: str) -> str:
 
 def generate_pdf_report(df_rep: pd.DataFrame, report_title: str, subtitle_info: str = "") -> bytes:
     if df_rep is None or df_rep.empty:
-        return b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<< /Root 1 0 R >>\n%%EOF"
+        return b"%PDF-1.4
+1 0 obj<<>>endobj
+trailer<< /Root 1 0 R >>
+%%EOF"
 
     if not PDF_AVAILABLE:
-        txt_payload = f"{report_title}\n{subtitle_info}\n\n" + df_rep.to_string(index=False)
+        txt_payload = f"{report_title}
+{subtitle_info}
+
+" + df_rep.to_string(index=False)
         return _ascii_safe(txt_payload).encode("latin1", errors="replace")
 
     font_path = get_arabic_font_path()
@@ -558,9 +551,6 @@ def render_export_buttons(df_export: pd.DataFrame, base_filename: str, report_ti
             key=f"{key_prefix}_pdf"
         )
 
-# =========================================================================
-# الاتصال بقاعدة البيانات السحابية Supabase
-# =========================================================================
 @st.cache_resource
 def init_supabase():
     url = st.secrets["SUPABASE_URL"]
@@ -569,7 +559,7 @@ def init_supabase():
 
 try:
     supabase = init_supabase()
-except Exception as e:
+except Exception:
     st.error("⚠️ لم يتم ضبط مفاتيح الاتصال بقاعدة البيانات (Secrets) بعد.")
     st.stop()
 
@@ -1052,8 +1042,11 @@ with st.sidebar:
         st.rerun()
 
 def get_df(table_name, select_query="*"):
-    res = supabase.table(table_name).select(select_query).order("id").execute()
-    return pd.DataFrame(res.data) if res.data else pd.DataFrame()
+    try:
+        res = supabase.table(table_name).select(select_query).order("id").execute()
+        return pd.DataFrame(res.data) if res.data else pd.DataFrame()
+    except Exception:
+        return pd.DataFrame()
 
 def format_coverage_duration(tests_qty: float, monthly_rate: float) -> str:
     if monthly_rate <= 0:
@@ -1564,9 +1557,12 @@ elif selected_page == "🏢 المخزن الرئيسي":
                     continue
                 sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
                 tot_val = float(r["tests_available"]) * float(b["unit_price_per_test"])
+                m_info = b.get("manufacturer_name") or "-"
+                d_info = b.get("device_code") or "-"
                 det_rows.append([
                     (it['name'], "color:#0e4d92; font-weight:800;"),
                     b["suppliers"]["name"],
+                    f"{m_info} ({d_info})" if m_info != "-" or d_info != "-" else "-",
                     b["lot_number"],
                     b["expiry_date"],
                     f"{float(r['kits_available']):,.0f}",
@@ -1577,7 +1573,8 @@ elif selected_page == "🏢 المخزن الرئيسي":
                 ])
             det_headers = [
                 "الصنف",
-                "الشركة الموردة",
+                "المورد",
+                "الشركة المصنعة (الجهاز)",
                 "رقم التشغيلة",
                 "تاريخ الصلاحية",
                 "العلب المتاحة",
@@ -1591,7 +1588,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
         with tab3:
             st.markdown("<h3 class='section-center-title'>🛠️ استرجاع للمورد / إعدام / تحديث الجرد الدوري</h3>", unsafe_allow_html=True)
             inv_choice_labels = [
-                f"{r['batches']['items']['name']} — شركة: {r['batches']['suppliers']['name']} | تشغيلة: {r['batches']['lot_number']} | المتاح: {int(r['kits_available'])} {r['batches']['items']['unit_name']} | الصلاحية: {r['batches']['expiry_date']}"
+                f"{r['batches']['items']['name']} — مورد: {r['batches']['suppliers']['name']} | تشغيلة: {r['batches']['lot_number']} | المتاح: {int(r['kits_available'])} {r['batches']['items']['unit_name']} | الصلاحية: {r['batches']['expiry_date']}"
                 for r in rows
             ]
             sel_inv_idx = st.selectbox("اختر الصنف والتشغيلة من المخزن الرئيسي:", range(len(rows)), format_func=lambda i: inv_choice_labels[i], key="m_act_inv_sel")
@@ -1688,7 +1685,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
                         st.rerun()
 
 # =========================================================================
-# 6. شاشة: الطلبيات
+# 6. شاشة: الطلبيات (مرتبطة بالشركات المصنعة وأكواد الأجهزة والنسب المئوية)
 # =========================================================================
 elif selected_page == "↳ 🛒 الطلبيات":
     render_page_header("🛒 الطلبيات")
@@ -1696,6 +1693,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
     items_df = get_df("items")
     locs_df = get_df("locations")
     rates_df = get_df("location_consumption_rates")
+    sups_df = get_df("suppliers")
+    alloc_df = get_df("item_manufacturer_allocations")
     
     f1, f2, f3 = st.columns(3)
     with f1:
@@ -1723,7 +1722,12 @@ elif selected_page == "↳ 🛒 الطلبيات":
         if r.get("batches"):
             iid = r["batches"]["item_id"]
             stock_by_item[iid] = stock_by_item.get(iid, 0) + float(r["tests_available"])
-    
+
+    sup_name_map = {}
+    if not sups_df.empty:
+        for _, sr in sups_df.iterrows():
+            sup_name_map[int(sr["id"])] = str(sr["name"])
+
     order_rows = []
     for _, it in items_df.iterrows():
         iid = int(it["id"])
@@ -1750,15 +1754,35 @@ elif selected_page == "↳ 🛒 الطلبيات":
             unit_label = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
             
             if deficit > 0:
-                order_rows.append({
-                    "الصنف": str(it["name"]),
-                    "التصنيف": str(it_cat_ar),
-                    "الاستهلاك الشهري": float(rate),
-                    f"الاحتياج لـ {months_cover} شهور": float(needed_total),
-                    stock_col_title: float(current_stock),
-                    "العجز المطلوب شراؤه": float(deficit),
-                    "الوحدة": str(unit_label)
-                })
+                item_allocs = alloc_df[alloc_df["item_id"] == iid] if not alloc_df.empty else pd.DataFrame()
+                if not item_allocs.empty:
+                    for _, al in item_allocs.iterrows():
+                        pct_val = float(al.get("order_percentage") or 0)
+                        m_name = str(al.get("manufacturer_name") or "-")
+                        d_code = str(al.get("device_code") or "-")
+                        sup_n = sup_name_map.get(int(al["supplier_id"]), "-") if pd.notna(al.get("supplier_id")) else "-"
+                        share_qty = round(deficit * (pct_val / 100.0), 1)
+                        order_rows.append({
+                            "الصنف": str(it["name"]),
+                            "التصنيف": str(it_cat_ar),
+                            "المورد": sup_n,
+                            "الشركة المصنعة": m_name,
+                            "كود الجهاز": d_code,
+                            "النسبة %": f"{pct_val:g}%",
+                            "الكمية المطلوبة (حسب النسبة)": float(share_qty),
+                            "الوحدة": str(unit_label)
+                        })
+                else:
+                    order_rows.append({
+                        "الصنف": str(it["name"]),
+                        "التصنيف": str(it_cat_ar),
+                        "المورد": "-",
+                        "الشركة المصنعة": "-",
+                        "كود الجهاز": "-",
+                        "النسبة %": "100%",
+                        "الكمية المطلوبة (حسب النسبة)": float(deficit),
+                        "الوحدة": str(unit_label)
+                    })
     
     if order_rows:
         st.markdown("<br>", unsafe_allow_html=True)
@@ -1766,10 +1790,11 @@ elif selected_page == "↳ 🛒 الطلبيات":
         ord_headers = [
             "الصنف",
             "التصنيف",
-            "الاستهلاك الشهري",
-            f"الاحتياج ({months_cover} شهور)",
-            stock_col_title,
-            "العجز المطلوب شراؤه",
+            "المورد",
+            "الشركة المصنعة",
+            "كود الجهاز",
+            "النسبة %",
+            "الكمية المطلوبة",
             "الوحدة"
         ]
         styled_ord_rows = []
@@ -1777,10 +1802,11 @@ elif selected_page == "↳ 🛒 الطلبيات":
             styled_ord_rows.append([
                 (r_item["الصنف"], "color:#0e4d92; font-weight:800;"),
                 r_item["التصنيف"],
-                f"{r_item['الاستهلاك الشهري']:,.0f}",
-                f"{r_item[f'الاحتياج لـ {months_cover} شهور']:,.0f}",
-                f"{r_item[stock_col_title]:,.0f}",
-                (f"{r_item['العجز المطلوب شراؤه']:,.0f}", "color:#dc2626; font-weight:800;"),
+                r_item["المورد"],
+                (r_item["الشركة المصنعة"], "font-weight:800;"),
+                r_item["كود الجهاز"],
+                (r_item["النسبة %"], "color:#0284c7; font-weight:800;"),
+                (f"{r_item['الكمية المطلوبة (حسب النسبة)']:,.0f}", "color:#dc2626; font-weight:800;"),
                 (r_item["الوحدة"], "color:#0d9488; font-weight:800;")
             ])
         render_styled_table(ord_headers, styled_ord_rows)
@@ -1798,13 +1824,14 @@ elif selected_page == "↳ 🛒 الطلبيات":
         st.success("✅ لا يوجد عجز مطلوب شراؤه بناءً على الفلاتر والمدة المحددة!")
 
 # =========================================================================
-# 7. شاشة: إضافة فاتورة + تعديل فاتورة
+# 7. شاشة: إضافة فاتورة + تعديل فاتورة (مرتبطة بالشركة المصنعة وكود الجهاز)
 # =========================================================================
 elif selected_page == "↳ 📥 إضافة فاتورة":
     render_page_header("📥 إضافة فاتورة")
     
     items_df = get_df("items")
     suppliers_df = get_df("suppliers")
+    alloc_df = get_df("item_manufacturer_allocations")
     
     if items_df.empty or suppliers_df.empty:
         st.warning("⚠️ برجاء إضافة الأصناف والشركات أولاً من صفحة '⚙️ التكويد'.")
@@ -1818,6 +1845,17 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                 
                 sup_choice = st.selectbox("الشركة الموردة", suppliers_df["name"].tolist(), key="add_inv_sup_sel")
                 selected_sup = suppliers_df[suppliers_df["name"] == sup_choice].iloc[0]
+
+                item_allocs = alloc_df[alloc_df["item_id"] == int(selected_item["id"])] if not alloc_df.empty else pd.DataFrame()
+                m_suggestions = sorted(list({str(x) for x in item_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
+                m_choice_preset = st.selectbox("الشركة المصنعة (اختيار سريع)", ["إدخال يدوي"] + m_suggestions, key="add_inv_m_preset")
+                default_m_val = "" if m_choice_preset == "إدخال يدوي" else m_choice_preset
+                manufacturer_name = st.text_input("الشركة المصنعة (مثال: أكون، أبون)", value=default_m_val, key="add_inv_m_name")
+
+                d_suggestions = sorted(list({str(x) for x in item_allocs["device_code"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
+                d_choice_preset = st.selectbox("كود الجهاز (اختيار سريع)", ["إدخال يدوي"] + d_suggestions, key="add_inv_d_preset")
+                default_d_val = "" if d_choice_preset == "إدخال يدوي" else d_choice_preset
+                device_code = st.text_input("كود الجهاز (مثال: CX4، Mindray)", value=default_d_val, key="add_inv_d_code")
                 
                 lot_number = st.text_input("رقم التشغيلة (Lot Number)", key="add_inv_lot")
                 expiry_date = st.date_input("تاريخ الصلاحية", min_value=date.today(), key="add_inv_exp")
@@ -1836,7 +1874,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                 if not lot_number.strip():
                     st.error("برجاء إدخال رقم التشغيلة.")
                 else:
-                    batch_insert = supabase.table("batches").insert({
+                    batch_payload = {
                         "item_id": int(selected_item["id"]),
                         "supplier_id": int(selected_sup["id"]),
                         "lot_number": lot_number.strip(),
@@ -1847,7 +1885,15 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                         "initial_kits": int(kits_qty),
                         "received_date": str(rec_date),
                         "created_by": user["id"]
-                    }).execute()
+                    }
+                    try:
+                        batch_insert = supabase.table("batches").insert({
+                            **batch_payload,
+                            "manufacturer_name": manufacturer_name.strip(),
+                            "device_code": device_code.strip()
+                        }).execute()
+                    except Exception:
+                        batch_insert = supabase.table("batches").insert(batch_payload).execute()
                     
                     new_batch_id = batch_insert.data[0]["id"]
                     supabase.table("inventory").insert({
@@ -1860,7 +1906,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                         user,
                         "إضافة فاتورة",
                         "إضافة فاتورة",
-                        f"إضافة {kits_qty} {selected_item['unit_name']} ({total_tests} {sub_u}) من صنف ({selected_item['name']}) شركة ({selected_sup['name']}) تشغيلة ({lot_number.strip()})",
+                        f"إضافة {kits_qty} {selected_item['unit_name']} ({total_tests} {sub_u}) من صنف ({selected_item['name']}) مورد ({selected_sup['name']}) مصنع ({manufacturer_name.strip() or '-'}) جهاز ({device_code.strip() or '-'}) تشغيلة ({lot_number.strip()})",
                         "المخزن الرئيسي"
                     )
                     st.success(f"🎉 تم إضافة {kits_qty} {selected_item['unit_name']} ({total_tests} {sub_u}) بنجاح إلى المخزن الرئيسي!")
@@ -1884,6 +1930,8 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                     with st.container(border=True):
                         ec1, ec2 = st.columns(2)
                         upd_lot = ec1.text_input("رقم التشغيلة (Lot Number)", value=target_b["lot_number"], key=f"eb_lot_{target_b_id}")
+                        upd_m_name = ec2.text_input("الشركة المصنعة", value=target_b.get("manufacturer_name") or "", key=f"eb_mn_{target_b_id}")
+                        upd_d_code = ec1.text_input("كود الجهاز", value=target_b.get("device_code") or "", key=f"eb_dc_{target_b_id}")
                         try:
                             init_exp_d = datetime.strptime(target_b["expiry_date"], "%Y-%m-%d").date()
                         except Exception:
@@ -1905,7 +1953,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                                 st.error("❌ برجاء إدخال رقم التشغيلة.")
                             else:
                                 new_kit_p = float(upd_u_price) * int(upd_tpk)
-                                supabase.table("batches").update({
+                                upd_b_payload = {
                                     "lot_number": upd_lot.strip(),
                                     "expiry_date": str(upd_exp),
                                     "tests_per_kit": int(upd_tpk),
@@ -1913,7 +1961,15 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                                     "kit_price": new_kit_p,
                                     "initial_kits": int(upd_kits),
                                     "received_date": str(upd_rec)
-                                }).eq("id", target_b_id).execute()
+                                }
+                                try:
+                                    supabase.table("batches").update({
+                                        **upd_b_payload,
+                                        "manufacturer_name": upd_m_name.strip(),
+                                        "device_code": upd_d_code.strip()
+                                    }).eq("id", target_b_id).execute()
+                                except Exception:
+                                    supabase.table("batches").update(upd_b_payload).eq("id", target_b_id).execute()
 
                                 m_inv_list = supabase.table("inventory").select("*").eq("location_id", 1).eq("batch_id", target_b_id).execute().data or []
                                 if m_inv_list:
@@ -2676,13 +2732,14 @@ elif selected_page == "📈 التقارير":
                 st.info("لا توجد سجلات مطابقة للفلاتر المختارة.")
 
 # =========================================================================
-# 13. التكويد
+# 13. التكويد (يشمل الأصناف + الشركات المصنعة وكود الجهاز والنسب + الشركات الموردة + المخازن الفرعية)
 # =========================================================================
 elif selected_page == "⚙️ التكويد":
     render_page_header("⚙️ التكويد")
     
-    st1, st2, st3 = st.tabs([
-        "🧪 الأصناف ومعدلات استهلاكها لكل فرع/وحدة", 
+    st1, st2, st3, st4 = st.tabs([
+        "🧪 الأصناف ومعدلات استهلاكها", 
+        "🏭 الشركات المصنعة وكود الجهاز والنسب",
         "🏢 الشركات الموردة", 
         "🏥 المخازن الفرعية والوحدات"
     ])
@@ -2696,7 +2753,7 @@ elif selected_page == "⚙️ التكويد":
         with st.expander("➕ إضافة صنف جديد وربطه بالمخازن الفرعية والوحدات", expanded=True):
             with st.container(border=True):
                 c1, c2 = st.columns(2)
-                i_name = c1.text_input("اسم الصنف / التحليل (مثال: ALT أو Gloves أو Syringe)", key="new_i_name")
+                i_name = c1.text_input("اسم الصنف / التحليل (مثال: ALT أو H. Pylori)", key="new_i_name")
                 i_cat = c2.selectbox("التصنيف", ["reagent", "consumable"], format_func=lambda x: "محاليل وكواشف (Reagent)" if x == "reagent" else "مستهلكات طبية (Consumable)", key="new_i_cat")
                 i_unit = c1.text_input("وحدة التوريد الكبرى (مثال: علبة، باكيت، راك)", value="علبة", key="new_i_unit")
                 i_sub = c2.text_input("وحدة القياس الصغرى (مثال: اختبار، سرنجة، جوانتي)", value="اختبار", key="new_i_sub")
@@ -2894,6 +2951,85 @@ elif selected_page == "⚙️ التكويد":
             df_to_styled_table(pd.DataFrame(summary_items_list))
 
     with st2:
+        st.subheader("🏭 الشركات المصنعة وكود الجهاز ونسب توزيع الطلبيات")
+        items_df_m = get_df("items")
+        sups_df_m = get_df("suppliers")
+        alloc_df_m = get_df("item_manufacturer_allocations")
+
+        if items_df_m.empty:
+            st.warning("⚠️ برجاء إضافة الأصناف أولاً من تبويب 'الأصناف ومعدلات استهلاكها'.")
+        else:
+            sel_m_item_name = st.selectbox("🧪 اختر الصنف:", items_df_m["name"].tolist(), key="m_alloc_item_sel")
+            cur_m_item_id = int(items_df_m[items_df_m["name"] == sel_m_item_name].iloc[0]["id"])
+
+            with st.container(border=True):
+                am1, am2, am3 = st.columns(3)
+                m_manuf_name = am1.text_input("الشركة المصنعة (مثال: أكون، أبون):", key="new_m_manuf_inp")
+                m_dev_code = am2.text_input("كود الجهاز (مثال: CX4، Mindray):", key="new_m_dev_inp")
+                m_pct_val = am3.number_input("نسبة الطلبية (%):", min_value=0.0, max_value=100.0, value=50.0, step=5.0, key="new_m_pct_inp")
+
+                sup_names_m = ["بدون تحديد مورد"] + (sups_df_m["name"].tolist() if not sups_df_m.empty else [])
+                m_sup_choice = st.selectbox("المورد المرتبط (اختياري):", sup_names_m, key="new_m_sup_sel")
+
+                if st.button("➕ إضافة نسبة وشركة مصنعة للصنف", type="primary", key="add_m_alloc_btn"):
+                    if not m_manuf_name.strip():
+                        st.error("❌ برجاء إدخال اسم الشركة المصنعة.")
+                    else:
+                        s_id_val = None
+                        if m_sup_choice != "بدون تحديد مورد" and not sups_df_m.empty:
+                            s_id_val = int(sups_df_m[sups_df_m["name"] == m_sup_choice].iloc[0]["id"])
+                        try:
+                            supabase.table("item_manufacturer_allocations").insert({
+                                "item_id": cur_m_item_id,
+                                "supplier_id": s_id_val,
+                                "manufacturer_name": m_manuf_name.strip(),
+                                "device_code": m_dev_code.strip(),
+                                "order_percentage": float(m_pct_val)
+                            }).execute()
+                            log_user_action(
+                                user,
+                                "إضافة نسبة شركة مصنعة",
+                                "التكويد",
+                                f"إضافة ({m_manuf_name.strip()}) جهاز ({m_dev_code.strip() or '-'}) بنسبة ({m_pct_val:g}%) لصنف ({sel_m_item_name})",
+                                ""
+                            )
+                            st.success("✅ تم حفظ الشركة المصنعة وكود الجهاز والنسبة بنجاح!")
+                            st.rerun()
+                        except Exception:
+                            st.error("⚠️ تأكد من إنشاء جدول item_manufacturer_allocations في Supabase أولاً.")
+
+            cur_item_allocs = alloc_df_m[alloc_df_m["item_id"] == cur_m_item_id] if not alloc_df_m.empty else pd.DataFrame()
+            if not cur_item_allocs.empty:
+                st.markdown(f"#### 📋 النسب والشركات المصنعة المسجلة لصنف ({sel_m_item_name})")
+                sup_map_m = {int(r["id"]): str(r["name"]) for _, r in sups_df_m.iterrows()} if not sups_df_m.empty else {}
+                a_rows_m = []
+                total_pct_sum = 0.0
+                for _, ar in cur_item_allocs.iterrows():
+                    p_v = float(ar.get("order_percentage") or 0)
+                    total_pct_sum += p_v
+                    s_n = sup_map_m.get(int(ar["supplier_id"]), "-") if pd.notna(ar.get("supplier_id")) else "-"
+                    a_rows_m.append([
+                        str(ar.get("manufacturer_name") or "-"),
+                        str(ar.get("device_code") or "-"),
+                        s_n,
+                        f"{p_v:g}%"
+                    ])
+                render_styled_table(["الشركة المصنعة", "كود الجهاز", "المورد", "النسبة %"], a_rows_m)
+                st.info(f"📊 إجمالي النسب المسجلة لهذا الصنف: **{total_pct_sum:g}%**")
+
+                del_alloc_opts = [
+                    f"#{int(ar['id'])} | {ar.get('manufacturer_name') or '-'} ({ar.get('device_code') or '-'}) — {float(ar.get('order_percentage') or 0):g}%"
+                    for _, ar in cur_item_allocs.iterrows()
+                ]
+                sel_del_a_idx = st.selectbox("اختر سطراً لحذفه:", range(len(del_alloc_opts)), format_func=lambda i: del_alloc_opts[i], key="del_m_alloc_sel")
+                if st.button("🗑️ حذف السطر المختار", key="del_m_alloc_btn"):
+                    target_a_id = int(cur_item_allocs.iloc[sel_del_a_idx]["id"])
+                    supabase.table("item_manufacturer_allocations").delete().eq("id", target_a_id).execute()
+                    log_user_action(user, "حذف نسبة شركة مصنعة", "التكويد", f"حذف سطر #{target_a_id} من صنف ({sel_m_item_name})", "")
+                    st.success("🗑️ تم حذف السطر بنجاح!")
+                    st.rerun()
+
+    with st3:
         with st.expander("➕ إضافة شركة موردة جديدة", expanded=True):
             with st.container(border=True):
                 s_name = st.text_input("اسم الشركة الموردة (مثال: Roche, Abbott, Mindray)", key="add_s_name_inp")
@@ -2950,7 +3086,7 @@ elif selected_page == "⚙️ التكويد":
             disp_sups.columns = ["الكود", "اسم الشركة", "بيانات التواصل"]
             df_to_styled_table(disp_sups)
 
-    with st3:
+    with st4:
         st.subheader("🏥 إدارة المخازن الفرعية ووحدات المعمل")
         LOC_TYPE_LABELS = {
             "branch": "فرع خارجي (مخزن فرعي)",
@@ -3074,7 +3210,9 @@ elif selected_page == "👥 إدارة المستخدمين والصلاحيات
                             f"إنشاء حساب ({u_name.strip()}) باسم ({f_name.strip()}) بصلاحية ({ROLE_LABELS.get(u_role, u_role)})",
                             u_loc
                         )
-                        st.success(f"🎉 تم إنشاء الحساب! ابعت للموظف البيانات دي:\n- **اسم الدخول:** `{u_name.strip()}`\n- **كلمة المرور:** `{u_pass}`")
+                        st.success(f"🎉 تم إنشاء الحساب! ابعت للموظف البيانات دي:
+- **اسم الدخول:** `{u_name.strip()}`
+- **كلمة المرور:** `{u_pass}`")
                         st.rerun()
                     except Exception:
                         st.error("اسم المستخدم ده موجود قبل كده، اختار اسم تاني.")
