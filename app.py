@@ -3028,17 +3028,56 @@ elif selected_page == "⚙️ التكويد":
                 render_styled_table(["الشركة المصنعة", "كود الجهاز", "المورد", "النسبة %"], a_rows_m)
                 st.info(f"📊 إجمالي النسب المسجلة لهذا الصنف: **{total_pct_sum:g}%**")
 
-                del_alloc_opts = [
+                alloc_opts = [
                     f"#{int(ar['id'])} | {ar.get('manufacturer_name') or '-'} ({ar.get('device_code') or '-'}) — {float(ar.get('order_percentage') or 0):g}%"
                     for _, ar in cur_item_allocs.iterrows()
                 ]
-                sel_del_a_idx = st.selectbox("اختر سطراً لحذفه:", range(len(del_alloc_opts)), format_func=lambda i: del_alloc_opts[i], key="del_m_alloc_sel")
-                if st.button("🗑️ حذف السطر المختار", key="del_m_alloc_btn"):
-                    target_a_id = int(cur_item_allocs.iloc[sel_del_a_idx]["id"])
-                    supabase.table("item_manufacturer_allocations").delete().eq("id", target_a_id).execute()
-                    log_user_action(user, "حذف نسبة شركة مصنعة", "التكويد", f"حذف سطر #{target_a_id} من صنف ({sel_m_item_name})", "")
-                    st.success("🗑️ تم حذف السطر بنجاح!")
-                    st.rerun()
+                sel_alloc_idx = st.selectbox("اختر سطراً لتعديله أو حذفه:", range(len(alloc_opts)), format_func=lambda i: alloc_opts[i], key="edit_del_m_alloc_sel")
+                target_alloc_row = cur_item_allocs.iloc[sel_alloc_idx]
+                target_a_id = int(target_alloc_row["id"])
+
+                with st.container(border=True):
+                    st.markdown("**✏️ تعديل السطر المختار:**")
+                    em1, em2, em3 = st.columns(3)
+                    upd_m_name = em1.text_input("الشركة المصنعة:", value=str(target_alloc_row.get("manufacturer_name") or ""), key=f"upd_m_manuf_{target_a_id}")
+                    upd_d_code = em2.text_input("كود الجهاز:", value=str(target_alloc_row.get("device_code") or ""), key=f"upd_m_dev_{target_a_id}")
+                    upd_pct_val = em3.number_input("نسبة الطلبية (%):", min_value=0.0, max_value=100.0, value=float(target_alloc_row.get("order_percentage") or 0.0), step=5.0, key=f"upd_m_pct_{target_a_id}")
+
+                    cur_sup_id = int(target_alloc_row["supplier_id"]) if pd.notna(target_alloc_row.get("supplier_id")) else None
+                    cur_sup_label = sup_map_m.get(cur_sup_id, "بدون تحديد مورد") if cur_sup_id else "بدون تحديد مورد"
+                    upd_sup_idx = sup_names_m.index(cur_sup_label) if cur_sup_label in sup_names_m else 0
+                    upd_sup_choice = st.selectbox("المورد المرتبط:", sup_names_m, index=upd_sup_idx, key=f"upd_m_sup_{target_a_id}")
+
+                    act_c1, act_c2 = st.columns(2)
+                    with act_c1:
+                        if st.button("💾 حفظ تعديل السطر المختار", type="primary", key=f"save_m_alloc_btn_{target_a_id}"):
+                            if not upd_m_name.strip():
+                                st.error("❌ برجاء إدخال اسم الشركة المصنعة.")
+                            else:
+                                new_s_id = None
+                                if upd_sup_choice != "بدون تحديد مورد" and not sups_df_m.empty:
+                                    new_s_id = int(sups_df_m[sups_df_m["name"] == upd_sup_choice].iloc[0]["id"])
+                                supabase.table("item_manufacturer_allocations").update({
+                                    "supplier_id": new_s_id,
+                                    "manufacturer_name": upd_m_name.strip(),
+                                    "device_code": upd_d_code.strip(),
+                                    "order_percentage": float(upd_pct_val)
+                                }).eq("id", target_a_id).execute()
+                                log_user_action(
+                                    user,
+                                    "تعديل نسبة شركة مصنعة",
+                                    "التكويد",
+                                    f"تعديل سطر #{target_a_id} لصنف ({sel_m_item_name}) -> ({upd_m_name.strip()}) جهاز ({upd_d_code.strip() or '-'}) بنسبة ({upd_pct_val:g}%)",
+                                    ""
+                                )
+                                st.success("✅ تم حفظ تعديل السطر بنجاح!")
+                                st.rerun()
+                    with act_c2:
+                        if st.button("🗑️ حذف السطر المختار", key=f"del_m_alloc_btn_{target_a_id}"):
+                            supabase.table("item_manufacturer_allocations").delete().eq("id", target_a_id).execute()
+                            log_user_action(user, "حذف نسبة شركة مصنعة", "التكويد", f"حذف سطر #{target_a_id} من صنف ({sel_m_item_name})", "")
+                            st.success("🗑️ تم حذف السطر بنجاح!")
+                            st.rerun()
 
     with st3:
         with st.expander("➕ إضافة شركة موردة جديدة", expanded=True):
