@@ -1859,14 +1859,14 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
 
                 item_allocs = alloc_df[alloc_df["item_id"] == int(selected_item["id"])] if not alloc_df.empty else pd.DataFrame()
                 m_suggestions = sorted(list({str(x) for x in item_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
-                m_choice_preset = st.selectbox("الشركة المصنعة (اختيار سريع)", ["إدخال يدوي"] + m_suggestions, key="add_inv_m_preset")
-                default_m_val = "" if m_choice_preset == "إدخال يدوي" else m_choice_preset
-                manufacturer_name = st.text_input("الشركة المصنعة (مثال: أكون، أبون)", value=default_m_val, key="add_inv_m_name")
+                m_options = m_suggestions if m_suggestions else ["-"]
+                manufacturer_sel = st.selectbox("الشركة المصنعة", m_options, key="add_inv_m_sel")
+                manufacturer_name = "" if manufacturer_sel == "-" else manufacturer_sel
 
                 d_suggestions = sorted(list({str(x) for x in item_allocs["device_code"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
-                d_choice_preset = st.selectbox("كود الجهاز (اختيار سريع)", ["إدخال يدوي"] + d_suggestions, key="add_inv_d_preset")
-                default_d_val = "" if d_choice_preset == "إدخال يدوي" else d_choice_preset
-                device_code = st.text_input("كود الجهاز (مثال: CX4، Mindray)", value=default_d_val, key="add_inv_d_code")
+                d_options = d_suggestions if d_suggestions else ["-"]
+                device_sel = st.selectbox("كود الجهاز", d_options, key="add_inv_d_sel")
+                device_code = "" if device_sel == "-" else device_sel
                 
                 lot_number = st.text_input("رقم التشغيلة (Lot Number)", key="add_inv_lot")
                 expiry_date = st.date_input("تاريخ الصلاحية", min_value=date.today(), key="add_inv_exp")
