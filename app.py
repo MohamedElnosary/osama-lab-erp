@@ -414,7 +414,7 @@ def render_styled_table(headers: list, rows_data: list, row_bg_colors: list = No
             else:
                 raw_txt = cell_val
                 style_str = ""
-            safe_txt = str(raw_txt) if raw_txt is not None else ""
+            safe_txt = "" if (raw_txt is None or str(raw_txt).strip() == "None") else str(raw_txt)
             tds_list.append(f'<td style="background-color:{bg_color}; {style_str}">{safe_txt}</td>')
         trs_list.append("<tr>" + "".join(tds_list) + "</tr>")
 
@@ -455,16 +455,12 @@ def _ascii_safe(text: str) -> str:
 
 def generate_pdf_report(df_rep: pd.DataFrame, report_title: str, subtitle_info: str = "") -> bytes:
     if df_rep is None or df_rep.empty:
-        return b"%PDF-1.4
-1 0 obj<<>>endobj
-trailer<< /Root 1 0 R >>
-%%EOF"
+        return b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<< /Root 1 0 R >>\n%%EOF"
+
+    df_clean = df_rep.fillna("-")
 
     if not PDF_AVAILABLE:
-        txt_payload = f"{report_title}
-{subtitle_info}
-
-" + df_rep.to_string(index=False)
+        txt_payload = f"{report_title}\n{subtitle_info}\n\n" + df_clean.to_string(index=False)
         return _ascii_safe(txt_payload).encode("latin1", errors="replace")
 
     font_path = get_arabic_font_path()
@@ -475,49 +471,64 @@ trailer<< /Root 1 0 R >>
     use_ar_font = bool(font_path)
     if use_ar_font:
         try:
-            pdf.add_font("Amiri", "", font_path, uni=True)
-            pdf.set_font("Amiri", size=16)
+            pdf.add_font("Amiri", "", font_path)
+            pdf.set_font("Amiri", size=15)
         except Exception:
-            use_ar_font = False
-            pdf.set_font("Helvetica", size=14)
+            try:
+                pdf.add_font("Amiri", "", font_path, uni=True)
+                pdf.set_font("Amiri", size=15)
+            except Exception:
+                use_ar_font = False
+                pdf.set_font("Helvetica", size=14)
     else:
         pdf.set_font("Helvetica", size=14)
 
     pdf.set_text_color(14, 77, 146)
     header_line = f"معامل أ.د/ أسامة عبدالمتعال - {report_title}" if use_ar_font else _ascii_safe(f"Lab ERP - {report_title}")
-    pdf.cell(0, 11, ar_text(header_line) if use_ar_font else header_line, ln=True, align="C")
+    pdf.cell(0, 11, ar_text(header_line) if use_ar_font else header_line, new_x="LMARGIN", new_y="NEXT", align="C")
 
     if use_ar_font:
-        pdf.set_font("Amiri", size=11)
+        pdf.set_font("Amiri", size=10)
     else:
         pdf.set_font("Helvetica", size=10)
     pdf.set_text_color(51, 65, 85)
     sub_line = subtitle_info if subtitle_info else f"تاريخ الطباعة: {date.today()}"
     if not use_ar_font:
         sub_line = _ascii_safe(f"Date: {date.today()}")
-    pdf.cell(0, 8, ar_text(sub_line) if use_ar_font else sub_line, ln=True, align="C")
-    pdf.ln(4)
+    pdf.cell(0, 8, ar_text(sub_line) if use_ar_font else sub_line, new_x="LMARGIN", new_y="NEXT", align="C")
+    pdf.ln(3)
 
-    cols = list(df_rep.columns)[::-1]
-    col_w = 270.0 / max(len(cols), 1)
+    cols = list(df_clean.columns)[::-1]
+    col_w = 276.0 / max(len(cols), 1)
+    row_h = 9
 
     pdf.set_fill_color(14, 77, 146)
     pdf.set_text_color(255, 255, 255)
     for col_name in cols:
-        c_lbl = ar_text(col_name) if use_ar_font else _ascii_safe(f"Col_{len(cols)}")
-        pdf.cell(col_w, 10, c_lbl, border=1, align="C", fill=True)
-    pdf.ln()
+        c_lbl = ar_text("" if col_name is None else str(col_name)) if use_ar_font else _ascii_safe(str(col_name))
+        pdf.cell(col_w, row_h, c_lbl, border=1, align="C", fill=True)
+    pdf.ln(row_h)
 
     pdf.set_text_color(15, 23, 42)
-    for row_idx, row in df_rep.iterrows():
+    for row_idx, (_, row) in enumerate(df_clean.iterrows()):
         fill_row = (row_idx % 2 == 1)
-        pdf.set_fill_color(241, 245, 249) if fill_row else pdf.set_fill_color(255, 255, 255)
+        if fill_row:
+            pdf.set_fill_color(241, 245, 249)
+        else:
+            pdf.set_fill_color(255, 255, 255)
         for col_name in cols:
             val = row[col_name]
-            val_str = f"{val:,.2f}" if isinstance(val, float) else (f"{val:,}" if isinstance(val, int) else str(val))
+            if val is None or (isinstance(val, float) and pd.isna(val)) or str(val).strip() == "None":
+                val_str = "-"
+            elif isinstance(val, float):
+                val_str = f"{val:,.2f}"
+            elif isinstance(val, int):
+                val_str = f"{val:,}"
+            else:
+                val_str = str(val).strip()
             cell_lbl = ar_text(val_str) if use_ar_font else _ascii_safe(val_str)
-            pdf.cell(col_w, 10, cell_lbl, border=1, align="C", fill=True)
-        pdf.ln()
+            pdf.cell(col_w, row_h, cell_lbl, border=1, align="C", fill=True)
+        pdf.ln(row_h)
 
     out = pdf.output()
     if isinstance(out, (bytes, bytearray)):
@@ -3210,9 +3221,7 @@ elif selected_page == "👥 إدارة المستخدمين والصلاحيات
                             f"إنشاء حساب ({u_name.strip()}) باسم ({f_name.strip()}) بصلاحية ({ROLE_LABELS.get(u_role, u_role)})",
                             u_loc
                         )
-                        st.success(f"🎉 تم إنشاء الحساب! ابعت للموظف البيانات دي:
-- **اسم الدخول:** `{u_name.strip()}`
-- **كلمة المرور:** `{u_pass}`")
+                        st.success(f"🎉 تم إنشاء الحساب! ابعت للموظف البيانات دي:\n- **اسم الدخول:** `{u_name.strip()}`\n- **كلمة المرور:** `{u_pass}`")
                         st.rerun()
                     except Exception:
                         st.error("اسم المستخدم ده موجود قبل كده، اختار اسم تاني.")
