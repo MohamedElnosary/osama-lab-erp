@@ -3020,16 +3020,17 @@ elif selected_page == "⚙️ التكويد":
                     total_pct_sum += p_v
                     s_n = sup_map_m.get(int(ar["supplier_id"]), "-") if pd.notna(ar.get("supplier_id")) else "-"
                     a_rows_m.append([
+                        (sel_m_item_name, "color:#0e4d92; font-weight:800;"),
                         str(ar.get("manufacturer_name") or "-"),
                         str(ar.get("device_code") or "-"),
                         s_n,
                         f"{p_v:g}%"
                     ])
-                render_styled_table(["الشركة المصنعة", "كود الجهاز", "المورد", "النسبة %"], a_rows_m)
+                render_styled_table(["الصنف / الاختبار", "الشركة المصنعة", "كود الجهاز", "المورد", "النسبة %"], a_rows_m)
                 st.info(f"📊 إجمالي النسب المسجلة لهذا الصنف: **{total_pct_sum:g}%**")
 
                 alloc_opts = [
-                    f"#{int(ar['id'])} | {ar.get('manufacturer_name') or '-'} ({ar.get('device_code') or '-'}) — {float(ar.get('order_percentage') or 0):g}%"
+                    f"#{int(ar['id'])} | {sel_m_item_name} — {ar.get('manufacturer_name') or '-'} ({ar.get('device_code') or '-'}) — {float(ar.get('order_percentage') or 0):g}%"
                     for _, ar in cur_item_allocs.iterrows()
                 ]
                 sel_alloc_idx = st.selectbox("اختر سطراً لتعديله أو حذفه:", range(len(alloc_opts)), format_func=lambda i: alloc_opts[i], key="edit_del_m_alloc_sel")
