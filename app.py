@@ -1052,6 +1052,12 @@ with st.sidebar:
         st.session_state.user = None
         st.rerun()
 
+def fmt_num_exact(val: float) -> str:
+    f_val = float(val or 0.0)
+    if abs(f_val - round(f_val)) < 1e-9:
+        return f"{int(round(f_val)):,}"
+    return f"{f_val:g}"
+
 def get_df(table_name, select_query="*"):
     try:
         res = supabase.table(table_name).select(select_query).order("id").execute()
@@ -2791,11 +2797,12 @@ elif selected_page == "⚙️ التكويد":
                             unit_rates_input[loc_n] = st.number_input(
                                 f"معدل استهلاك ({loc_n}) شهرياً:",
                                 min_value=0.0,
-                                step=10.0,
+                                step=0.05,
+                                format="%.4f",
                                 key=f"add_rate_{loc_n}"
                             )
                     total_monthly_rate = sum(unit_rates_input.values())
-                    st.info(f"📊 إجمالي الاستهلاك الشهري الكلي للمعمل من هذا الصنف: **{total_monthly_rate:,.0f}** {i_sub}/شهر")
+                    st.info(f"📊 إجمالي الاستهلاك الشهري الكلي للمعمل من هذا الصنف: **{fmt_num_exact(total_monthly_rate)}** {i_sub}/شهر")
                 else:
                     total_monthly_rate = 0.0
                     st.caption("اختر مخزناً فرعياً أو وحدة واحدة على الأقل لتحديد معدلات الاستهلاك الشهري.")
@@ -2828,7 +2835,7 @@ elif selected_page == "⚙️ التكويد":
                             if rates_payload:
                                 supabase.table("location_consumption_rates").insert(rates_payload).execute()
 
-                            log_user_action(user, "إضافة صنف", "التكويد", f"إضافة صنف ({i_name.strip()}) بمعدل شهري {total_monthly_rate:,.0f}", "الكل")
+                            log_user_action(user, "إضافة صنف", "التكويد", f"إضافة صنف ({i_name.strip()}) بمعدل شهري {fmt_num_exact(total_monthly_rate)}", "الكل")
                             st.success(f"🎉 تم حفظ الصنف ({i_name.strip()}) وربطه بـ {len(effective_locs)} موقع بنجاح!")
                             st.rerun()
                         except Exception:
@@ -2883,12 +2890,13 @@ elif selected_page == "⚙️ التكويد":
                             edit_unit_rates[loc_n] = st.number_input(
                                 f"معدل ({loc_n}) شهرياً:",
                                 min_value=0.0,
-                                value=cur_rates_map.get(loc_n, 0.0),
-                                step=10.0,
+                                value=float(cur_rates_map.get(loc_n, 0.0)),
+                                step=0.05,
+                                format="%.4f",
                                 key=f"upd_rate_{cur_item_id}_{loc_n}"
                             )
                     upd_total_rate = sum(edit_unit_rates.values())
-                    st.info(f"📊 إجمالي الاستهلاك الشهري الكلي المحدّث: **{upd_total_rate:,.0f}** {new_i_sub}/شهر")
+                    st.info(f"📊 إجمالي الاستهلاك الشهري الكلي المحدّث: **{fmt_num_exact(upd_total_rate)}** {new_i_sub}/شهر")
                 else:
                     upd_total_rate = 0.0
 
@@ -2921,7 +2929,7 @@ elif selected_page == "⚙️ التكويد":
                                 if new_rates_rows:
                                     supabase.table("location_consumption_rates").insert(new_rates_rows).execute()
 
-                                log_user_action(user, "تعديل صنف", "التكويد", f"تعديل صنف ({new_i_name.strip()}) بمعدل شهري {upd_total_rate:,.0f}", "الكل")
+                                log_user_action(user, "تعديل صنف", "التكويد", f"تعديل صنف ({new_i_name.strip()}) بمعدل شهري {fmt_num_exact(upd_total_rate)}", "الكل")
                                 st.success("✅ تم تحديث بيانات الصنف ومعدلات كل وحدة/فرع بنجاح!")
                                 st.rerun()
                             except Exception:
@@ -2948,7 +2956,7 @@ elif selected_page == "⚙️ التكويد":
                     for _, rr in sub_r.iterrows():
                         m_loc = sub_locs_df[sub_locs_df["id"] == rr["location_id"]]
                         if not m_loc.empty:
-                            linked_names.append(f"{m_loc.iloc[0]['name']} ({int(rr['monthly_tests_rate'])})")
+                            linked_names.append(f"{m_loc.iloc[0]['name']} ({fmt_num_exact(rr['monthly_tests_rate'])})")
                 sub_u_lbl = "اختبار" if it_row["sub_unit_name"] == "تست" else it_row["sub_unit_name"]
                 summary_items_list.append({
                     "الكود": iid,
