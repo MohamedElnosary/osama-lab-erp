@@ -895,6 +895,7 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
             "↳ 🛒 الطلبيات",
             "↳ 📥 إضافة فاتورة",
+            "💳 فواتير الشركات",
             f"📦 أذونات الصرف المعتمدة{store_badge_txt}",
             "⚙️ التكويد",
             "📉 حساب الهدر"
@@ -907,6 +908,7 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
             "↳ 🛒 الطلبيات",
             "↳ 📥 إضافة فاتورة",
+            "💳 فواتير الشركات",
             "🧪 المخازن الفرعية",
             "🔄 أذونات الصرف",
             f"✍️ الموافقات{gm_badge_txt}",
@@ -935,6 +937,7 @@ ALL_SYSTEM_PAGES = [
     "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
     "↳ 🛒 الطلبيات",
     "↳ 📥 إضافة فاتورة",
+    "💳 فواتير الشركات",
     "🧪 المخازن الفرعية",
     "🔄 أذونات الصرف",
     "📦 أذونات الصرف المعتمدة",
@@ -955,6 +958,8 @@ def normalize_page_key(p_str: str) -> str:
         return f"↳ {clean}"
     if clean == "📉 شاشة الهدر":
         return "📉 حساب الهدر"
+    if clean in ["💳 متابعة فواتير الشركات", "💳 فلوس الشركات"]:
+        return "💳 فواتير الشركات"
     return clean
 
 def parse_custom_pages(raw_val) -> list:
@@ -1841,27 +1846,51 @@ elif selected_page == "↳ 🛒 الطلبيات":
         st.success("✅ لا يوجد عجز مطلوب شراؤه بناءً على الفلاتر والمدة المحددة!")
 
 # =========================================================================
-# 7. شاشة: إضافة فاتورة + تعديل فاتورة (مرتبطة بالشركة المصنعة وكود الجهاز)
+# 7. شاشة: إضافة فاتورة (فاتورة واحدة لعدة أصناف + سعر الوحدة الكبرى + ضريبة الفاتورة)
 # =========================================================================
 elif selected_page == "↳ 📥 إضافة فاتورة":
     render_page_header("📥 إضافة فاتورة")
-    
+
     items_df = get_df("items")
     suppliers_df = get_df("suppliers")
     alloc_df = get_df("item_manufacturer_allocations")
-    
+
+    if "draft_invoice_items" not in st.session_state:
+        st.session_state.draft_invoice_items = []
+
     if items_df.empty or suppliers_df.empty:
         st.warning("⚠️ برجاء إضافة الأصناف والشركات أولاً من صفحة '⚙️ التكويد'.")
     else:
         with st.container(border=True):
+            st.markdown("### 🧾 بيانات الفاتورة الرئيسية (الرأس والضريبة)")
+            hc1, hc2, hc3, hc4 = st.columns(4)
+            sup_choice = hc1.selectbox("🏢 الشركة الموردة", suppliers_df["name"].tolist(), key="inv_hdr_sup_sel")
+            selected_sup = suppliers_df[suppliers_df["name"] == sup_choice].iloc[0]
+
+            inv_num_txt = hc2.text_input("رقم الفاتورة (اختياري)", key="inv_hdr_num")
+            rec_date = hc3.date_input("📅 تاريخ الفاتورة / التوريد", value=date.today(), key="inv_hdr_date")
+            tax_mode = hc4.selectbox("🧾 الضريبة على الفاتورة بالكامل", ["بدون ضريبة", "إضافة ضريبة"], key="inv_hdr_tax_mode")
+
+            has_tax_bool = (tax_mode == "إضافة ضريبة")
+            if has_tax_bool:
+                tax_rate_val = st.number_input(
+                    "📊 نسبة الضريبة (%) — قابلة للتعديل حسب الفاتورة:",
+                    min_value=0.0,
+                    max_value=100.0,
+                    value=14.0,
+                    step=0.5,
+                    key="inv_hdr_tax_rate"
+                )
+            else:
+                tax_rate_val = 0.0
+
+        with st.container(border=True):
+            st.markdown("### ➕ إضافة صنف / تشغيلة إلى الفاتورة")
             col1, col2 = st.columns(2)
             with col1:
                 item_choice = st.selectbox("اختر الصنف / التحليل", items_df["name"].tolist(), key="add_inv_item_sel")
                 selected_item = items_df[items_df["name"] == item_choice].iloc[0]
                 sub_u = "اختبار" if selected_item["sub_unit_name"] == "تست" else selected_item["sub_unit_name"]
-                
-                sup_choice = st.selectbox("الشركة الموردة", suppliers_df["name"].tolist(), key="add_inv_sup_sel")
-                selected_sup = suppliers_df[suppliers_df["name"] == sup_choice].iloc[0]
 
                 item_allocs = alloc_df[alloc_df["item_id"] == int(selected_item["id"])] if not alloc_df.empty else pd.DataFrame()
                 m_suggestions = sorted(list({str(x) for x in item_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
@@ -1873,142 +1902,318 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                 d_options = d_suggestions if d_suggestions else ["-"]
                 device_sel = st.selectbox("كود الجهاز", d_options, key="add_inv_d_sel")
                 device_code = "" if device_sel == "-" else device_sel
-                
+
                 lot_number = st.text_input("رقم التشغيلة (Lot Number)", key="add_inv_lot")
                 expiry_date = st.date_input("تاريخ الصلاحية", min_value=date.today(), key="add_inv_exp")
 
             with col2:
                 kits_qty = st.number_input(f"الكمية الواردة (عدد الـ {selected_item['unit_name']})", min_value=1, step=1, key="add_inv_kits")
                 tests_per_kit = st.number_input(f"عدد الـ ({sub_u}) داخل كل {selected_item['unit_name']}", min_value=1, value=100, step=1, key="add_inv_tpk")
-                unit_price = st.number_input(f"سعر الـ ({sub_u}) الواحد بالجنيه", min_value=0.0, step=0.1, format="%.2f", key="add_inv_up")
-                rec_date = st.date_input("تاريخ التوريد", value=date.today(), key="add_inv_rec")
+                kit_price_before_tax = st.number_input(
+                    f"سعر الـ ({selected_item['unit_name']}) الواحد بالجنيه (قبل الضريبة)",
+                    min_value=0.0,
+                    step=1.0,
+                    format="%.2f",
+                    key="add_inv_kp"
+                )
 
-            total_tests = kits_qty * tests_per_kit
-            kit_price = unit_price * tests_per_kit
-            st.info(f"📌 ملخص الإضافة: **{kits_qty}** {selected_item['unit_name']} × **{tests_per_kit}** = **{total_tests}** {sub_u} | سعر العلبة: **{kit_price:,.2f} ج.م** | إجمالي الفاتورة: **{total_tests * unit_price:,.2f} ج.م**")
-            
-            if st.button("✅ تأكيد إضافة الفاتورة للمخزن الرئيسي", type="primary", key="confirm_add_inv_btn"):
-                if not lot_number.strip():
-                    st.error("برجاء إدخال رقم التشغيلة.")
-                else:
-                    batch_payload = {
-                        "item_id": int(selected_item["id"]),
-                        "supplier_id": int(selected_sup["id"]),
-                        "lot_number": lot_number.strip(),
-                        "expiry_date": str(expiry_date),
-                        "tests_per_kit": int(tests_per_kit),
-                        "unit_price_per_test": float(unit_price),
-                        "kit_price": float(kit_price),
-                        "initial_kits": int(kits_qty),
-                        "received_date": str(rec_date),
-                        "created_by": user["id"]
-                    }
-                    try:
-                        batch_insert = supabase.table("batches").insert({
-                            **batch_payload,
+            total_tests_line = int(kits_qty) * int(tests_per_kit)
+            unit_price_line = (float(kit_price_before_tax) / float(tests_per_kit)) if int(tests_per_kit) > 0 else 0.0
+            line_subtotal = float(kits_qty) * float(kit_price_before_tax)
+
+            st.caption(
+                f"إجمالي البنود في هذا السطر: **{total_tests_line:,}** {sub_u} | "
+                f"سعر الـ ({sub_u}) التقديري: **{unit_price_line:,.2f} ج.م** | "
+                f"إجمالي البند (قبل الضريبة): **{line_subtotal:,.2f} ج.م**"
+            )
+
+            b_add1, b_add2 = st.columns([2, 1])
+            with b_add1:
+                if st.button("➕ إضافة الصنف إلى قائمة الفاتورة", type="primary", key="push_inv_line_btn"):
+                    if not lot_number.strip():
+                        st.error("برجاء إدخال رقم التشغيلة.")
+                    else:
+                        st.session_state.draft_invoice_items.append({
+                            "item_id": int(selected_item["id"]),
+                            "item_name": str(selected_item["name"]),
+                            "unit_name": str(selected_item["unit_name"]),
+                            "sub_unit_name": str(sub_u),
                             "manufacturer_name": manufacturer_name.strip(),
-                            "device_code": device_code.strip()
+                            "device_code": device_code.strip(),
+                            "lot_number": lot_number.strip(),
+                            "expiry_date": str(expiry_date),
+                            "kits_qty": int(kits_qty),
+                            "tests_per_kit": int(tests_per_kit),
+                            "total_tests": int(total_tests_line),
+                            "kit_price": float(kit_price_before_tax),
+                            "unit_price_per_test": float(unit_price_line),
+                            "line_subtotal": float(line_subtotal)
+                        })
+                        st.success(f"✅ تمت إضافة ({selected_item['name']}) إلى قائمة الفاتورة الحالية.")
+                        st.rerun()
+            with b_add2:
+                if st.session_state.draft_invoice_items and st.button("🗑️ تفريغ القائمة المؤقتة", key="clear_draft_inv_btn"):
+                    st.session_state.draft_invoice_items = []
+                    st.rerun()
+
+        draft_list = st.session_state.draft_invoice_items
+        if draft_list:
+            with st.container(border=True):
+                st.markdown(f"### 📋 أصناف الفاتورة الحالية ({len(draft_list)} صنف) — المورد: **{selected_sup['name']}**")
+                d_tbl_rows = []
+                for idx_d, d_row in enumerate(draft_list, start=1):
+                    d_tbl_rows.append([
+                        str(idx_d),
+                        (d_row["item_name"], "color:#0e4d92; font-weight:800;"),
+                        d_row["manufacturer_name"] or "-",
+                        d_row["device_code"] or "-",
+                        d_row["lot_number"],
+                        d_row["expiry_date"],
+                        f"{d_row['kits_qty']} {d_row['unit_name']}",
+                        f"{d_row['kit_price']:,.2f} ج.م",
+                        (f"{d_row['line_subtotal']:,.2f} ج.م", "color:#0284c7; font-weight:800;")
+                    ])
+                render_styled_table(
+                    ["#", "الصنف", "الشركة المصنعة", "كود الجهاز", "التشغيلة", "الصلاحية", "الكمية", "سعر الوحدة الكبرى", "إجمالي البند"],
+                    d_tbl_rows
+                )
+
+                del_d_idx = st.selectbox(
+                    "حذف بند من القائمة المؤقتة (اختياري):",
+                    range(len(draft_list)),
+                    format_func=lambda i: f"بند #{i+1}: {draft_list[i]['item_name']} ({draft_list[i]['kits_qty']} {draft_list[i]['unit_name']})",
+                    key="del_draft_line_sel"
+                )
+                if st.button("➖ حذف البند المختار", key="del_draft_line_btn"):
+                    st.session_state.draft_invoice_items.pop(del_d_idx)
+                    st.rerun()
+
+                subtotal_inv = sum(float(x["line_subtotal"]) for x in draft_list)
+                tax_val_inv = (subtotal_inv * (float(tax_rate_val) / 100.0)) if has_tax_bool else 0.0
+                net_total_inv = subtotal_inv + tax_val_inv
+
+                st.markdown("---")
+                s_c1, s_c2, s_c3 = st.columns(3)
+                s_c1.metric("💵 الإجمالي قبل الضريبة", f"{subtotal_inv:,.2f} ج.م")
+                s_c2.metric(f"🧾 قيمة الضريبة ({tax_rate_val:g}%)" if has_tax_bool else "🧾 الضريبة", f"{tax_val_inv:,.2f} ج.م")
+                s_c3.metric("💳 صافي الفاتورة النهائي", f"{net_total_inv:,.2f} ج.م")
+
+                if st.button("💾 حفظ وترحيل الفاتورة بالكامل للمخزن وحسابات الشركات", type="primary", key="commit_full_invoice_btn"):
+                    inv_created_id = None
+                    try:
+                        inv_ins = supabase.table("supplier_invoices").insert({
+                            "invoice_number": inv_num_txt.strip(),
+                            "supplier_id": int(selected_sup["id"]),
+                            "invoice_date": str(rec_date),
+                            "has_tax": bool(has_tax_bool),
+                            "tax_rate": float(tax_rate_val),
+                            "subtotal_amount": float(round(subtotal_inv, 2)),
+                            "tax_amount": float(round(tax_val_inv, 2)),
+                            "total_amount": float(round(net_total_inv, 2)),
+                            "paid_amount": 0.0,
+                            "remaining_amount": float(round(net_total_inv, 2)),
+                            "payment_status": "unpaid",
+                            "created_by": int(user["id"])
                         }).execute()
+                        if inv_ins.data:
+                            inv_created_id = inv_ins.data[0]["id"]
                     except Exception:
-                        batch_insert = supabase.table("batches").insert(batch_payload).execute()
-                    
-                    new_batch_id = batch_insert.data[0]["id"]
-                    supabase.table("inventory").insert({
-                        "location_id": 1,
-                        "batch_id": new_batch_id,
-                        "kits_available": float(kits_qty),
-                        "tests_available": float(total_tests)
-                    }).execute()
+                        st.error("⚠️ تأكد من إنشاء جدول supplier_invoices في Supabase أولاً.")
+                        st.stop()
+
+                    for d_item in draft_list:
+                        b_payload = {
+                            "item_id": int(d_item["item_id"]),
+                            "supplier_id": int(selected_sup["id"]),
+                            "lot_number": d_item["lot_number"],
+                            "expiry_date": d_item["expiry_date"],
+                            "tests_per_kit": int(d_item["tests_per_kit"]),
+                            "unit_price_per_test": float(d_item["unit_price_per_test"]),
+                            "kit_price": float(d_item["kit_price"]),
+                            "initial_kits": int(d_item["kits_qty"]),
+                            "received_date": str(rec_date),
+                            "created_by": int(user["id"])
+                        }
+                        try:
+                            b_ins = supabase.table("batches").insert({
+                                **b_payload,
+                                "manufacturer_name": d_item["manufacturer_name"],
+                                "device_code": d_item["device_code"],
+                                "invoice_id": inv_created_id
+                            }).execute()
+                        except Exception:
+                            b_ins = supabase.table("batches").insert(b_payload).execute()
+
+                        new_b_id = b_ins.data[0]["id"]
+                        supabase.table("inventory").insert({
+                            "location_id": 1,
+                            "batch_id": new_b_id,
+                            "kits_available": float(d_item["kits_qty"]),
+                            "tests_available": float(d_item["total_tests"])
+                        }).execute()
+
                     log_user_action(
                         user,
+                        "إضافة فاتورة متعددة الأصناف",
                         "إضافة فاتورة",
-                        "إضافة فاتورة",
-                        f"إضافة {kits_qty} {selected_item['unit_name']} ({total_tests} {sub_u}) من صنف ({selected_item['name']}) مورد ({selected_sup['name']}) مصنع ({manufacturer_name.strip() or '-'}) جهاز ({device_code.strip() or '-'}) تشغيلة ({lot_number.strip()})",
+                        f"إضافة فاتورة #{inv_created_id or '-'} لشركة ({selected_sup['name']}) بعدد {len(draft_list)} صنف | صافي: {net_total_inv:,.2f} ج.م",
                         "المخزن الرئيسي"
                     )
-                    st.success(f"🎉 تم إضافة {kits_qty} {selected_item['unit_name']} ({total_tests} {sub_u}) بنجاح إلى المخزن الرئيسي!")
+                    st.session_state.draft_invoice_items = []
+                    st.success(f"🎉 تم حفظ الفاتورة بالكامل ({len(draft_list)} صنف) بإجمالي **{net_total_inv:,.2f} ج.م** وترحيلها للمخزن وشاشة **💳 فواتير الشركات**!")
+                    st.rerun()
 
-        can_edit_invoice = (role in ["chairman", "general_manager"]) or ("↳ 📥 إضافة فاتورة" in parse_custom_pages(user.get("allowed_pages")))
-        if can_edit_invoice:
+# =========================================================================
+# 7B. شاشة مستقلة: فواتير الشركات (متابعة الفواتير والسداد الجزئي والكلي)
+# =========================================================================
+elif selected_page == "💳 فواتير الشركات":
+    render_page_header("💳 فواتير الشركات")
+
+    sups_df_f = get_df("suppliers")
+    sup_map_f = {int(r["id"]): str(r["name"]) for _, r in sups_df_f.iterrows()} if not sups_df_f.empty else {}
+
+    try:
+        inv_list_res = supabase.table("supplier_invoices").select("*").order("id", desc=True).execute()
+        inv_records = inv_list_res.data or []
+    except Exception:
+        inv_records = []
+
+    if not inv_records:
+        st.info("ℹ️ لا توجد فواتير مسجلة للشركات حتى الآن. يمكنك إضافة فاتورة من شاشة **↳ 📥 إضافة فاتورة**.")
+    else:
+        status_ar_map = {
+            "unpaid": "غير مسددة",
+            "partial": "تم سداد جزئي",
+            "paid": "تم سداد الفاتورة"
+        }
+
+        ff1, ff2 = st.columns(2)
+        with ff1:
+            sup_flt_opts = ["الكل"] + sorted(list({sup_map_f.get(int(r["supplier_id"]), "-") for r in inv_records}))
+            sel_f_sup = st.selectbox("🏢 تصفية حسب الشركة الموردة:", sup_flt_opts, key="f_inv_sup_flt")
+        with ff2:
+            st_flt_opts = ["الكل", "غير مسددة", "تم سداد جزئي", "تم سداد الفاتورة"]
+            sel_f_st = st.selectbox("📌 تصفية حسب حالة السداد:", st_flt_opts, key="f_inv_st_flt")
+
+        filtered_f_invs = []
+        for r in inv_records:
+            s_name = sup_map_f.get(int(r["supplier_id"]), "-")
+            st_key = str(r.get("payment_status") or "unpaid")
+            st_lbl = status_ar_map.get(st_key, "غير مسددة")
+            if sel_f_sup != "الكل" and s_name != sel_f_sup:
+                continue
+            if sel_f_st != "الكل" and st_lbl != sel_f_st:
+                continue
+            filtered_f_invs.append({**r, "_sup_name": s_name, "_st_lbl": st_lbl})
+
+        if not filtered_f_invs:
+            st.warning("لا توجد فواتير مطابقة للفلاتر المختارة.")
+        else:
+            tot_inv_sum = sum(float(x.get("total_amount") or 0) for x in filtered_f_invs)
+            tot_paid_sum = sum(float(x.get("paid_amount") or 0) for x in filtered_f_invs)
+            tot_rem_sum = sum(float(x.get("remaining_amount") or 0) for x in filtered_f_invs)
+
+            m_c1, m_c2, m_c3 = st.columns(3)
+            m_c1.metric("🧾 إجمالي الفواتير", f"{tot_inv_sum:,.2f} ج.م")
+            m_c2.metric("✅ إجمالي المسدد", f"{tot_paid_sum:,.2f} ج.م")
+            m_c3.metric("⏳ إجمالي المتبقي", f"{tot_rem_sum:,.2f} ج.م")
+
+            st.markdown("<br>", unsafe_allow_html=True)
+
+            f_tbl_rows = []
+            f_tbl_colors = []
+            for fr in filtered_f_invs:
+                st_lbl = fr["_st_lbl"]
+                rem_v = float(fr.get("remaining_amount") or 0)
+                if st_lbl == "تم سداد الفاتورة" or rem_v <= 0:
+                    bg_c = "#dcfce7"
+                    st_disp = "تم سداد الفاتورة"
+                elif st_lbl == "تم سداد جزئي":
+                    bg_c = "#fef9c3"
+                    st_disp = "تم سداد جزئي"
+                else:
+                    bg_c = "#fee2e2"
+                    st_disp = "غير مسددة"
+
+                pay_dt_disp = str(fr.get("last_payment_date") or "-") if st_disp == "تم سداد الفاتورة" else (str(fr.get("last_payment_date") or "-"))
+                inv_label_code = fr.get("invoice_number") or f"#{fr['id']}"
+
+                f_tbl_rows.append([
+                    (fr["_sup_name"], "color:#0e4d92; font-weight:800;"),
+                    str(inv_label_code),
+                    str(fr.get("invoice_date") or "-"),
+                    f"{float(fr.get('total_amount') or 0):,.2f} ج.م",
+                    (f"{float(fr.get('paid_amount') or 0):,.2f} ج.م", "color:#0d9488; font-weight:800;"),
+                    (f"{rem_v:,.2f} ج.م", "color:#dc2626; font-weight:800;"),
+                    (st_disp, "font-weight:800;"),
+                    pay_dt_disp
+                ])
+                f_tbl_colors.append(bg_c)
+
+            render_styled_table(
+                ["الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "المبلغ المتبقي", "الحالة", "تاريخ السداد"],
+                f_tbl_rows,
+                row_bg_colors=f_tbl_colors
+            )
+
             st.divider()
-            st.subheader("✏️ تعديل فاتورة سابقة (Edit)")
-            batches_all = supabase.table("batches").select("*, items(name, unit_name, sub_unit_name), suppliers(name)").order("id", desc=True).limit(50).execute().data or []
-            if batches_all:
-                b_labels = [
-                    f"فاتورة #{b['id']} | {b['items']['name']} ({b['suppliers']['name']}) | تشغيلة: {b['lot_number']} | {b['initial_kits']} {b['items']['unit_name']}"
-                    for b in batches_all if b.get("items") and b.get("suppliers")
-                ]
-                if b_labels:
-                    sel_b_idx = st.selectbox("اختر الفاتورة لتعديل بياناتها:", range(len(b_labels)), format_func=lambda i: b_labels[i], key="edit_inv_b_sel")
-                    target_b = batches_all[sel_b_idx]
-                    target_b_id = int(target_b["id"])
-                    t_sub_u = "اختبار" if target_b["items"]["sub_unit_name"] == "تست" else target_b["items"]["sub_unit_name"]
+            st.subheader("💵 تسجيل سداد / دفعة على فاتورة")
+            inv_sel_opts = [
+                f"{x['_sup_name']} | فاتورة {x.get('invoice_number') or '#' + str(x['id'])} ({x.get('invoice_date')}) — المتبقي: {float(x.get('remaining_amount') or 0):,.2f} ج.م [{x['_st_lbl']}]"
+                for x in filtered_f_invs
+            ]
+            chosen_f_idx = st.selectbox("اختر الفاتورة لتسجيل سداد أو استكمال سداد جزئي:", range(len(inv_sel_opts)), format_func=lambda i: inv_sel_opts[i], key="pay_inv_selector")
+            target_f_inv = filtered_f_invs[chosen_f_idx]
+            target_f_id = int(target_f_inv["id"])
+            cur_tot_f = float(target_f_inv.get("total_amount") or 0)
+            cur_paid_f = float(target_f_inv.get("paid_amount") or 0)
+            cur_rem_f = max(0.0, float(target_f_inv.get("remaining_amount") or (cur_tot_f - cur_paid_f)))
 
-                    with st.container(border=True):
-                        ec1, ec2 = st.columns(2)
-                        upd_lot = ec1.text_input("رقم التشغيلة (Lot Number)", value=target_b["lot_number"], key=f"eb_lot_{target_b_id}")
-                        upd_m_name = ec2.text_input("الشركة المصنعة", value=target_b.get("manufacturer_name") or "", key=f"eb_mn_{target_b_id}")
-                        upd_d_code = ec1.text_input("كود الجهاز", value=target_b.get("device_code") or "", key=f"eb_dc_{target_b_id}")
-                        try:
-                            init_exp_d = datetime.strptime(target_b["expiry_date"], "%Y-%m-%d").date()
-                        except Exception:
-                            init_exp_d = date.today()
-                        upd_exp = ec2.date_input("تاريخ الصلاحية", value=init_exp_d, key=f"eb_exp_{target_b_id}")
+            with st.container(border=True):
+                if cur_rem_f <= 0:
+                    st.success(f"✅ هذه الفاتورة مسددة بالكامل ({cur_tot_f:,.2f} ج.م) بتاريخ سداد: {target_f_inv.get('last_payment_date') or '-'}.")
+                else:
+                    pc1, pc2 = st.columns(2)
+                    pay_amount_input = pc1.number_input(
+                        f"المبلغ المراد سداده الآن (المتبقي: {cur_rem_f:,.2f} ج.م):",
+                        min_value=0.0,
+                        max_value=float(round(cur_rem_f, 2)),
+                        value=float(round(cur_rem_f, 2)),
+                        step=100.0,
+                        format="%.2f",
+                        key=f"pay_amt_inp_{target_f_id}"
+                    )
+                    pay_date_input = pc2.date_input("📅 تاريخ السداد:", value=date.today(), key=f"pay_dt_inp_{target_f_id}")
 
-                        upd_kits = ec1.number_input(f"الكمية الواردة (عدد الـ {target_b['items']['unit_name']})", min_value=1, value=max(1, int(target_b.get("initial_kits") or 1)), step=1, key=f"eb_kits_{target_b_id}")
-                        upd_tpk = ec2.number_input(f"عدد الـ ({t_sub_u}) داخل كل {target_b['items']['unit_name']}", min_value=1, value=max(1, int(target_b.get("tests_per_kit") or 100)), step=1, key=f"eb_tpk_{target_b_id}")
-
-                        upd_u_price = ec1.number_input(f"سعر الـ ({t_sub_u}) الواحد بالجنيه", min_value=0.0, value=float(target_b.get("unit_price_per_test") or 0.0), step=0.1, format="%.2f", key=f"eb_up_{target_b_id}")
-                        try:
-                            init_rec_d = datetime.strptime(target_b["received_date"], "%Y-%m-%d").date()
-                        except Exception:
-                            init_rec_d = date.today()
-                        upd_rec = ec2.date_input("تاريخ التوريد", value=init_rec_d, key=f"eb_rec_{target_b_id}")
-
-                        if st.button("💾 حفظ تعديل الفاتورة", type="primary", key=f"save_eb_btn_{target_b_id}"):
-                            if not upd_lot.strip():
-                                st.error("❌ برجاء إدخال رقم التشغيلة.")
+                    if st.button("💾 تأكيد تسجيل السداد", type="primary", key=f"confirm_pay_btn_{target_f_id}"):
+                        if pay_amount_input <= 0:
+                            st.error("❌ برجاء إدخال مبلغ سداد أكبر من صفر.")
+                        else:
+                            new_paid_val = round(cur_paid_f + float(pay_amount_input), 2)
+                            new_rem_val = round(max(0.0, cur_tot_f - new_paid_val), 2)
+                            if new_rem_val <= 0:
+                                new_status_key = "paid"
+                                status_msg = "تم سداد الفاتورة"
                             else:
-                                new_kit_p = float(upd_u_price) * int(upd_tpk)
-                                upd_b_payload = {
-                                    "lot_number": upd_lot.strip(),
-                                    "expiry_date": str(upd_exp),
-                                    "tests_per_kit": int(upd_tpk),
-                                    "unit_price_per_test": float(upd_u_price),
-                                    "kit_price": new_kit_p,
-                                    "initial_kits": int(upd_kits),
-                                    "received_date": str(upd_rec)
-                                }
-                                try:
-                                    supabase.table("batches").update({
-                                        **upd_b_payload,
-                                        "manufacturer_name": upd_m_name.strip(),
-                                        "device_code": upd_d_code.strip()
-                                    }).eq("id", target_b_id).execute()
-                                except Exception:
-                                    supabase.table("batches").update(upd_b_payload).eq("id", target_b_id).execute()
+                                new_status_key = "partial"
+                                status_msg = "تم سداد جزئي"
 
-                                m_inv_list = supabase.table("inventory").select("*").eq("location_id", 1).eq("batch_id", target_b_id).execute().data or []
-                                if m_inv_list:
-                                    m_inv_row = m_inv_list[0]
-                                    old_init_k = float(target_b.get("initial_kits") or 0)
-                                    diff_k = float(upd_kits) - old_init_k
-                                    new_avail_k = max(0.0, float(m_inv_row.get("kits_available") or 0) + diff_k)
-                                    new_avail_t = new_avail_k * float(upd_tpk)
-                                    supabase.table("inventory").update({
-                                        "kits_available": new_avail_k,
-                                        "tests_available": new_avail_t
-                                    }).eq("id", int(m_inv_row["id"])).execute()
+                            supabase.table("supplier_invoices").update({
+                                "paid_amount": new_paid_val,
+                                "remaining_amount": new_rem_val,
+                                "payment_status": new_status_key,
+                                "last_payment_date": str(pay_date_input)
+                            }).eq("id", target_f_id).execute()
 
-                                log_user_action(
-                                    user,
-                                    "تعديل فاتورة",
-                                    "إضافة فاتورة",
-                                    f"تعديل فاتورة #{target_b_id} لصنف ({target_b['items']['name']}) تشغيلة ({upd_lot.strip()}) كمية ({upd_kits} {target_b['items']['unit_name']})",
-                                    "المخزن الرئيسي"
-                                )
-                                st.success("✅ تم تعديل الفاتورة وتحديث البيانات بنجاح!")
-                                st.rerun()
+                            log_user_action(
+                                user,
+                                "تسجيل سداد فاتورة شركة",
+                                "فواتير الشركات",
+                                f"سداد {float(pay_amount_input):,.2f} ج.م على فاتورة #{target_f_id} لشركة ({target_f_inv['_sup_name']}) | المتبقي: {new_rem_val:,.2f} ج.م ({status_msg})",
+                                target_f_inv["_sup_name"]
+                            )
+                            st.success(f"✅ تم تسجيل السداد ({status_msg}) بنجاح! المبلغ المتبقي: **{new_rem_val:,.2f} ج.م**.")
+                            st.rerun()
 
 # =========================================================================
 # 8. المخازن الفرعية
