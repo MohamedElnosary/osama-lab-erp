@@ -3465,7 +3465,7 @@ elif selected_page == "📈 التقارير":
                 st.info("لا توجد سجلات مطابقة للفلاتر المختارة.")
 
 # =========================================================================
-# 13. التكويد (نفس خط وتنسيق إضافة فاتورة + أزرار علوية مثل الرئيسية + 5 بوكسات في السطر)
+# 13. التكويد (عناوين رئيسية مميزة + 4 حقول متساوية + المخازن في سطر كامل + 4 وحدات في الصف)
 # =========================================================================
 elif selected_page == "⚙️ التكويد":
     if "coding_active_tab" not in st.session_state:
@@ -3509,21 +3509,53 @@ elif selected_page == "⚙️ التكويد":
         text-align: center !important;
         justify-content: center !important;
     }
-    .coding-center-heading {
-        color: #000000;
-        font-family: 'Cairo', sans-serif !important;
-        font-size: 17px;
-        font-weight: 900;
+    /* بادج العنوان الرئيسي المميز على أقصى اليمين باللون الأزرق */
+    .coding-main-badge-right {
+        display: flex;
+        justify-content: flex-start;
+        align-items: center;
+        width: 100%;
+        direction: rtl;
         margin: 0 0 12px 0;
-        text-align: center !important;
     }
-    .coding-sub-center-heading {
-        color: #000000;
+    .coding-main-badge-right span {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: linear-gradient(90deg, #eff6ff 0%, #dbeafe 100%);
+        color: #0e4d92;
+        border: 1.5px solid #93c5fd;
+        border-right: 6px solid #0e4d92;
+        border-radius: 12px;
+        padding: 7px 18px;
         font-family: 'Cairo', sans-serif !important;
-        font-size: 15px;
-        font-weight: 900;
-        margin: 10px 0 8px 0;
-        text-align: center !important;
+        font-size: 17px !important;
+        font-weight: 900 !important;
+        box-shadow: 0 3px 8px rgba(14, 77, 146, 0.08);
+    }
+    /* بادج العنوان الفرعي المميز على أقصى اليسار بلون مختلف */
+    .coding-sub-badge-left {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        width: 100%;
+        direction: rtl;
+        margin: 12px 0 10px 0;
+    }
+    .coding-sub-badge-left span {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: linear-gradient(90deg, #f0fdfa 0%, #ccfbf1 100%);
+        color: #0f766e;
+        border: 1.5px solid #5eead4;
+        border-left: 6px solid #0d9488;
+        border-radius: 12px;
+        padding: 6px 16px;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 15px !important;
+        font-weight: 900 !important;
+        box-shadow: 0 3px 8px rgba(13, 148, 136, 0.08);
     }
     /* أزرار التبويبات الأربعة بنفس شكل كروت الشاشة الرئيسية */
     div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) > div.element-container:has(.coding-tab-marker) {
@@ -3647,10 +3679,10 @@ elif selected_page == "⚙️ التكويد":
 
         with st.container(border=True):
             st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
-            st.markdown('<div class="coding-center-heading">إضافة صنف جديد</div>', unsafe_allow_html=True)
+            st.markdown('<div class="coding-main-badge-right"><span>➕ إضافة صنف جديد</span></div>', unsafe_allow_html=True)
 
-            # 5 بوكسات في سطر واحد
-            ac1, ac2, ac3, ac4, ac5 = st.columns([1.2, 1.0, 0.85, 0.85, 1.35], gap="small")
+            # 4 بوكسات متساوية المسافة في صف واحد
+            ac1, ac2, ac3, ac4 = st.columns(4, gap="small")
             with ac1:
                 i_name = st.text_input("اسم الصنف / التحليل (مثال: ALT أو H. Pylori)", key="new_i_name")
             with ac2:
@@ -3659,13 +3691,14 @@ elif selected_page == "⚙️ التكويد":
                 i_unit = st.text_input("وحدة التوريد الكبرى (مثال: علبة، باكيت، راك)", value="علبة", key="new_i_unit")
             with ac4:
                 i_sub = st.text_input("وحدة القياس الصغرى (مثال: اختبار، سرنجة، جوانتي)", value="اختبار", key="new_i_sub")
-            with ac5:
-                selected_targets = st.multiselect(
-                    "المخازن الفرعية والوحدات التي تستخدم هذا الصنف:",
-                    options=[ALL_LOCS_OPTION] + sub_loc_names,
-                    default=[],
-                    key="new_item_locs_multi"
-                )
+
+            # المخازن الفرعية والوحدات في سطر كامل بعرض الصفحة
+            selected_targets = st.multiselect(
+                "المخازن الفرعية والوحدات التي تستخدم هذا الصنف:",
+                options=[ALL_LOCS_OPTION] + sub_loc_names,
+                default=[],
+                key="new_item_locs_multi"
+            )
 
             if ALL_LOCS_OPTION in selected_targets:
                 effective_locs = sub_loc_names
@@ -3674,11 +3707,11 @@ elif selected_page == "⚙️ التكويد":
 
             unit_rates_input = {}
             if effective_locs:
-                st.markdown(f'<div class="coding-sub-center-heading">حدد معدل الاستهلاك الشهري (بالـ {i_sub}) لكل مخزن فرعي / وحدة مختارة:</div>', unsafe_allow_html=True)
-                # كل سطر يعرض حتى 5 بوكسات بحد أقصى، ثم يفتح سطراً جديداً بعد الـ 5
-                for chunk_start in range(0, len(effective_locs), 5):
-                    chunk_locs = effective_locs[chunk_start:chunk_start + 5]
-                    rate_cols = st.columns(len(chunk_locs), gap="small")
+                st.markdown(f'<div class="coding-sub-badge-left"><span>📏 حدد معدل الاستهلاك الشهري (بالـ {i_sub}) لكل مخزن فرعي / وحدة مختارة:</span></div>', unsafe_allow_html=True)
+                # 4 وحدات بحد أقصى في الصف الواحد، ثم يفتح سطراً جديداً بعد كل 4
+                for chunk_start in range(0, len(effective_locs), 4):
+                    chunk_locs = effective_locs[chunk_start:chunk_start + 4]
+                    rate_cols = st.columns(4, gap="small")
                     for idx_in_row, loc_n in enumerate(chunk_locs):
                         with rate_cols[idx_in_row]:
                             unit_rates_input[loc_n] = st.number_input(
@@ -3735,7 +3768,7 @@ elif selected_page == "⚙️ التكويد":
         if not items_df.empty:
             with st.container(border=True):
                 st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
-                st.markdown('<div class="coding-center-heading">التعديل أو الحذف</div>', unsafe_allow_html=True)
+                st.markdown('<div class="coding-main-badge-right"><span>✏️ التعديل أو الحذف</span></div>', unsafe_allow_html=True)
 
                 _, sel_ed_mid, _ = st.columns([1.4, 1.8, 1.4], gap="small")
                 with sel_ed_mid:
@@ -3752,8 +3785,8 @@ elif selected_page == "⚙️ التكويد":
                         if not match_loc.empty:
                             cur_rates_map[match_loc.iloc[0]["name"]] = float(rr["monthly_tests_rate"] or 0)
 
-                # 5 بوكسات في نفس السطر
-                ec1, ec2, ec3, ec4, ec5 = st.columns([1.2, 1.0, 0.85, 0.85, 1.35], gap="small")
+                # 4 بوكسات متساوية في نفس الصف
+                ec1, ec2, ec3, ec4 = st.columns(4, gap="small")
                 with ec1:
                     new_i_name = st.text_input("اسم الصنف / التحليل", value=cur_item["name"], key="upd_i_name")
                 with ec2:
@@ -3764,14 +3797,15 @@ elif selected_page == "⚙️ التكويد":
                 with ec4:
                     cur_sub_val = "اختبار" if cur_item["sub_unit_name"] == "تست" else cur_item["sub_unit_name"]
                     new_i_sub = st.text_input("وحدة القياس الصغرى", value=cur_sub_val, key="upd_i_sub")
-                with ec5:
-                    default_locs = list(cur_rates_map.keys()) if cur_rates_map else []
-                    edit_selected_targets = st.multiselect(
-                        "المخازن الفرعية والوحدات المربوطة بهذا الصنف:",
-                        options=[ALL_LOCS_OPTION] + sub_loc_names,
-                        default=default_locs,
-                        key=f"edit_locs_multi_{cur_item_id}"
-                    )
+
+                # سطر جديد بعرض الصفحة للمخازن الفرعية والوحدات المربوطة بهذا الصنف
+                default_locs = list(cur_rates_map.keys()) if cur_rates_map else []
+                edit_selected_targets = st.multiselect(
+                    "المخازن الفرعية والوحدات المربوطة بهذا الصنف:",
+                    options=[ALL_LOCS_OPTION] + sub_loc_names,
+                    default=default_locs,
+                    key=f"edit_locs_multi_{cur_item_id}"
+                )
 
                 if ALL_LOCS_OPTION in edit_selected_targets:
                     edit_effective_locs = sub_loc_names
@@ -3780,11 +3814,11 @@ elif selected_page == "⚙️ التكويد":
 
                 edit_unit_rates = {}
                 if edit_effective_locs:
-                    st.markdown(f'<div class="coding-sub-center-heading">تعديل معدل الاستهلاك الشهري (بالـ {new_i_sub}) لكل مخزن / وحدة:</div>', unsafe_allow_html=True)
-                    # كل سطر يعرض حتى 5 بوكسات بحد أقصى، ثم يفتح سطراً جديداً بعد الـ 5
-                    for chunk_start in range(0, len(edit_effective_locs), 5):
-                        chunk_locs = edit_effective_locs[chunk_start:chunk_start + 5]
-                        er_cols = st.columns(len(chunk_locs), gap="small")
+                    st.markdown(f'<div class="coding-sub-badge-left"><span>📏 تعديل معدل الاستهلاك الشهري (بالـ {new_i_sub}) لكل مخزن / وحدة:</span></div>', unsafe_allow_html=True)
+                    # 4 وحدات بحد أقصى في الصف الواحد، ثم يفتح سطراً جديداً بعد كل 4
+                    for chunk_start in range(0, len(edit_effective_locs), 4):
+                        chunk_locs = edit_effective_locs[chunk_start:chunk_start + 4]
+                        er_cols = st.columns(4, gap="small")
                         for idx_in_row, loc_n in enumerate(chunk_locs):
                             with er_cols[idx_in_row]:
                                 edit_unit_rates[loc_n] = st.number_input(
@@ -3882,7 +3916,7 @@ elif selected_page == "⚙️ التكويد":
         else:
             with st.container(border=True):
                 st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
-                st.markdown('<div class="coding-center-heading">إضافة شركة مصنعة وكود جهاز ونسبة طلبية</div>', unsafe_allow_html=True)
+                st.markdown('<div class="coding-main-badge-right"><span>➕ إضافة شركة مصنعة وكود جهاز ونسبة طلبية</span></div>', unsafe_allow_html=True)
 
                 am1, am2, am3, am4, am5 = st.columns(5, gap="small")
                 with am1:
@@ -3949,7 +3983,7 @@ elif selected_page == "⚙️ التكويد":
 
                 with st.container(border=True):
                     st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
-                    st.markdown('<div class="coding-center-heading">التعديل أو الحذف</div>', unsafe_allow_html=True)
+                    st.markdown('<div class="coding-main-badge-right"><span>✏️ التعديل أو الحذف</span></div>', unsafe_allow_html=True)
 
                     alloc_opts = [
                         f"#{int(ar['id'])} | {sel_m_item_name} — {ar.get('manufacturer_name') or '-'} ({ar.get('device_code') or '-'}) — {float(ar.get('order_percentage') or 0):g}%"
@@ -4006,7 +4040,7 @@ elif selected_page == "⚙️ التكويد":
     elif cur_ctab == "sups":
         with st.container(border=True):
             st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
-            st.markdown('<div class="coding-center-heading">إضافة شركة موردة جديدة</div>', unsafe_allow_html=True)
+            st.markdown('<div class="coding-main-badge-right"><span>➕ إضافة شركة موردة جديدة</span></div>', unsafe_allow_html=True)
             sc_a1, sc_a2 = st.columns(2, gap="small")
             s_name = sc_a1.text_input("اسم الشركة الموردة (مثال: Roche, Abbott, Mindray)", key="add_s_name_inp")
             s_contact = sc_a2.text_input("بيانات التواصل / المندوب (اختياري)", key="add_s_contact_inp")
@@ -4028,7 +4062,7 @@ elif selected_page == "⚙️ التكويد":
         if not sups_df.empty:
             with st.container(border=True):
                 st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
-                st.markdown('<div class="coding-center-heading">التعديل أو الحذف</div>', unsafe_allow_html=True)
+                st.markdown('<div class="coding-main-badge-right"><span>✏️ التعديل أو الحذف</span></div>', unsafe_allow_html=True)
                 es_c1, es_c2, es_c3 = st.columns(3, gap="small")
                 with es_c1:
                     edit_sup_choice = st.selectbox("اختر الشركة", sups_df["name"].tolist(), key="edit_sup_sel")
@@ -4079,7 +4113,7 @@ elif selected_page == "⚙️ التكويد":
         
         with st.container(border=True):
             st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
-            st.markdown('<div class="coding-center-heading">إضافة مخزن فرعي أو وحدة جديدة</div>', unsafe_allow_html=True)
+            st.markdown('<div class="coding-main-badge-right"><span>➕ إضافة مخزن فرعي أو وحدة جديدة</span></div>', unsafe_allow_html=True)
             lc1, lc2 = st.columns(2, gap="small")
             loc_name_new = lc1.text_input("اسم الفرع أو الوحدة (مثال: فرع مدينة نصر، وحدة الباثولوجي)", key="new_loc_n_inp")
             loc_type_new = lc2.selectbox("نوع الموقع", ["branch", "unit"], format_func=lambda x: LOC_TYPE_LABELS[x], key="new_loc_t_sel")
@@ -4106,7 +4140,7 @@ elif selected_page == "⚙️ التكويد":
         if not sub_locs_edit.empty:
             with st.container(border=True):
                 st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
-                st.markdown('<div class="coding-center-heading">التعديل أو الحذف</div>', unsafe_allow_html=True)
+                st.markdown('<div class="coding-main-badge-right"><span>✏️ التعديل أو الحذف</span></div>', unsafe_allow_html=True)
                 elc1, elc2, elc3 = st.columns(3, gap="small")
                 with elc1:
                     sel_loc_edit = st.selectbox("اختر الفرع أو الوحدة", sub_locs_edit["name"].tolist(), key="edit_loc_sel")
