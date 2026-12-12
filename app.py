@@ -283,82 +283,102 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     text-align: center !important;
 }
 
-.home-welcome-box {
-    background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%);
-    border: 1.5px solid #bae6fd;
-    border-right: 7px solid #0e4d92;
-    border-radius: 18px;
-    padding: 16px 22px;
+.home-hero-banner {
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    border: 1.5px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 16px 24px;
     margin-bottom: 18px;
-    box-shadow: 0 6px 18px rgba(14, 77, 146, 0.08);
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+    text-align: center !important;
 }
-.home-welcome-sub {
-    color: #64748b;
-    font-size: 13px;
-    font-weight: 700;
-    margin-bottom: 4px;
+.home-hero-title {
+    color: #0e4d92 !important;
+    font-size: 24px !important;
+    font-weight: 900 !important;
+    margin: 0 !important;
+    text-align: center !important;
 }
-.home-welcome-user {
-    color: #0f172a;
-    font-size: 24px;
-    font-weight: 800;
-    margin: 0;
+.home-hero-sub {
+    color: #475569 !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    margin-top: 4px !important;
+    text-align: center !important;
 }
 .group-section-title {
     color: #0e4d92;
-    font-size: 18px;
-    font-weight: 800;
-    margin: 20px 0 10px 0;
-    padding-bottom: 6px;
+    font-size: 19px;
+    font-weight: 900;
+    margin: 22px 0 12px 0;
+    padding-bottom: 8px;
     border-bottom: 1.5px solid #cbd5e1;
 }
-.home-card-wrap {
-    width: 100%;
-    margin-bottom: 8px;
+/* كارت تفاعلي مطابق للصورة تماماً (أيقونة داخل بادج ملون + نص عريض كبير + ظل ناعم) */
+div[data-testid="stVerticalBlock"]:has(> div.element-container .v-card-marker) {
+    position: relative !important;
+    min-height: 78px !important;
+    margin-bottom: 10px !important;
+    border-radius: 16px !important;
+    transition: transform 0.18s ease, box-shadow 0.18s ease !important;
 }
-.home-card-wrap .stButton,
-.home-card-wrap .stButton > button {
+div[data-testid="stVerticalBlock"]:has(> div.element-container .v-card-marker):hover {
+    transform: translateY(-3px) !important;
+}
+div[data-testid="stVerticalBlock"]:has(> div.element-container .v-card-marker) .stButton {
+    position: relative !important;
+    z-index: 5 !important;
+    margin: 0 !important;
+}
+div[data-testid="stVerticalBlock"]:has(> div.element-container .v-card-marker) .stButton > button {
     width: 100% !important;
-    min-height: 68px !important;
-    padding: 15px 18px !important;
+    height: 78px !important;
+    min-height: 78px !important;
+    opacity: 0.01 !important;
+    cursor: pointer !important;
+    border-radius: 16px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+.v-card-box {
+    position: absolute !important;
+    inset: 0 !important;
+    z-index: 2 !important;
+    pointer-events: none !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 14px !important;
+    padding: 14px 18px !important;
+    border-radius: 16px !important;
+    border: 1.5px solid #e2e8f0 !important;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+    direction: rtl !important;
+}
+div[data-testid="stVerticalBlock"]:has(> div.element-container .v-card-marker):hover .v-card-box {
+    border-color: #38bdf8 !important;
+    box-shadow: 0 12px 24px rgba(14, 77, 146, 0.15) !important;
+}
+.v-card-badge {
+    width: 46px !important;
+    height: 46px !important;
+    min-width: 46px !important;
     border-radius: 12px !important;
-    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
-    color: #0f172a !important;
-    border: 1.5px solid #cbd5e1 !important;
-    border-bottom: 4px solid #94a3b8 !important;
-    box-shadow: 0 5px 12px rgba(15, 23, 42, 0.07), inset 0 1px 0 #ffffff !important;
-    transition: all 0.16s ease !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
+    font-size: 23px !important;
+    box-shadow: inset 0 1px 1px rgba(255,255,255,0.7), 0 2px 6px rgba(15,23,42,0.08) !important;
 }
-.home-card-wrap .stButton > button,
-.home-card-wrap .stButton > button *,
-.home-card-wrap .stButton > button [data-testid="stMarkdownContainer"],
-.home-card-wrap .stButton > button [data-testid="stMarkdownContainer"] *,
-.home-card-wrap .stButton > button p,
-.home-card-wrap .stButton > button span,
-.home-card-wrap .stButton > button div {
+.v-card-label {
     font-family: 'Cairo', sans-serif !important;
-    font-size: 21px !important;
+    font-size: 19px !important;
     font-weight: 900 !important;
     color: #0f172a !important;
-    line-height: 1.35 !important;
-    margin: 0 !important;
-    text-align: center !important;
-    letter-spacing: 0 !important;
-}
-.home-card-wrap .stButton > button:hover {
-    background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%) !important;
-    border-color: #0284c7 !important;
-    border-bottom-color: #0284c7 !important;
-    transform: translateY(-2px) !important;
-    box-shadow: 0 9px 18px rgba(2, 132, 199, 0.16) !important;
-}
-.home-card-wrap .stButton > button:active {
-    transform: translateY(2px) !important;
-    border-bottom-width: 2px !important;
-    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.12) !important;
+    line-height: 1.3 !important;
+    text-align: right !important;
+    flex: 1 !important;
 }
 
 .section-center-title {
@@ -1154,70 +1174,80 @@ def format_coverage_duration(tests_qty: float, monthly_rate: float) -> str:
     return f"{days} يوم"
 
 # =========================================================================
-# 1A. الصفحة الرئيسية (بطاقات مقسّمة لمجموعات — منفصلة عن الداش بورد)
+# 1A. الصفحة الرئيسية (بطاقات مقسّمة لمجموعات بنفس تصميم الصورة المعتمد)
 # =========================================================================
 if selected_page == "🏠 الصفحة الرئيسية":
-    render_page_header("🏠 الصفحة الرئيسية")
-
     st.markdown(f"""
-    <div class="home-welcome-box">
-        <div class="home-welcome-sub">الصفحة الرئيسية — {ROLE_LABELS.get(role, role)}</div>
-        <div class="home-welcome-user">مرحباً بك، {user['full_name']}</div>
+    <div class="home-hero-banner">
+        <div class="home-hero-title">🧬 الصفحة الرئيسية — لوحة التحكم | معامل أ.د/ أسامة عبدالمتعال</div>
+        <div class="home-hero-sub">مرحباً بك، {user['full_name']} ({ROLE_LABELS.get(role, role)})</div>
     </div>
     """, unsafe_allow_html=True)
 
     allowed_norm_set = {normalize_page_key(m) for m in menu_options}
 
+    # (عنوان المجموعة, عدد الأعمدة, [(page_key, icon, title, card_bg, badge_bg)])
     grouped_sections = [
         (
             "المتابعة اليومية والمخازن",
+            4,
             [
-                ("📊 الداش بورد", "📊 الداش بورد"),
-                ("🏢 المخزن الرئيسي", "🏢 المخزن الرئيسي"),
-                ("🧪 المخازن الفرعية", "🧪 المخازن الفرعية"),
-                ("🔄 أذونات الصرف", "🔄 أذونات الصرف"),
+                ("📊 الداش بورد", "📊", "الداش بورد", "linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%)", "linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)"),
+                ("🏢 المخزن الرئيسي", "🏢", "المخزن الرئيسي", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
+                ("🧪 المخازن الفرعية", "🧪", "المخازن الفرعية", "linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)", "linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)"),
+                ("🔄 أذونات الصرف", "🔄", "أذونات الصرف", "linear-gradient(135deg, #ffffff 0%, #eff6ff 100%)", "linear-gradient(135deg, #dbeafe 0%, #93c5fd 100%)"),
             ]
         ),
         (
             "المشتريات وحسابات الشركات",
+            3,
             [
-                ("↳ 📥 إضافة فاتورة", "📥 إضافة فاتورة"),
-                ("💳 فواتير الشركات", "💳 فواتير الشركات"),
-                ("↳ 🛒 الطلبيات", "🛒 الطلبيات"),
+                ("↳ 📥 إضافة فاتورة", "📥", "إضافة فاتورة", "linear-gradient(135deg, #ffffff 0%, #fff1f2 100%)", "linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%)"),
+                ("💳 فواتير الشركات", "💳", "فواتير الشركات", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
+                ("↳ 🛒 الطلبيات", "🛒", "الطلبيات", "linear-gradient(135deg, #ffffff 0%, #faf5ff 100%)", "linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%)"),
             ]
         ),
         (
             "التنبيهات والتنبؤ والهدر",
+            3,
             [
-                ("↳ ⏳ تنبيهات تاريخ الصلاحية", "⏳ تنبيهات تاريخ الصلاحية"),
-                ("↳ 🔮 التنبؤ بكفاية المخزون الرئيسي", "🔮 التنبؤ بكفاية المخزون"),
-                ("📉 حساب الهدر", "📉 حساب الهدر"),
+                ("↳ ⏳ تنبيهات تاريخ الصلاحية", "⏳", "تنبيهات تاريخ الصلاحية", "linear-gradient(135deg, #ffffff 0%, #fffbeb 100%)", "linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)"),
+                ("↳ 🔮 التنبؤ بكفاية المخزون الرئيسي", "🔮", "التنبؤ بكفاية المخزون", "linear-gradient(135deg, #ffffff 0%, #faf5ff 100%)", "linear-gradient(135deg, #f3e8ff 0%, #d8b4fe 100%)"),
+                ("📉 حساب الهدر", "📉", "حساب الهدر", "linear-gradient(135deg, #ffffff 0%, #fff1f2 100%)", "linear-gradient(135deg, #ffe4e6 0%, #fda4af 100%)"),
             ]
         ),
         (
             "الإعدادات والإدارة",
+            4,
             [
-                ("⚙️ التكويد", "⚙️ التكويد"),
-                ("✍️ الموافقات", f"✍️ الموافقات{pending_gm_badge}"),
-                ("📈 التقارير", "📈 التقارير"),
-                ("👥 إدارة المستخدمين والصلاحيات", "👥 إدارة المستخدمين والصلاحيات"),
-                ("👤 بيانات المستخدم", "👤 بيانات المستخدم"),
+                ("⚙️ التكويد", "⚙️", "التكويد", "linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)", "linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%)"),
+                ("✍️ الموافقات", "✍️", f"الموافقات{pending_gm_badge}", "linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%)", "linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)"),
+                ("📈 التقارير", "📈", "التقارير", "linear-gradient(135deg, #ffffff 0%, #eff6ff 100%)", "linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)"),
+                ("👥 إدارة المستخدمين والصلاحيات", "👥", "إدارة المستخدمين", "linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%)", "linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%)"),
+                ("👤 بيانات المستخدم", "👤", "بيانات المستخدم", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
             ]
         ),
     ]
 
-    for grp_title, grp_items in grouped_sections:
-        visible_cards = [(p_key, p_lbl) for (p_key, p_lbl) in grp_items if p_key in allowed_norm_set]
+    for grp_title, num_cols, grp_items in grouped_sections:
+        visible_cards = [item for item in grp_items if item[0] in allowed_norm_set]
         if visible_cards:
             st.markdown(f'<div class="group-section-title">{grp_title}</div>', unsafe_allow_html=True)
-            card_cols = st.columns(4, gap="small")
-            for idx_c, (p_key, p_lbl) in enumerate(visible_cards):
-                with card_cols[idx_c % 4]:
-                    st.markdown('<div class="home-card-wrap">', unsafe_allow_html=True)
-                    if st.button(p_lbl, key=f"home_card_{p_key}", use_container_width=True):
-                        set_active_page(p_key)
-                        st.rerun()
-                    st.markdown('</div>', unsafe_allow_html=True)
+            cols_count = min(num_cols, len(visible_cards)) if len(visible_cards) < num_cols else num_cols
+            card_cols = st.columns(cols_count, gap="medium")
+            for idx_c, (p_key, p_icon, p_title, c_bg, b_bg) in enumerate(visible_cards):
+                with card_cols[idx_c % cols_count]:
+                    with st.container():
+                        st.markdown(f"""
+                        <div class="v-card-marker" style="display:none;"></div>
+                        <div class="v-card-box" style="background: {c_bg};">
+                            <div class="v-card-badge" style="background: {b_bg};">{p_icon}</div>
+                            <div class="v-card-label">{p_title}</div>
+                        </div>
+                        """, unsafe_allow_html=True)
+                        if st.button(p_title, key=f"home_card_{p_key}", use_container_width=True):
+                            set_active_page(p_key)
+                            st.rerun()
 
 # =========================================================================
 # 1B. الداش بورد (المؤشرات والرسوم البيانية)
