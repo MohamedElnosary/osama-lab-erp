@@ -2278,11 +2278,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
         st.success("✅ لا يوجد عجز مطلوب شراؤه بناءً على الفلاتر والمدة المحددة!")
 
 # =========================================================================
-# 7. شاشة: إضافة فاتورة (فاتورة واحدة لعدة أصناف + سعر الوحدة الكبرى + ضريبة الفاتورة)
+# 7. شاشة: إضافة فاتورة (مضغوطة في سطرين + عناوين بولد متوسطة في البوكس)
 # =========================================================================
 elif selected_page == "↳ 📥 إضافة فاتورة":
-    render_page_header("📥 إضافة فاتورة")
-
     items_df = get_df("items")
     suppliers_df = get_df("suppliers")
     alloc_df = get_df("item_manufacturer_allocations")
@@ -2290,23 +2288,60 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
     if "draft_invoice_items" not in st.session_state:
         st.session_state.draft_invoice_items = []
 
+    st.markdown("""
+    <style>
+    .inv-compact-box [data-testid="stWidgetLabel"] {
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        width: 100% !important;
+        text-align: center !important;
+    }
+    .inv-compact-box [data-testid="stWidgetLabel"] p {
+        text-align: center !important;
+        width: 100% !important;
+        font-size: 14px !important;
+        font-weight: 900 !important;
+        color: #0f172a !important;
+        margin-bottom: 4px !important;
+    }
+    .inv-compact-box .stTextInput input,
+    .inv-compact-box .stNumberInput input,
+    .inv-compact-box .stDateInput input,
+    .inv-compact-box [data-baseweb="select"] span,
+    .inv-compact-box [data-baseweb="select"] div {
+        font-size: 13px !important;
+        font-weight: 800 !important;
+        text-align: center !important;
+    }
+    .inv-section-heading {
+        color: #0e4d92;
+        font-size: 17px;
+        font-weight: 900;
+        margin: 0 0 10px 0;
+        text-align: right !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
     if items_df.empty or suppliers_df.empty:
         st.warning("⚠️ برجاء إضافة الأصناف والشركات أولاً من صفحة '⚙️ التكويد'.")
     else:
+        st.markdown('<div class="inv-compact-box">', unsafe_allow_html=True)
         with st.container(border=True):
-            st.markdown("### 🧾 بيانات الفاتورة الرئيسية (الرأس والضريبة)")
-            hc1, hc2, hc3, hc4 = st.columns(4)
-            sup_choice = hc1.selectbox("🏢 الشركة الموردة", suppliers_df["name"].tolist(), key="inv_hdr_sup_sel")
+            st.markdown('<div class="inv-section-heading">بيانات الفاتورة الرئيسية</div>', unsafe_allow_html=True)
+            hc1, hc2, hc3, hc4 = st.columns(4, gap="small")
+            sup_choice = hc1.selectbox("الشركة الموردة", suppliers_df["name"].tolist(), key="inv_hdr_sup_sel")
             selected_sup = suppliers_df[suppliers_df["name"] == sup_choice].iloc[0]
 
             inv_num_txt = hc2.text_input("رقم الفاتورة (اختياري)", key="inv_hdr_num")
-            rec_date = hc3.date_input("📅 تاريخ الفاتورة / التوريد", value=date.today(), key="inv_hdr_date")
-            tax_mode = hc4.selectbox("🧾 الضريبة على الفاتورة بالكامل", ["بدون ضريبة", "إضافة ضريبة"], key="inv_hdr_tax_mode")
+            rec_date = hc3.date_input("تاريخ الفاتورة / التوريد", value=date.today(), key="inv_hdr_date")
+            tax_mode = hc4.selectbox("الضريبة على الفاتورة بالكامل", ["بدون ضريبة", "إضافة ضريبة"], key="inv_hdr_tax_mode")
 
             has_tax_bool = (tax_mode == "إضافة ضريبة")
             if has_tax_bool:
                 tax_rate_val = st.number_input(
-                    "📊 نسبة الضريبة (%) — قابلة للتعديل حسب الفاتورة:",
+                    "نسبة الضريبة (%)",
                     min_value=0.0,
                     max_value=100.0,
                     value=14.0,
@@ -2317,30 +2352,33 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                 tax_rate_val = 0.0
 
         with st.container(border=True):
-            st.markdown("### ➕ إضافة صنف / تشغيلة إلى الفاتورة")
-            col1, col2 = st.columns(2)
-            with col1:
+            st.markdown('<div class="inv-section-heading">إضافة صنف إلى الفاتورة</div>', unsafe_allow_html=True)
+
+            # السطر الأول: اختر الصنف / التحليل، الكمية الواردة (عدد العلب)، الشركة المصنعة، كود الجهاز
+            r1_c1, r1_c2, r1_c3, r1_c4 = st.columns(4, gap="small")
+            with r1_c1:
                 item_choice = st.selectbox("اختر الصنف / التحليل", items_df["name"].tolist(), key="add_inv_item_sel")
                 selected_item = items_df[items_df["name"] == item_choice].iloc[0]
                 sub_u = "اختبار" if selected_item["sub_unit_name"] == "تست" else selected_item["sub_unit_name"]
-
+            with r1_c2:
+                kits_qty = st.number_input(f"الكمية الواردة (عدد الـ {selected_item['unit_name']})", min_value=1, step=1, key="add_inv_kits")
+            with r1_c3:
                 item_allocs = alloc_df[alloc_df["item_id"] == int(selected_item["id"])] if not alloc_df.empty else pd.DataFrame()
                 m_suggestions = sorted(list({str(x) for x in item_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
                 m_options = m_suggestions if m_suggestions else ["-"]
                 manufacturer_sel = st.selectbox("الشركة المصنعة", m_options, key="add_inv_m_sel")
                 manufacturer_name = "" if manufacturer_sel == "-" else manufacturer_sel
-
+            with r1_c4:
                 d_suggestions = sorted(list({str(x) for x in item_allocs["device_code"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
                 d_options = d_suggestions if d_suggestions else ["-"]
                 device_sel = st.selectbox("كود الجهاز", d_options, key="add_inv_d_sel")
                 device_code = "" if device_sel == "-" else device_sel
 
-                lot_number = st.text_input("رقم التشغيلة (Lot Number)", key="add_inv_lot")
-                expiry_date = st.date_input("تاريخ الصلاحية", min_value=date.today(), key="add_inv_exp")
-
-            with col2:
-                kits_qty = st.number_input(f"الكمية الواردة (عدد الـ {selected_item['unit_name']})", min_value=1, step=1, key="add_inv_kits")
+            # السطر الثاني: عدد الاختبارات داخل كل علبة، سعر العلبة، رقم التشغيلة، تاريخ الصلاحية
+            r2_c1, r2_c2, r2_c3, r2_c4 = st.columns(4, gap="small")
+            with r2_c1:
                 tests_per_kit = st.number_input(f"عدد الـ ({sub_u}) داخل كل {selected_item['unit_name']}", min_value=1, value=100, step=1, key="add_inv_tpk")
+            with r2_c2:
                 kit_price_before_tax = st.number_input(
                     f"سعر الـ ({selected_item['unit_name']}) الواحد بالجنيه (قبل الضريبة)",
                     min_value=0.0,
@@ -2348,6 +2386,10 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                     format="%.2f",
                     key="add_inv_kp"
                 )
+            with r2_c3:
+                lot_number = st.text_input("رقم التشغيلة (Lot Number)", key="add_inv_lot")
+            with r2_c4:
+                expiry_date = st.date_input("تاريخ الصلاحية", min_value=date.today(), key="add_inv_exp")
 
             total_tests_line = int(kits_qty) * int(tests_per_kit)
             unit_price_line = (float(kit_price_before_tax) / float(tests_per_kit)) if int(tests_per_kit) > 0 else 0.0
@@ -2359,7 +2401,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                 f"إجمالي البند (قبل الضريبة): **{line_subtotal:,.2f} ج.م**"
             )
 
-            b_add1, b_add2 = st.columns([2, 1])
+            b_add1, b_add2 = st.columns([2, 1], gap="small")
             with b_add1:
                 if st.button("➕ إضافة الصنف إلى قائمة الفاتورة", type="primary", key="push_inv_line_btn"):
                     if not lot_number.strip():
@@ -2387,6 +2429,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                 if st.session_state.draft_invoice_items and st.button("🗑️ تفريغ القائمة المؤقتة", key="clear_draft_inv_btn"):
                     st.session_state.draft_invoice_items = []
                     st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
 
         draft_list = st.session_state.draft_invoice_items
         if draft_list:
