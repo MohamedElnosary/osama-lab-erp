@@ -2944,7 +2944,7 @@ elif selected_page == "📦 أذونات الصرف المعتمدة":
     render_approved_requests_storekeeper_view(key_prefix="sk_main_app")
 
 # =========================================================================
-# 10. أذونات الصرف (بدون بانر العنوان + زران في المنتصف + حقول بنفس خط وتوسيط التكويد)
+# 10. أذونات الصرف (سطر 1: الوحدة + الصنف + المدة | سطر 2: المورد + الشركة المصنعة + كود الجهاز)
 # =========================================================================
 elif selected_page == "🔄 أذونات الصرف":
     if "tr_active_tab" not in st.session_state:
@@ -3110,6 +3110,7 @@ elif selected_page == "🔄 أذونات الصرف":
         items_df = get_df("items")
         suppliers_df = get_df("suppliers")
         rates_df = get_df("location_consumption_rates")
+        alloc_df = get_df("item_manufacturer_allocations")
 
         if sub_locs.empty or items_df.empty:
             st.warning("تأكد من وجود وحدات/فروع وأصناف مسجلة.")
@@ -3118,23 +3119,22 @@ elif selected_page == "🔄 أذونات الصرف":
                 st.markdown('<span class="tr-box-marker"></span>', unsafe_allow_html=True)
                 st.markdown('<div class="tr-main-badge-right"><span>📝 طلب صرف من المخزن الرئيسي</span></div>', unsafe_allow_html=True)
 
-                c1, c2 = st.columns(2, gap="small")
-                with c1:
+                # السطر الأول: اختر الوحدة أو الفرع الطالب + اختر الصنف المطلوب + المدة المطلوب تغطيتها (بالشهور)
+                r1_a, r1_b, r1_c = st.columns(3, gap="small")
+                with r1_a:
                     if role in ["unit_supervisor", "employee"] and user_loc_id != 1:
                         target_loc_id = user_loc_id
                         target_loc_name = user_loc_name
-                        st.text_input("الوحدة أو الفرع الطالب", value=user_loc_name, disabled=True)
+                        st.text_input("اختر الوحدة أو الفرع الطالب", value=user_loc_name, disabled=True)
                     else:
-                        loc_choice = st.selectbox("اختر الوحدة أو الفرع الطالب", sub_locs["name"].tolist())
+                        loc_choice = st.selectbox("اختر الوحدة أو الفرع الطالب", sub_locs["name"].tolist(), key="tr_loc_sel")
                         target_loc_name = loc_choice
                         target_loc_id = int(sub_locs[sub_locs["name"] == loc_choice].iloc[0]["id"])
 
+                with r1_b:
                     if not rates_df.empty and "location_id" in rates_df.columns:
                         linked_item_ids = rates_df[rates_df["location_id"] == target_loc_id]["item_id"].tolist()
-                        if linked_item_ids:
-                            filtered_items_df = items_df[items_df["id"].isin(linked_item_ids)]
-                        else:
-                            filtered_items_df = items_df
+                        filtered_items_df = items_df[items_df["id"].isin(linked_item_ids)] if linked_item_ids else items_df
                     else:
                         filtered_items_df = items_df
 
@@ -3142,52 +3142,83 @@ elif selected_page == "🔄 أذونات الصرف":
                     sel_item = filtered_items_df[filtered_items_df["name"] == item_choice].iloc[0]
                     sub_u = "اختبار" if sel_item["sub_unit_name"] == "تست" else sel_item["sub_unit_name"]
 
+                with r1_c:
+                    months_needed = st.number_input("المدة المطلوب تغطيتها (بالشهور)", min_value=0.5, max_value=12.0, value=1.0, step=0.5, key="tr_months_inp")
+
+                # السطر الثاني: اختر الشركة الموردة + اختر الشركة المصنعة + كود الجهاز
+                r2_a, r2_b, r2_c = st.columns(3, gap="small")
+                with r2_a:
                     sup_choice = st.selectbox("اختر الشركة الموردة", suppliers_df["name"].tolist(), key="req_sup")
                     sel_sup = suppliers_df[suppliers_df["name"] == sup_choice].iloc[0]
 
-                with c2:
-                    rate_res = supabase.table("location_consumption_rates").select("monthly_tests_rate").eq("location_id", target_loc_id).eq("item_id", int(sel_item["id"])).execute()
-                    unit_monthly_rate = float(rate_res.data[0]["monthly_tests_rate"]) if rate_res.data else 0.0
+                item_allocs = alloc_df[alloc_df["item_id"] == int(sel_item["id"])] if not alloc_df.empty else pd.DataFrame()
+                m_suggestions = sorted(list({str(x) for x in item_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
+                m_options = m_suggestions if m_suggestions else ["-"]
 
-                    months_needed = st.number_input("المدة المطلوب تغطيتها (بالشهور)", min_value=0.5, max_value=12.0, value=1.0, step=0.5)
+                with r2_b:
+                    manuf_choice = st.selectbox("اختر الشركة المصنعة", m_options, key="req_manuf_sel")
+                    sel_manuf_clean = "" if manuf_choice == "-" else manuf_choice
 
-                    avail_batches = supabase.table("inventory").select("*, batches!inner(*)").eq("location_id", 1).eq("batches.item_id", int(sel_item["id"])).eq("batches.supplier_id", int(sel_sup["id"])).gt("kits_available", 0).execute()
+                d_sub_allocs = item_allocs[item_allocs["manufacturer_name"] == manuf_choice] if (sel_manuf_clean and not item_allocs.empty) else item_allocs
+                d_suggestions = sorted(list({str(x) for x in d_sub_allocs["device_code"].dropna().tolist() if str(x).strip()})) if not d_sub_allocs.empty else []
+                d_options = d_suggestions if d_suggestions else ["-"]
 
-                    if avail_batches.data:
-                        sorted_b = sorted(avail_batches.data, key=lambda x: x["batches"]["expiry_date"])
-                        best_b = sorted_b[0]
-                        tpk = best_b["batches"]["tests_per_kit"]
-                        suggested_kits = max(1, round((unit_monthly_rate * months_needed) / tpk)) if unit_monthly_rate > 0 else 1
+                with r2_c:
+                    dev_choice = st.selectbox("كود الجهاز", d_options, key="req_dev_sel")
+                    sel_dev_clean = "" if dev_choice == "-" else dev_choice
 
-                        st.success(f"💡 ترشيح النظام (الأقرب صلاحية): **تشغيلة {best_b['batches']['lot_number']}** (تنتهي في `{best_b['batches']['expiry_date']}`) | المتاح بالمخزن الرئيسي: **{int(best_b['kits_available'])}** {sel_item['unit_name']}")
-                        if unit_monthly_rate > 0:
-                            st.caption(f"بناءً على استهلاك هذه الوحدة/الفرع ({unit_monthly_rate} {sub_u}/شهر)، الكمية المقترحة لـ {months_needed} شهر هي **{suggested_kits}** {sel_item['unit_name']}.")
+                rate_res = supabase.table("location_consumption_rates").select("monthly_tests_rate").eq("location_id", target_loc_id).eq("item_id", int(sel_item["id"])).execute()
+                unit_monthly_rate = float(rate_res.data[0]["monthly_tests_rate"]) if rate_res.data else 0.0
 
-                        kits_to_req = st.number_input(f"عدد الـ ({sel_item['unit_name']}) المطلوب صرفها", min_value=1, max_value=int(best_b["kits_available"]), value=min(suggested_kits, int(best_b["kits_available"])))
+                avail_batches = supabase.table("inventory").select("*, batches!inner(*)").eq("location_id", 1).eq("batches.item_id", int(sel_item["id"])).eq("batches.supplier_id", int(sel_sup["id"])).gt("kits_available", 0).execute()
+                matching_batches = avail_batches.data or []
 
-                        if st.button("🚀 إرسال الإذن إلى قسم الموافقات", type="primary"):
-                            supabase.table("transfer_requests").insert({
-                                "from_location_id": 1,
-                                "to_location_id": target_loc_id,
-                                "item_id": int(sel_item["id"]),
-                                "supplier_id": int(sel_sup["id"]),
-                                "batch_id": best_b["batch_id"],
-                                "months_requested": float(months_needed),
-                                "kits_requested": int(kits_to_req),
-                                "tests_requested": int(kits_to_req * tpk),
-                                "status": "pending_gm",
-                                "requested_by": user["id"]
-                            }).execute()
-                            log_user_action(
-                                user,
-                                "إرسال طلب صرف",
-                                "أذونات الصرف",
-                                f"طلب صرف {kits_to_req} {sel_item['unit_name']} ({kits_to_req * tpk} {sub_u}) من صنف ({sel_item['name']}) شركة ({sel_sup['name']}) تشغيلة ({best_b['batches']['lot_number']})",
-                                target_loc_name
-                            )
-                            st.success("✅ تم إرسال إذن الصرف بنجاح وهو الآن في صفحة '✍️ الموافقات'!")
-                    else:
-                        st.error(f"❌ لا يوجد رصيد متاح في المخزن الرئيسي من ({sel_item['name']}) لشركة ({sel_sup['name']}).")
+                if sel_manuf_clean:
+                    by_m = [x for x in matching_batches if str(x.get("batches", {}).get("manufacturer_name") or "").strip() == sel_manuf_clean]
+                    if by_m:
+                        matching_batches = by_m
+                if sel_dev_clean:
+                    by_d = [x for x in matching_batches if str(x.get("batches", {}).get("device_code") or "").strip() == sel_dev_clean]
+                    if by_d:
+                        matching_batches = by_d
+
+                if matching_batches:
+                    sorted_b = sorted(matching_batches, key=lambda x: x["batches"]["expiry_date"])
+                    best_b = sorted_b[0]
+                    tpk = best_b["batches"]["tests_per_kit"]
+                    suggested_kits = max(1, round((unit_monthly_rate * months_needed) / tpk)) if unit_monthly_rate > 0 else 1
+
+                    m_tag = f" | الشركة المصنعة: **{sel_manuf_clean}**" if sel_manuf_clean else ""
+                    d_tag = f" | كود الجهاز: **{sel_dev_clean}**" if sel_dev_clean else ""
+                    st.success(f"💡 ترشيح النظام (الأقرب صلاحية): **تشغيلة {best_b['batches']['lot_number']}** (تنتهي في `{best_b['batches']['expiry_date']}`){m_tag}{d_tag} | المتاح بالمخزن الرئيسي: **{int(best_b['kits_available'])}** {sel_item['unit_name']}")
+                    if unit_monthly_rate > 0:
+                        st.caption(f"بناءً على استهلاك هذه الوحدة/الفرع ({unit_monthly_rate} {sub_u}/شهر)، الكمية المقترحة لـ {months_needed} شهر هي **{suggested_kits}** {sel_item['unit_name']}.")
+
+                    kits_to_req = st.number_input(f"عدد الـ ({sel_item['unit_name']}) المطلوب صرفها", min_value=1, max_value=int(best_b["kits_available"]), value=min(suggested_kits, int(best_b["kits_available"])))
+
+                    if st.button("🚀 إرسال الإذن إلى قسم الموافقات", type="primary"):
+                        supabase.table("transfer_requests").insert({
+                            "from_location_id": 1,
+                            "to_location_id": target_loc_id,
+                            "item_id": int(sel_item["id"]),
+                            "supplier_id": int(sel_sup["id"]),
+                            "batch_id": best_b["batch_id"],
+                            "months_requested": float(months_needed),
+                            "kits_requested": int(kits_to_req),
+                            "tests_requested": int(kits_to_req * tpk),
+                            "status": "pending_gm",
+                            "requested_by": user["id"]
+                        }).execute()
+                        log_user_action(
+                            user,
+                            "إرسال طلب صرف",
+                            "أذونات الصرف",
+                            f"طلب صرف {kits_to_req} {sel_item['unit_name']} ({kits_to_req * tpk} {sub_u}) من صنف ({sel_item['name']}) مورد ({sel_sup['name']}) مصنّع ({sel_manuf_clean or '-'}) جهاز ({sel_dev_clean or '-'}) تشغيلة ({best_b['batches']['lot_number']})",
+                            target_loc_name
+                        )
+                        st.success("✅ تم إرسال إذن الصرف بنجاح وهو الآن في صفحة '✍️ الموافقات'!")
+                else:
+                    st.error(f"❌ لا يوجد رصيد متاح في المخزن الرئيسي من ({sel_item['name']}) لشركة ({sel_sup['name']}).")
 
     else:
         with st.container(border=True):
