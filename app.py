@@ -3465,65 +3465,237 @@ elif selected_page == "📈 التقارير":
                 st.info("لا توجد سجلات مطابقة للفلاتر المختارة.")
 
 # =========================================================================
-# 13. التكويد (يشمل الأصناف + الشركات المصنعة وكود الجهاز والنسب + الشركات الموردة + المخازن الفرعية)
+# 13. التكويد (نفس خط وتنسيق إضافة فاتورة + أزرار علوية مثل الرئيسية + 5 بوكسات في السطر)
 # =========================================================================
 elif selected_page == "⚙️ التكويد":
-    render_page_header("⚙️ التكويد")
-    
-    st1, st2, st3, st4 = st.tabs([
-        "🧪 الأصناف ومعدلات استهلاكها", 
-        "🏭 الشركات المصنعة وكود الجهاز والنسب",
-        "🏢 الشركات الموردة", 
-        "🏥 المخازن الفرعية والوحدات"
-    ])
-    
-    with st1:
+    if "coding_active_tab" not in st.session_state:
+        st.session_state.coding_active_tab = "items"
+
+    st.markdown("""
+    <style>
+    /* نفس ستايل حقول إضافة فاتورة: خط أسود بولد 14px في المنتصف */
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) > div.element-container:has(.inv-box-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-testid="stWidgetLabel"] {
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        width: 100% !important;
+        text-align: center !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-testid="stWidgetLabel"] p,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-testid="stWidgetLabel"] label,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-testid="stWidgetLabel"] span {
+        text-align: center !important;
+        width: 100% !important;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 14px !important;
+        font-weight: 900 !important;
+        color: #000000 !important;
+        margin-bottom: 5px !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) .stTextInput input,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) .stNumberInput input,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) .stDateInput input,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-baseweb="select"] span,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-baseweb="select"] div {
+        font-size: 13px !important;
+        font-weight: 800 !important;
+        color: #000000 !important;
+        text-align: center !important;
+        justify-content: center !important;
+    }
+    .coding-center-heading {
+        color: #000000;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 17px;
+        font-weight: 900;
+        margin: 0 0 12px 0;
+        text-align: center !important;
+    }
+    .coding-sub-center-heading {
+        color: #000000;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 15px;
+        font-weight: 900;
+        margin: 10px 0 8px 0;
+        text-align: center !important;
+    }
+    /* أزرار التبويبات الأربعة بنفس شكل كروت الشاشة الرئيسية */
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) > div.element-container:has(.coding-tab-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton {
+        width: 100% !important;
+        margin: 0 0 10px 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button {
+        width: 100% !important;
+        height: 60px !important;
+        min-height: 60px !important;
+        max-height: 60px !important;
+        border-radius: 15px !important;
+        border: 1.5px solid #cbd5e1 !important;
+        border-bottom: 4px solid #94a3b8 !important;
+        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff !important;
+        padding: 8px 12px !important;
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 9px !important;
+        direction: rtl !important;
+        transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button:hover {
+        transform: translateY(-2px) !important;
+        border-color: #0284c7 !important;
+        border-bottom-color: #0284c7 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button::before {
+        width: 34px !important;
+        height: 34px !important;
+        min-width: 34px !important;
+        border-radius: 10px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        font-size: 18px !important;
+        line-height: 1 !important;
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 2px 6px rgba(15, 23, 42, 0.1) !important;
+        flex-shrink: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button > div,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button [data-testid="stMarkdownContainer"] {
+        width: auto !important;
+        flex: 0 1 auto !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button p,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button span {
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 15px !important;
+        font-weight: 900 !important;
+        color: #0f172a !important;
+        line-height: 1.2 !important;
+        margin: 0 !important;
+        white-space: nowrap !important;
+    }
+    .ctab-items button { background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%) !important; }
+    .ctab-items button::before { content: "🧪" !important; background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%) !important; }
+    .ctab-manuf button { background: linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%) !important; }
+    .ctab-manuf button::before { content: "🏭" !important; background: linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%) !important; }
+    .ctab-sups button { background: linear-gradient(135deg, #ffffff 0%, #fff1f2 100%) !important; }
+    .ctab-sups button::before { content: "🏢" !important; background: linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%) !important; }
+    .ctab-locs button { background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%) !important; }
+    .ctab-locs button::before { content: "🏥" !important; background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%) !important; }
+    .ctab-active button {
+        border-color: #0284c7 !important;
+        border-bottom-color: #0e4d92 !important;
+        box-shadow: 0 8px 18px rgba(14, 77, 146, 0.18) !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    # أزرار التكويد الأربعة في الأعلى بنفس شكل كروت الشاشة الرئيسية
+    ct1, ct2, ct3, ct4 = st.columns(4, gap="small")
+    cur_ctab = st.session_state.coding_active_tab
+    with ct1:
+        with st.container():
+            st.markdown(f'<span class="coding-tab-marker ctab-items {"ctab-active" if cur_ctab == "items" else ""}"></span>', unsafe_allow_html=True)
+            if st.button("الأصناف ومعدلات استهلاكها", key="ctab_btn_items", use_container_width=True):
+                st.session_state.coding_active_tab = "items"
+                st.rerun()
+    with ct2:
+        with st.container():
+            st.markdown(f'<span class="coding-tab-marker ctab-manuf {"ctab-active" if cur_ctab == "manuf" else ""}"></span>', unsafe_allow_html=True)
+            if st.button("الشركات المصنعة وكود الجهاز والنسب", key="ctab_btn_manuf", use_container_width=True):
+                st.session_state.coding_active_tab = "manuf"
+                st.rerun()
+    with ct3:
+        with st.container():
+            st.markdown(f'<span class="coding-tab-marker ctab-sups {"ctab-active" if cur_ctab == "sups" else ""}"></span>', unsafe_allow_html=True)
+            if st.button("الشركات الموردة", key="ctab_btn_sups", use_container_width=True):
+                st.session_state.coding_active_tab = "sups"
+                st.rerun()
+    with ct4:
+        with st.container():
+            st.markdown(f'<span class="coding-tab-marker ctab-locs {"ctab-active" if cur_ctab == "locs" else ""}"></span>', unsafe_allow_html=True)
+            if st.button("المخازن الفرعية والوحدات", key="ctab_btn_locs", use_container_width=True):
+                st.session_state.coding_active_tab = "locs"
+                st.rerun()
+
+    # =====================================================================
+    # 13A. تبويب: الأصناف ومعدلات استهلاكها
+    # =====================================================================
+    if cur_ctab == "items":
         locs_df = get_df("locations")
         sub_locs_df = locs_df[locs_df["location_type"] != "main"] if not locs_df.empty else pd.DataFrame()
         sub_loc_names = sub_locs_df["name"].tolist() if not sub_locs_df.empty else []
         ALL_LOCS_OPTION = "🌐 كل المخازن الفرعية والوحدات"
 
-        with st.expander("➕ إضافة صنف جديد وربطه بالمخازن الفرعية والوحدات", expanded=True):
-            with st.container(border=True):
-                c1, c2 = st.columns(2)
-                i_name = c1.text_input("اسم الصنف / التحليل (مثال: ALT أو H. Pylori)", key="new_i_name")
-                i_cat = c2.selectbox("التصنيف", ["reagent", "consumable"], format_func=lambda x: "محاليل وكواشف (Reagent)" if x == "reagent" else "مستهلكات طبية (Consumable)", key="new_i_cat")
-                i_unit = c1.text_input("وحدة التوريد الكبرى (مثال: علبة، باكيت، راك)", value="علبة", key="new_i_unit")
-                i_sub = c2.text_input("وحدة القياس الصغرى (مثال: اختبار، سرنجة، جوانتي)", value="اختبار", key="new_i_sub")
+        with st.container(border=True):
+            st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
+            st.markdown('<div class="coding-center-heading">إضافة صنف جديد</div>', unsafe_allow_html=True)
 
+            # 5 بوكسات في سطر واحد
+            ac1, ac2, ac3, ac4, ac5 = st.columns([1.2, 1.0, 0.85, 0.85, 1.35], gap="small")
+            with ac1:
+                i_name = st.text_input("اسم الصنف / التحليل (مثال: ALT أو H. Pylori)", key="new_i_name")
+            with ac2:
+                i_cat = st.selectbox("التصنيف", ["reagent", "consumable"], format_func=lambda x: "محاليل وكواشف (Reagent)" if x == "reagent" else "مستهلكات طبية (Consumable)", key="new_i_cat")
+            with ac3:
+                i_unit = st.text_input("وحدة التوريد الكبرى (مثال: علبة، باكيت، راك)", value="علبة", key="new_i_unit")
+            with ac4:
+                i_sub = st.text_input("وحدة القياس الصغرى (مثال: اختبار، سرنجة، جوانتي)", value="اختبار", key="new_i_sub")
+            with ac5:
                 selected_targets = st.multiselect(
-                    "🏥 المخازن الفرعية والوحدات التي تستخدم هذا الصنف:",
+                    "المخازن الفرعية والوحدات التي تستخدم هذا الصنف:",
                     options=[ALL_LOCS_OPTION] + sub_loc_names,
                     default=[],
-                    key="new_item_locs_multi",
-                    help="اختر 'كل المخازن الفرعية والوحدات' أو اختر أكثر من فرع/وحدة محددة"
+                    key="new_item_locs_multi"
                 )
 
-                if ALL_LOCS_OPTION in selected_targets:
-                    effective_locs = sub_loc_names
-                else:
-                    effective_locs = selected_targets
+            if ALL_LOCS_OPTION in selected_targets:
+                effective_locs = sub_loc_names
+            else:
+                effective_locs = selected_targets
 
-                unit_rates_input = {}
-                if effective_locs:
-                    st.markdown(f"#### 📏 حدد معدل الاستهلاك الشهري (بالـ **{i_sub}**) لكل مخزن فرعي / وحدة مختارة:")
-                    rate_cols = st.columns(2)
-                    for idx, loc_n in enumerate(effective_locs):
-                        with rate_cols[idx % 2]:
+            unit_rates_input = {}
+            if effective_locs:
+                st.markdown(f'<div class="coding-sub-center-heading">حدد معدل الاستهلاك الشهري (بالـ {i_sub}) لكل مخزن فرعي / وحدة مختارة:</div>', unsafe_allow_html=True)
+                # كل سطر يعرض حتى 5 بوكسات بحد أقصى، ثم يفتح سطراً جديداً بعد الـ 5
+                for chunk_start in range(0, len(effective_locs), 5):
+                    chunk_locs = effective_locs[chunk_start:chunk_start + 5]
+                    rate_cols = st.columns(len(chunk_locs), gap="small")
+                    for idx_in_row, loc_n in enumerate(chunk_locs):
+                        with rate_cols[idx_in_row]:
                             unit_rates_input[loc_n] = st.number_input(
-                                f"معدل استهلاك ({loc_n}) شهرياً:",
+                                f"{loc_n}",
                                 min_value=0.0,
                                 step=0.05,
                                 format="%.4f",
                                 key=f"add_rate_{loc_n}"
                             )
-                    total_monthly_rate = sum(unit_rates_input.values())
-                    st.info(f"📊 إجمالي الاستهلاك الشهري الكلي للمعمل من هذا الصنف: **{fmt_num_exact(total_monthly_rate)}** {i_sub}/شهر")
-                else:
-                    total_monthly_rate = 0.0
-                    st.caption("اختر مخزناً فرعياً أو وحدة واحدة على الأقل لتحديد معدلات الاستهلاك الشهري.")
+                total_monthly_rate = sum(unit_rates_input.values())
+                st.info(f"📊 إجمالي الاستهلاك الشهري الكلي للمعمل من هذا الصنف: **{fmt_num_exact(total_monthly_rate)}** {i_sub}/شهر")
+            else:
+                total_monthly_rate = 0.0
 
-                if st.button("💾 حفظ الصنف وربطه بالمخازن المختارة", type="primary", key="save_new_item_btn"):
+            _, sv_mid, _ = st.columns([1.5, 1.6, 1.5], gap="small")
+            with sv_mid:
+                if st.button("💾 حفظ الصنف وربطه بالمخازن المختارة", type="primary", key="save_new_item_btn", use_container_width=True):
                     if not i_name.strip():
                         st.error("برجاء إدخال اسم الصنف.")
                     elif not effective_locs:
@@ -3557,40 +3729,49 @@ elif selected_page == "⚙️ التكويد":
                         except Exception:
                             st.error("هذا الصنف مسجل بالفعل. يمكنك تعديله من القسم بالأسفل.")
 
-        st.divider()
-        st.subheader("✏️ تعديل أو حذف صنف مسجل (وتعديل المخازن ومعدلات الاستهلاك)")
         items_df = get_df("items")
         rates_df = get_df("location_consumption_rates")
 
         if not items_df.empty:
-            edit_item_choice = st.selectbox("اختر الصنف المراد تعديله أو حذفه:", items_df["name"].tolist(), key="edit_item_sel")
-            cur_item = items_df[items_df["name"] == edit_item_choice].iloc[0]
-            cur_item_id = int(cur_item["id"])
-
-            cur_rates_map = {}
-            if not rates_df.empty and not sub_locs_df.empty:
-                item_rates_rows = rates_df[rates_df["item_id"] == cur_item_id]
-                for _, rr in item_rates_rows.iterrows():
-                    match_loc = sub_locs_df[sub_locs_df["id"] == rr["location_id"]]
-                    if not match_loc.empty:
-                        cur_rates_map[match_loc.iloc[0]["name"]] = float(rr["monthly_tests_rate"] or 0)
-
             with st.container(border=True):
-                ec1, ec2 = st.columns(2)
-                new_i_name = ec1.text_input("اسم الصنف / التحليل", value=cur_item["name"], key="upd_i_name")
-                cat_opts = ["reagent", "consumable"]
-                new_i_cat = ec2.selectbox("التصنيف", cat_opts, index=cat_opts.index(cur_item["category"]), format_func=lambda x: "محاليل وكواشف (Reagent)" if x == "reagent" else "مستهلكات طبية (Consumable)", key="upd_i_cat")
-                new_i_unit = ec1.text_input("وحدة التوريد الكبرى", value=cur_item["unit_name"], key="upd_i_unit")
-                cur_sub_val = "اختبار" if cur_item["sub_unit_name"] == "تست" else cur_item["sub_unit_name"]
-                new_i_sub = ec2.text_input("وحدة القياس الصغرى", value=cur_sub_val, key="upd_i_sub")
+                st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
+                st.markdown('<div class="coding-center-heading">التعديل أو الحذف</div>', unsafe_allow_html=True)
 
-                default_locs = list(cur_rates_map.keys()) if cur_rates_map else []
-                edit_selected_targets = st.multiselect(
-                    "🏥 المخازن الفرعية والوحدات المربوطة بهذا الصنف:",
-                    options=[ALL_LOCS_OPTION] + sub_loc_names,
-                    default=default_locs,
-                    key=f"edit_locs_multi_{cur_item_id}"
-                )
+                _, sel_ed_mid, _ = st.columns([1.4, 1.8, 1.4], gap="small")
+                with sel_ed_mid:
+                    edit_item_choice = st.selectbox("اختر الصنف", items_df["name"].tolist(), key="edit_item_sel")
+
+                cur_item = items_df[items_df["name"] == edit_item_choice].iloc[0]
+                cur_item_id = int(cur_item["id"])
+
+                cur_rates_map = {}
+                if not rates_df.empty and not sub_locs_df.empty:
+                    item_rates_rows = rates_df[rates_df["item_id"] == cur_item_id]
+                    for _, rr in item_rates_rows.iterrows():
+                        match_loc = sub_locs_df[sub_locs_df["id"] == rr["location_id"]]
+                        if not match_loc.empty:
+                            cur_rates_map[match_loc.iloc[0]["name"]] = float(rr["monthly_tests_rate"] or 0)
+
+                # 5 بوكسات في نفس السطر
+                ec1, ec2, ec3, ec4, ec5 = st.columns([1.2, 1.0, 0.85, 0.85, 1.35], gap="small")
+                with ec1:
+                    new_i_name = st.text_input("اسم الصنف / التحليل", value=cur_item["name"], key="upd_i_name")
+                with ec2:
+                    cat_opts = ["reagent", "consumable"]
+                    new_i_cat = st.selectbox("التصنيف", cat_opts, index=cat_opts.index(cur_item["category"]), format_func=lambda x: "محاليل وكواشف (Reagent)" if x == "reagent" else "مستهلكات طبية (Consumable)", key="upd_i_cat")
+                with ec3:
+                    new_i_unit = st.text_input("وحدة التوريد الكبرى", value=cur_item["unit_name"], key="upd_i_unit")
+                with ec4:
+                    cur_sub_val = "اختبار" if cur_item["sub_unit_name"] == "تست" else cur_item["sub_unit_name"]
+                    new_i_sub = st.text_input("وحدة القياس الصغرى", value=cur_sub_val, key="upd_i_sub")
+                with ec5:
+                    default_locs = list(cur_rates_map.keys()) if cur_rates_map else []
+                    edit_selected_targets = st.multiselect(
+                        "المخازن الفرعية والوحدات المربوطة بهذا الصنف:",
+                        options=[ALL_LOCS_OPTION] + sub_loc_names,
+                        default=default_locs,
+                        key=f"edit_locs_multi_{cur_item_id}"
+                    )
 
                 if ALL_LOCS_OPTION in edit_selected_targets:
                     edit_effective_locs = sub_loc_names
@@ -3599,26 +3780,29 @@ elif selected_page == "⚙️ التكويد":
 
                 edit_unit_rates = {}
                 if edit_effective_locs:
-                    st.markdown(f"#### 📏 تعديل معدل الاستهلاك الشهري (بالـ **{new_i_sub}**) لكل مخزن / وحدة:")
-                    er_cols = st.columns(2)
-                    for idx, loc_n in enumerate(edit_effective_locs):
-                        with er_cols[idx % 2]:
-                            edit_unit_rates[loc_n] = st.number_input(
-                                f"معدل ({loc_n}) شهرياً:",
-                                min_value=0.0,
-                                value=float(cur_rates_map.get(loc_n, 0.0)),
-                                step=0.05,
-                                format="%.4f",
-                                key=f"upd_rate_{cur_item_id}_{loc_n}"
-                            )
+                    st.markdown(f'<div class="coding-sub-center-heading">تعديل معدل الاستهلاك الشهري (بالـ {new_i_sub}) لكل مخزن / وحدة:</div>', unsafe_allow_html=True)
+                    # كل سطر يعرض حتى 5 بوكسات بحد أقصى، ثم يفتح سطراً جديداً بعد الـ 5
+                    for chunk_start in range(0, len(edit_effective_locs), 5):
+                        chunk_locs = edit_effective_locs[chunk_start:chunk_start + 5]
+                        er_cols = st.columns(len(chunk_locs), gap="small")
+                        for idx_in_row, loc_n in enumerate(chunk_locs):
+                            with er_cols[idx_in_row]:
+                                edit_unit_rates[loc_n] = st.number_input(
+                                    f"{loc_n}",
+                                    min_value=0.0,
+                                    value=float(cur_rates_map.get(loc_n, 0.0)),
+                                    step=0.05,
+                                    format="%.4f",
+                                    key=f"upd_rate_{cur_item_id}_{loc_n}"
+                                )
                     upd_total_rate = sum(edit_unit_rates.values())
                     st.info(f"📊 إجمالي الاستهلاك الشهري الكلي المحدّث: **{fmt_num_exact(upd_total_rate)}** {new_i_sub}/شهر")
                 else:
                     upd_total_rate = 0.0
 
-                btn_c1, btn_c2 = st.columns(2)
+                _, btn_c1, btn_c2, _ = st.columns([0.8, 1.4, 1.4, 0.8], gap="small")
                 with btn_c1:
-                    if st.button("💾 حفظ تعديلات الصنف والمعدلات", type="primary", key="btn_upd_item"):
+                    if st.button("💾 حفظ تعديلات الصنف والمعدلات", type="primary", key="btn_upd_item", use_container_width=True):
                         if not new_i_name.strip():
                             st.error("برجاء إدخال اسم الصنف.")
                         elif not edit_effective_locs:
@@ -3652,7 +3836,7 @@ elif selected_page == "⚙️ التكويد":
                                 st.error("تعذر التحديث: يوجد صنف آخر بنفس الاسم.")
 
                 with btn_c2:
-                    if st.button("🗑️ حذف الصنف نهائياً", key="btn_del_item"):
+                    if st.button("🗑️ حذف الصنف نهائياً", key="btn_del_item", use_container_width=True):
                         has_batches = supabase.table("batches").select("id").eq("item_id", cur_item_id).limit(1).execute()
                         if has_batches.data:
                             st.error("❌ لا يمكن حذف هذا الصنف لأنه مرتبط بفواتير توريد أو أرصدة سابقة بالمخزن.")
@@ -3685,8 +3869,10 @@ elif selected_page == "⚙️ التكويد":
                 })
             df_to_styled_table(pd.DataFrame(summary_items_list))
 
-    with st2:
-        st.subheader("🏭 الشركات المصنعة وكود الجهاز ونسب توزيع الطلبيات")
+    # =====================================================================
+    # 13B. تبويب: الشركات المصنعة وكود الجهاز والنسب
+    # =====================================================================
+    elif cur_ctab == "manuf":
         items_df_m = get_df("items")
         sups_df_m = get_df("suppliers")
         alloc_df_m = get_df("item_manufacturer_allocations")
@@ -3694,44 +3880,52 @@ elif selected_page == "⚙️ التكويد":
         if items_df_m.empty:
             st.warning("⚠️ برجاء إضافة الأصناف أولاً من تبويب 'الأصناف ومعدلات استهلاكها'.")
         else:
-            sel_m_item_name = st.selectbox("🧪 اختر الصنف:", items_df_m["name"].tolist(), key="m_alloc_item_sel")
-            cur_m_item_id = int(items_df_m[items_df_m["name"] == sel_m_item_name].iloc[0]["id"])
-
             with st.container(border=True):
-                am1, am2, am3 = st.columns(3)
-                m_manuf_name = am1.text_input("الشركة المصنعة (مثال: أكون، أبون):", key="new_m_manuf_inp")
-                m_dev_code = am2.text_input("كود الجهاز (مثال: CX4، Mindray):", key="new_m_dev_inp")
-                m_pct_val = am3.number_input("نسبة الطلبية (%):", min_value=0.0, max_value=100.0, value=50.0, step=5.0, key="new_m_pct_inp")
+                st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
+                st.markdown('<div class="coding-center-heading">إضافة شركة مصنعة وكود جهاز ونسبة طلبية</div>', unsafe_allow_html=True)
 
-                sup_names_m = ["بدون تحديد مورد"] + (sups_df_m["name"].tolist() if not sups_df_m.empty else [])
-                m_sup_choice = st.selectbox("المورد المرتبط (اختياري):", sup_names_m, key="new_m_sup_sel")
+                am1, am2, am3, am4, am5 = st.columns(5, gap="small")
+                with am1:
+                    sel_m_item_name = st.selectbox("اختر الصنف", items_df_m["name"].tolist(), key="m_alloc_item_sel")
+                    cur_m_item_id = int(items_df_m[items_df_m["name"] == sel_m_item_name].iloc[0]["id"])
+                with am2:
+                    m_manuf_name = st.text_input("الشركة المصنعة", key="new_m_manuf_inp")
+                with am3:
+                    m_dev_code = st.text_input("كود الجهاز", key="new_m_dev_inp")
+                with am4:
+                    m_pct_val = st.number_input("نسبة الطلبية (%)", min_value=0.0, max_value=100.0, value=50.0, step=5.0, key="new_m_pct_inp")
+                with am5:
+                    sup_names_m = ["بدون تحديد مورد"] + (sups_df_m["name"].tolist() if not sups_df_m.empty else [])
+                    m_sup_choice = st.selectbox("المورد المرتبط (اختياري)", sup_names_m, key="new_m_sup_sel")
 
-                if st.button("➕ إضافة نسبة وشركة مصنعة للصنف", type="primary", key="add_m_alloc_btn"):
-                    if not m_manuf_name.strip():
-                        st.error("❌ برجاء إدخال اسم الشركة المصنعة.")
-                    else:
-                        s_id_val = None
-                        if m_sup_choice != "بدون تحديد مورد" and not sups_df_m.empty:
-                            s_id_val = int(sups_df_m[sups_df_m["name"] == m_sup_choice].iloc[0]["id"])
-                        try:
-                            supabase.table("item_manufacturer_allocations").insert({
-                                "item_id": cur_m_item_id,
-                                "supplier_id": s_id_val,
-                                "manufacturer_name": m_manuf_name.strip(),
-                                "device_code": m_dev_code.strip(),
-                                "order_percentage": float(m_pct_val)
-                            }).execute()
-                            log_user_action(
-                                user,
-                                "إضافة نسبة شركة مصنعة",
-                                "التكويد",
-                                f"إضافة ({m_manuf_name.strip()}) جهاز ({m_dev_code.strip() or '-'}) بنسبة ({m_pct_val:g}%) لصنف ({sel_m_item_name})",
-                                ""
-                            )
-                            st.success("✅ تم حفظ الشركة المصنعة وكود الجهاز والنسبة بنجاح!")
-                            st.rerun()
-                        except Exception:
-                            st.error("⚠️ تأكد من إنشاء جدول item_manufacturer_allocations في Supabase أولاً.")
+                _, add_m_mid, _ = st.columns([1.5, 1.6, 1.5], gap="small")
+                with add_m_mid:
+                    if st.button("➕ إضافة نسبة وشركة مصنعة للصنف", type="primary", key="add_m_alloc_btn", use_container_width=True):
+                        if not m_manuf_name.strip():
+                            st.error("❌ برجاء إدخال اسم الشركة المصنعة.")
+                        else:
+                            s_id_val = None
+                            if m_sup_choice != "بدون تحديد مورد" and not sups_df_m.empty:
+                                s_id_val = int(sups_df_m[sups_df_m["name"] == m_sup_choice].iloc[0]["id"])
+                            try:
+                                supabase.table("item_manufacturer_allocations").insert({
+                                    "item_id": cur_m_item_id,
+                                    "supplier_id": s_id_val,
+                                    "manufacturer_name": m_manuf_name.strip(),
+                                    "device_code": m_dev_code.strip(),
+                                    "order_percentage": float(m_pct_val)
+                                }).execute()
+                                log_user_action(
+                                    user,
+                                    "إضافة نسبة شركة مصنعة",
+                                    "التكويد",
+                                    f"إضافة ({m_manuf_name.strip()}) جهاز ({m_dev_code.strip() or '-'}) بنسبة ({m_pct_val:g}%) لصنف ({sel_m_item_name})",
+                                    ""
+                                )
+                                st.success("✅ تم حفظ الشركة المصنعة وكود الجهاز والنسبة بنجاح!")
+                                st.rerun()
+                            except Exception:
+                                st.error("⚠️ تأكد من إنشاء جدول item_manufacturer_allocations في Supabase أولاً.")
 
             cur_item_allocs = alloc_df_m[alloc_df_m["item_id"] == cur_m_item_id] if not alloc_df_m.empty else pd.DataFrame()
             if not cur_item_allocs.empty:
@@ -3753,29 +3947,31 @@ elif selected_page == "⚙️ التكويد":
                 render_styled_table(["الصنف / الاختبار", "الشركة المصنعة", "كود الجهاز", "المورد", "النسبة %"], a_rows_m)
                 st.info(f"📊 إجمالي النسب المسجلة لهذا الصنف: **{total_pct_sum:g}%**")
 
-                alloc_opts = [
-                    f"#{int(ar['id'])} | {sel_m_item_name} — {ar.get('manufacturer_name') or '-'} ({ar.get('device_code') or '-'}) — {float(ar.get('order_percentage') or 0):g}%"
-                    for _, ar in cur_item_allocs.iterrows()
-                ]
-                sel_alloc_idx = st.selectbox("اختر سطراً لتعديله أو حذفه:", range(len(alloc_opts)), format_func=lambda i: alloc_opts[i], key="edit_del_m_alloc_sel")
-                target_alloc_row = cur_item_allocs.iloc[sel_alloc_idx]
-                target_a_id = int(target_alloc_row["id"])
-
                 with st.container(border=True):
-                    st.markdown("**✏️ تعديل السطر المختار:**")
-                    em1, em2, em3 = st.columns(3)
-                    upd_m_name = em1.text_input("الشركة المصنعة:", value=str(target_alloc_row.get("manufacturer_name") or ""), key=f"upd_m_manuf_{target_a_id}")
-                    upd_d_code = em2.text_input("كود الجهاز:", value=str(target_alloc_row.get("device_code") or ""), key=f"upd_m_dev_{target_a_id}")
-                    upd_pct_val = em3.number_input("نسبة الطلبية (%):", min_value=0.0, max_value=100.0, value=float(target_alloc_row.get("order_percentage") or 0.0), step=5.0, key=f"upd_m_pct_{target_a_id}")
+                    st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
+                    st.markdown('<div class="coding-center-heading">التعديل أو الحذف</div>', unsafe_allow_html=True)
+
+                    alloc_opts = [
+                        f"#{int(ar['id'])} | {sel_m_item_name} — {ar.get('manufacturer_name') or '-'} ({ar.get('device_code') or '-'}) — {float(ar.get('order_percentage') or 0):g}%"
+                        for _, ar in cur_item_allocs.iterrows()
+                    ]
+                    sel_alloc_idx = st.selectbox("اختر السطر", range(len(alloc_opts)), format_func=lambda i: alloc_opts[i], key="edit_del_m_alloc_sel")
+                    target_alloc_row = cur_item_allocs.iloc[sel_alloc_idx]
+                    target_a_id = int(target_alloc_row["id"])
+
+                    em1, em2, em3, em4 = st.columns(4, gap="small")
+                    upd_m_name = em1.text_input("الشركة المصنعة", value=str(target_alloc_row.get("manufacturer_name") or ""), key=f"upd_m_manuf_{target_a_id}")
+                    upd_d_code = em2.text_input("كود الجهاز", value=str(target_alloc_row.get("device_code") or ""), key=f"upd_m_dev_{target_a_id}")
+                    upd_pct_val = em3.number_input("نسبة الطلبية (%)", min_value=0.0, max_value=100.0, value=float(target_alloc_row.get("order_percentage") or 0.0), step=5.0, key=f"upd_m_pct_{target_a_id}")
 
                     cur_sup_id = int(target_alloc_row["supplier_id"]) if pd.notna(target_alloc_row.get("supplier_id")) else None
                     cur_sup_label = sup_map_m.get(cur_sup_id, "بدون تحديد مورد") if cur_sup_id else "بدون تحديد مورد"
                     upd_sup_idx = sup_names_m.index(cur_sup_label) if cur_sup_label in sup_names_m else 0
-                    upd_sup_choice = st.selectbox("المورد المرتبط:", sup_names_m, index=upd_sup_idx, key=f"upd_m_sup_{target_a_id}")
+                    upd_sup_choice = em4.selectbox("المورد المرتبط", sup_names_m, index=upd_sup_idx, key=f"upd_m_sup_{target_a_id}")
 
-                    act_c1, act_c2 = st.columns(2)
+                    _, act_c1, act_c2, _ = st.columns([0.8, 1.4, 1.4, 0.8], gap="small")
                     with act_c1:
-                        if st.button("💾 حفظ تعديل السطر المختار", type="primary", key=f"save_m_alloc_btn_{target_a_id}"):
+                        if st.button("💾 حفظ تعديل السطر المختار", type="primary", key=f"save_m_alloc_btn_{target_a_id}", use_container_width=True):
                             if not upd_m_name.strip():
                                 st.error("❌ برجاء إدخال اسم الشركة المصنعة.")
                             else:
@@ -3798,18 +3994,25 @@ elif selected_page == "⚙️ التكويد":
                                 st.success("✅ تم حفظ تعديل السطر بنجاح!")
                                 st.rerun()
                     with act_c2:
-                        if st.button("🗑️ حذف السطر المختار", key=f"del_m_alloc_btn_{target_a_id}"):
+                        if st.button("🗑️ حذف السطر المختار", key=f"del_m_alloc_btn_{target_a_id}", use_container_width=True):
                             supabase.table("item_manufacturer_allocations").delete().eq("id", target_a_id).execute()
                             log_user_action(user, "حذف نسبة شركة مصنعة", "التكويد", f"حذف سطر #{target_a_id} من صنف ({sel_m_item_name})", "")
                             st.success("🗑️ تم حذف السطر بنجاح!")
                             st.rerun()
 
-    with st3:
-        with st.expander("➕ إضافة شركة موردة جديدة", expanded=True):
-            with st.container(border=True):
-                s_name = st.text_input("اسم الشركة الموردة (مثال: Roche, Abbott, Mindray)", key="add_s_name_inp")
-                s_contact = st.text_input("بيانات التواصل / المندوب (اختياري)", key="add_s_contact_inp")
-                if st.button("➕ إضافة الشركة", type="primary", key="add_s_submit_btn"):
+    # =====================================================================
+    # 13C. تبويب: الشركات الموردة
+    # =====================================================================
+    elif cur_ctab == "sups":
+        with st.container(border=True):
+            st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
+            st.markdown('<div class="coding-center-heading">إضافة شركة موردة جديدة</div>', unsafe_allow_html=True)
+            sc_a1, sc_a2 = st.columns(2, gap="small")
+            s_name = sc_a1.text_input("اسم الشركة الموردة (مثال: Roche, Abbott, Mindray)", key="add_s_name_inp")
+            s_contact = sc_a2.text_input("بيانات التواصل / المندوب (اختياري)", key="add_s_contact_inp")
+            _, s_btn_mid, _ = st.columns([1.5, 1.4, 1.5], gap="small")
+            with s_btn_mid:
+                if st.button("➕ إضافة الشركة", type="primary", key="add_s_submit_btn", use_container_width=True):
                     if s_name.strip():
                         try:
                             supabase.table("suppliers").insert({"name": s_name.strip(), "contact_info": s_contact.strip()}).execute()
@@ -3821,20 +4024,23 @@ elif selected_page == "⚙️ التكويد":
                     else:
                         st.error("برجاء إدخال اسم الشركة.")
 
-        st.divider()
-        st.subheader("✏️ تعديل أو حذف شركة موردة")
         sups_df = get_df("suppliers")
         if not sups_df.empty:
-            edit_sup_choice = st.selectbox("اختر الشركة المراد تعديلها أو حذفها:", sups_df["name"].tolist(), key="edit_sup_sel")
-            cur_sup = sups_df[sups_df["name"] == edit_sup_choice].iloc[0]
-            
             with st.container(border=True):
-                new_s_name = st.text_input("اسم الشركة الموردة", value=cur_sup["name"], key=f"upd_s_name_{cur_sup['id']}")
-                new_s_contact = st.text_input("بيانات التواصل / المندوب", value=cur_sup["contact_info"] or "", key=f"upd_s_cont_{cur_sup['id']}")
+                st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
+                st.markdown('<div class="coding-center-heading">التعديل أو الحذف</div>', unsafe_allow_html=True)
+                es_c1, es_c2, es_c3 = st.columns(3, gap="small")
+                with es_c1:
+                    edit_sup_choice = st.selectbox("اختر الشركة", sups_df["name"].tolist(), key="edit_sup_sel")
+                    cur_sup = sups_df[sups_df["name"] == edit_sup_choice].iloc[0]
+                with es_c2:
+                    new_s_name = st.text_input("اسم الشركة الموردة", value=cur_sup["name"], key=f"upd_s_name_{cur_sup['id']}")
+                with es_c3:
+                    new_s_contact = st.text_input("بيانات التواصل / المندوب", value=cur_sup["contact_info"] or "", key=f"upd_s_cont_{cur_sup['id']}")
                 
-                sc1, sc2 = st.columns(2)
+                _, sc1, sc2, _ = st.columns([0.8, 1.4, 1.4, 0.8], gap="small")
                 with sc1:
-                    if st.button("💾 حفظ تعديل الشركة", type="primary", key=f"upd_s_btn_{cur_sup['id']}"):
+                    if st.button("💾 حفظ تعديل الشركة", type="primary", key=f"upd_s_btn_{cur_sup['id']}", use_container_width=True):
                         if new_s_name.strip():
                             try:
                                 supabase.table("suppliers").update({
@@ -3847,7 +4053,7 @@ elif selected_page == "⚙️ التكويد":
                             except Exception:
                                 st.error("اسم الشركة مستخدم بالفعل.")
                 with sc2:
-                    if st.button("🗑️ حذف الشركة", key=f"del_s_btn_{cur_sup['id']}"):
+                    if st.button("🗑️ حذف الشركة", key=f"del_s_btn_{cur_sup['id']}", use_container_width=True):
                         has_sup_batches = supabase.table("batches").select("id").eq("supplier_id", int(cur_sup["id"])).limit(1).execute()
                         if has_sup_batches.data:
                             st.error("❌ لا يمكن حذف هذه الشركة لأنها مرتبطة بفواتير توريد سابقة.")
@@ -3861,21 +4067,26 @@ elif selected_page == "⚙️ التكويد":
             disp_sups.columns = ["الكود", "اسم الشركة", "بيانات التواصل"]
             df_to_styled_table(disp_sups)
 
-    with st4:
-        st.subheader("🏥 إدارة المخازن الفرعية ووحدات المعمل")
+    # =====================================================================
+    # 13D. تبويب: المخازن الفرعية والوحدات
+    # =====================================================================
+    elif cur_ctab == "locs":
         LOC_TYPE_LABELS = {
             "branch": "فرع خارجي (مخزن فرعي)",
             "unit": "وحدة داخلية بالمعمل",
             "main": "المخزن الرئيسي"
         }
         
-        with st.expander("➕ إضافة مخزن فرعي أو وحدة جديدة", expanded=True):
-            with st.container(border=True):
-                lc1, lc2 = st.columns(2)
-                loc_name_new = lc1.text_input("اسم الفرع أو الوحدة (مثال: فرع مدينة نصر، وحدة الباثولوجي)", key="new_loc_n_inp")
-                loc_type_new = lc2.selectbox("نوع الموقع", ["branch", "unit"], format_func=lambda x: LOC_TYPE_LABELS[x], key="new_loc_t_sel")
-                
-                if st.button("➕ إضافة المخزن الفرعي / الوحدة", type="primary", key="add_loc_submit_btn"):
+        with st.container(border=True):
+            st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
+            st.markdown('<div class="coding-center-heading">إضافة مخزن فرعي أو وحدة جديدة</div>', unsafe_allow_html=True)
+            lc1, lc2 = st.columns(2, gap="small")
+            loc_name_new = lc1.text_input("اسم الفرع أو الوحدة (مثال: فرع مدينة نصر، وحدة الباثولوجي)", key="new_loc_n_inp")
+            loc_type_new = lc2.selectbox("نوع الموقع", ["branch", "unit"], format_func=lambda x: LOC_TYPE_LABELS[x], key="new_loc_t_sel")
+            
+            _, l_btn_mid, _ = st.columns([1.4, 1.6, 1.4], gap="small")
+            with l_btn_mid:
+                if st.button("➕ إضافة المخزن الفرعي / الوحدة", type="primary", key="add_loc_submit_btn", use_container_width=True):
                     if loc_name_new.strip():
                         try:
                             supabase.table("locations").insert({
@@ -3890,23 +4101,25 @@ elif selected_page == "⚙️ التكويد":
                     else:
                         st.error("برجاء كتابة اسم الفرع أو الوحدة.")
 
-        st.divider()
         locs_df = get_df("locations")
         sub_locs_edit = locs_df[locs_df["location_type"] != "main"]
         if not sub_locs_edit.empty:
-            st.subheader("✏️ تعديل أو حذف مخزن فرعي / وحدة")
-            sel_loc_edit = st.selectbox("اختر الفرع أو الوحدة:", sub_locs_edit["name"].tolist(), key="edit_loc_sel")
-            cur_loc = sub_locs_edit[sub_locs_edit["name"] == sel_loc_edit].iloc[0]
-            
             with st.container(border=True):
-                elc1, elc2 = st.columns(2)
-                upd_loc_name = elc1.text_input("اسم الفرع / الوحدة", value=cur_loc["name"], key=f"upd_loc_n_{cur_loc['id']}")
-                t_opts = ["branch", "unit"]
-                upd_loc_type = elc2.selectbox("النوع", t_opts, index=t_opts.index(cur_loc["location_type"]), format_func=lambda x: LOC_TYPE_LABELS[x], key=f"upd_loc_t_{cur_loc['id']}")
+                st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
+                st.markdown('<div class="coding-center-heading">التعديل أو الحذف</div>', unsafe_allow_html=True)
+                elc1, elc2, elc3 = st.columns(3, gap="small")
+                with elc1:
+                    sel_loc_edit = st.selectbox("اختر الفرع أو الوحدة", sub_locs_edit["name"].tolist(), key="edit_loc_sel")
+                    cur_loc = sub_locs_edit[sub_locs_edit["name"] == sel_loc_edit].iloc[0]
+                with elc2:
+                    upd_loc_name = st.text_input("اسم الفرع / الوحدة", value=cur_loc["name"], key=f"upd_loc_n_{cur_loc['id']}")
+                with elc3:
+                    t_opts = ["branch", "unit"]
+                    upd_loc_type = st.selectbox("النوع", t_opts, index=t_opts.index(cur_loc["location_type"]), format_func=lambda x: LOC_TYPE_LABELS[x], key=f"upd_loc_t_{cur_loc['id']}")
                 
-                lbc1, lbc2 = st.columns(2)
+                _, lbc1, lbc2, _ = st.columns([0.8, 1.4, 1.4, 0.8], gap="small")
                 with lbc1:
-                    if st.button("💾 حفظ التعديل", type="primary", key=f"upd_loc_btn_{cur_loc['id']}"):
+                    if st.button("💾 حفظ التعديل", type="primary", key=f"upd_loc_btn_{cur_loc['id']}", use_container_width=True):
                         if upd_loc_name.strip():
                             try:
                                 supabase.table("locations").update({
@@ -3919,7 +4132,7 @@ elif selected_page == "⚙️ التكويد":
                             except Exception:
                                 st.error("الاسم مستخدم بالفعل.")
                 with lbc2:
-                    if st.button("🗑️ حذف الفرع / الوحدة", key=f"del_loc_btn_{cur_loc['id']}"):
+                    if st.button("🗑️ حذف الفرع / الوحدة", key=f"del_loc_btn_{cur_loc['id']}", use_container_width=True):
                         has_inv = supabase.table("inventory").select("id").eq("location_id", int(cur_loc["id"])).gt("tests_available", 0).limit(1).execute()
                         if has_inv.data:
                             st.error("❌ لا يمكن حذف هذا الفرع لأن لديه أرصدة متاحة حالياً.")
