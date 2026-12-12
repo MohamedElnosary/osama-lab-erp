@@ -306,11 +306,61 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
 }
 .group-section-title {
     color: #0e4d92;
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 800;
-    margin: 18px 0 6px 0;
+    margin: 20px 0 10px 0;
     padding-bottom: 6px;
     border-bottom: 1.5px solid #cbd5e1;
+}
+.home-card-wrap {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    margin-bottom: 10px;
+}
+.home-card-wrap .stButton {
+    width: 100% !important;
+    display: flex !important;
+    justify-content: center !important;
+}
+.home-card-wrap .stButton > button {
+    width: 84% !important;
+    max-width: 245px !important;
+    min-height: 78px !important;
+    padding: 16px 14px !important;
+    border-radius: 16px !important;
+    background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;
+    color: #0e4d92 !important;
+    border: 1.5px solid #93c5fd !important;
+    border-bottom: 5px solid #0e4d92 !important;
+    box-shadow: 0 8px 16px rgba(14, 77, 146, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+    transition: all 0.18s ease !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin: 0 auto !important;
+}
+.home-card-wrap .stButton > button p {
+    font-size: 19px !important;
+    font-weight: 800 !important;
+    color: #0e4d92 !important;
+    line-height: 1.4 !important;
+    margin: 0 !important;
+    text-align: center !important;
+    filter: drop-shadow(0 1px 1px rgba(15, 23, 42, 0.08));
+}
+.home-card-wrap .stButton > button:hover {
+    background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%) !important;
+    border-color: #0284c7 !important;
+    border-bottom-color: #0284c7 !important;
+    transform: translateY(-3px) !important;
+    box-shadow: 0 12px 22px rgba(2, 132, 199, 0.22), inset 0 1px 0 #ffffff !important;
+}
+.home-card-wrap .stButton > button:active {
+    transform: translateY(2px) !important;
+    border-bottom-width: 2px !important;
+    box-shadow: 0 3px 6px rgba(14, 77, 146, 0.18) !important;
 }
 
 .section-center-title {
@@ -1165,9 +1215,11 @@ if selected_page == "🏠 الصفحة الرئيسية":
             card_cols = st.columns(4)
             for idx_c, (p_key, p_lbl) in enumerate(visible_cards):
                 with card_cols[idx_c % 4]:
-                    if st.button(p_lbl, key=f"home_card_{p_key}", use_container_width=True):
+                    st.markdown('<div class="home-card-wrap">', unsafe_allow_html=True)
+                    if st.button(p_lbl, key=f"home_card_{p_key}"):
                         set_active_page(p_key)
                         st.rerun()
+                    st.markdown('</div>', unsafe_allow_html=True)
 
 # =========================================================================
 # 1B. الداش بورد (المؤشرات والرسوم البيانية)
