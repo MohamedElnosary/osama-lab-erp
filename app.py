@@ -1168,132 +1168,142 @@ if "nav_target_page" not in st.session_state or st.session_state["nav_target_pag
 
 selected_page = normalize_page_key(st.session_state["nav_target_page"])
 
-# شريط علوي أفقي متكامل (Teal Header Bar) + ضغط المسافات لتظهر الصفحة بشكل أجمع
+# شريط علوي موحّد داخل كارت أخضر داكن بلمسة قرمزية + الأيقونات على الناحية الأخرى من الاسم
 st.markdown("""
 <style>
 .main .block-container {
-    padding-top: 0.35rem !important;
+    padding-top: 0.45rem !important;
     padding-bottom: 1.5rem !important;
 }
-.lab-top-teal-bar {
-    background: linear-gradient(90deg, #094552 0%, #0d6272 50%, #094552 100%);
-    border-radius: 14px;
-    padding: 10px 18px;
-    margin-bottom: 12px;
-    box-shadow: 0 6px 18px rgba(9, 69, 82, 0.22);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) > div.element-container:has(.top-header-card-marker) {
+    display: none !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
 }
-.teal-brand-box {
+div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) {
+    background: linear-gradient(125deg, #064e3b 0%, #065f46 55%, #4c0519 100%) !important;
+    border: 1.5px solid rgba(255, 255, 255, 0.18) !important;
+    border-radius: 16px !important;
+    padding: 12px 20px !important;
+    margin-bottom: 14px !important;
+    box-shadow: 0 10px 24px rgba(6, 78, 59, 0.24), 0 4px 12px rgba(76, 5, 25, 0.16) !important;
+}
+.hdr-right-brand {
     display: flex;
+    flex-direction: row;
     align-items: center;
-    justify-content: flex-end;
-    gap: 10px;
+    justify-content: flex-start;
+    gap: 12px;
     height: 100%;
     direction: rtl;
 }
-.teal-brand-title {
+.hdr-brand-text {
     color: #ffffff !important;
-    font-size: 18px !important;
+    font-size: 19px !important;
     font-weight: 900 !important;
     margin: 0 !important;
     white-space: nowrap !important;
 }
-.teal-logo-badge {
-    width: 38px;
-    height: 38px;
-    min-width: 38px;
-    border-radius: 10px;
-    background: #ffffff;
-    color: #094552;
+.hdr-logo-other-side {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #ffffff 0%, #ffe4e6 100%);
+    color: #881337;
+    border: 1.5px solid rgba(251, 113, 133, 0.5);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 20px;
+    font-size: 21px;
     font-weight: 900;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
 }
-.teal-user-box {
+.hdr-user-other-side-wrap {
     display: flex;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 12px;
     direction: rtl;
 }
-.teal-user-text {
+.hdr-user-info-col {
     text-align: right !important;
     line-height: 1.25;
 }
-.teal-user-name {
+.hdr-user-title {
     color: #ffffff !important;
-    font-size: 14px !important;
+    font-size: 15px !important;
     font-weight: 900 !important;
     white-space: nowrap !important;
 }
-.teal-user-role {
-    color: #bae6fd !important;
+.hdr-user-subrole {
+    color: #fecdd3 !important;
     font-size: 12px !important;
     font-weight: 700 !important;
     white-space: nowrap !important;
 }
-.teal-avatar-circle {
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
+.hdr-avatar-other-side {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
     border-radius: 999px;
-    background: #e0f2fe;
-    color: #094552;
+    background: linear-gradient(135deg, #ffe4e6 0%, #d1fae5 100%);
+    color: #064e3b;
+    border: 1.5px solid rgba(255, 255, 255, 0.6);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 18px;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18);
+    box-shadow: 0 2px 7px rgba(0, 0, 0, 0.22);
 }
-.teal-btn-home .stButton > button {
+div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-home-btn .stButton > button {
     background: rgba(255, 255, 255, 0.14) !important;
     color: #ffffff !important;
     border: 1.5px solid rgba(255, 255, 255, 0.35) !important;
-    border-radius: 10px !important;
-    height: 38px !important;
-    min-height: 38px !important;
-    padding: 4px 12px !important;
+    border-radius: 11px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 4px 14px !important;
     font-size: 14px !important;
     font-weight: 900 !important;
     box-shadow: none !important;
     white-space: nowrap !important;
 }
-.teal-btn-home .stButton > button:hover {
+div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-home-btn .stButton > button:hover {
     background: rgba(255, 255, 255, 0.24) !important;
     border-color: #ffffff !important;
     transform: none !important;
 }
-.teal-btn-home .stButton > button p,
-.teal-btn-home .stButton > button span {
+div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-home-btn .stButton > button p,
+div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-home-btn .stButton > button span {
     color: #ffffff !important;
     font-size: 14px !important;
     font-weight: 900 !important;
     margin: 0 !important;
 }
-.teal-btn-exit .stButton > button {
-    background: rgba(248, 113, 113, 0.22) !important;
-    color: #fecaca !important;
-    border: 1.5px solid rgba(252, 165, 165, 0.55) !important;
-    border-radius: 10px !important;
-    height: 38px !important;
-    min-height: 38px !important;
-    padding: 4px 12px !important;
+div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-exit-btn .stButton > button {
+    background: rgba(159, 18, 57, 0.55) !important;
+    color: #ffe4e6 !important;
+    border: 1.5px solid rgba(253, 164, 175, 0.65) !important;
+    border-radius: 11px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 4px 14px !important;
     font-size: 14px !important;
     font-weight: 900 !important;
     box-shadow: none !important;
     white-space: nowrap !important;
 }
-.teal-btn-exit .stButton > button:hover {
-    background: #dc2626 !important;
+div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-exit-btn .stButton > button:hover {
+    background: #be123c !important;
     color: #ffffff !important;
-    border-color: #ef4444 !important;
+    border-color: #fda4af !important;
     transform: none !important;
 }
-.teal-btn-exit .stButton > button p,
-.teal-btn-exit .stButton > button span {
+div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-exit-btn .stButton > button p,
+div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-exit-btn .stButton > button span {
     color: inherit !important;
     font-size: 14px !important;
     font-weight: 900 !important;
@@ -1302,40 +1312,41 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# رسم الشريط العلوي الموحّد في أعلى الصفحة
-st.markdown('<div class="lab-top-teal-bar">', unsafe_allow_html=True)
-tb_c1, tb_c2, tb_c3, tb_c4 = st.columns([2.6, 1.4, 2.6, 1.2], gap="small")
-with tb_c1:
-    st.markdown(f"""
-    <div class="teal-brand-box">
-        <div class="teal-brand-title">معامل أ.د/ أسامة عبدالمتعال</div>
-        <div class="teal-logo-badge">🧬</div>
-    </div>
-    """, unsafe_allow_html=True)
-with tb_c2:
-    st.markdown('<div class="teal-btn-home">', unsafe_allow_html=True)
-    if st.button("🏠 الرئيسية", key="teal_top_home_btn", use_container_width=True):
-        set_active_page("🏠 الصفحة الرئيسية")
-        st.rerun()
-    st.markdown('</div>', unsafe_allow_html=True)
-with tb_c3:
-    st.markdown(f"""
-    <div class="teal-user-box">
-        <div class="teal-user-text">
-            <div class="teal-user-name">{user['full_name']}</div>
-            <div class="teal-user-role">{ROLE_LABELS.get(role, role)}</div>
+with st.container():
+    st.markdown('<span class="top-header-card-marker"></span>', unsafe_allow_html=True)
+    tb_c1, tb_c2, tb_c3, tb_c4 = st.columns([2.7, 1.3, 2.7, 1.2], gap="small")
+    with tb_c1:
+        # في RTL: النص أولاً على أقصى اليمين، والأيقونة على الناحية الأخرى (يسار النص)
+        st.markdown("""
+        <div class="hdr-right-brand">
+            <div class="hdr-brand-text">معامل أ.د/ أسامة عبدالمتعال</div>
+            <div class="hdr-logo-other-side">🧬</div>
         </div>
-        <div class="teal-avatar-circle">👤</div>
-    </div>
-    """, unsafe_allow_html=True)
-with tb_c4:
-    st.markdown('<div class="teal-btn-exit">', unsafe_allow_html=True)
-    if st.button("↩ خروج", key="teal_top_exit_btn", use_container_width=True):
-        log_user_action(user, "تسجيل خروج", "الشريط العلوي", "قام المستخدم بتسجيل الخروج", user_loc_name)
-        st.session_state.user = None
-        st.rerun()
-    st.markdown('</div>', unsafe_allow_html=True)
-st.markdown('</div>', unsafe_allow_html=True)
+        """, unsafe_allow_html=True)
+    with tb_c2:
+        st.markdown('<div class="hdr-home-btn">', unsafe_allow_html=True)
+        if st.button("🏠 الرئيسية", key="teal_top_home_btn", use_container_width=True):
+            set_active_page("🏠 الصفحة الرئيسية")
+            st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
+    with tb_c3:
+        # في RTL: اسم المستخدم ودوره أولاً، وأيقونة المستخدم على الناحية الأخرى (يسار الاسم)
+        st.markdown(f"""
+        <div class="hdr-user-other-side-wrap">
+            <div class="hdr-user-info-col">
+                <div class="hdr-user-title">{user['full_name']}</div>
+                <div class="hdr-user-subrole">{ROLE_LABELS.get(role, role)}</div>
+            </div>
+            <div class="hdr-avatar-other-side">👤</div>
+        </div>
+        """, unsafe_allow_html=True)
+    with tb_c4:
+        st.markdown('<div class="hdr-exit-btn">', unsafe_allow_html=True)
+        if st.button("↩ خروج", key="teal_top_exit_btn", use_container_width=True):
+            log_user_action(user, "تسجيل خروج", "الشريط العلوي", "قام المستخدم بتسجيل الخروج", user_loc_name)
+            st.session_state.user = None
+            st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
 
 def fmt_num_exact(val: float) -> str:
     f_val = float(val or 0.0)
