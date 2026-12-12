@@ -1168,9 +1168,10 @@ if "nav_target_page" not in st.session_state or st.session_state["nav_target_pag
 
 selected_page = normalize_page_key(st.session_state["nav_target_page"])
 
-# شريط علوي موحّد داخل كارت أخضر داكن بلمسة قرمزية + الأيقونات على الناحية الأخرى من الاسم
+# شريط علوي موحّد داخل كارت أخضر داكن بلمسة قرمزية (v21)
 st.markdown("""
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&family=Tajawal:wght@700;800;900&display=swap');
 .main .block-container {
     padding-top: 0.45rem !important;
     padding-bottom: 1.5rem !important;
@@ -1189,23 +1190,17 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-
     margin-bottom: 14px !important;
     box-shadow: 0 10px 24px rgba(6, 78, 59, 0.24), 0 4px 12px rgba(76, 5, 25, 0.16) !important;
 }
+/* الأيقونة أولاً في RTL لتكون قبل كلمة "معامل" */
 .hdr-right-brand {
     display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: flex-start;
-    gap: 12px;
+    gap: 10px;
     height: 100%;
     direction: rtl;
 }
-.hdr-brand-text {
-    color: #ffffff !important;
-    font-size: 19px !important;
-    font-weight: 900 !important;
-    margin: 0 !important;
-    white-space: nowrap !important;
-}
-.hdr-logo-other-side {
+.hdr-logo-before {
     width: 40px;
     height: 40px;
     min-width: 40px;
@@ -1219,82 +1214,110 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-
     font-size: 21px;
     font-weight: 900;
     box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+    flex-shrink: 0;
 }
-.hdr-user-other-side-wrap {
+.hdr-brand-text {
+    font-family: 'Tajawal', 'Cairo', sans-serif !important;
+    color: #ffffff !important;
+    font-size: 20px !important;
+    font-weight: 900 !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+    letter-spacing: 0 !important;
+}
+/* صورة/أيقونة المستخدم قبل الاسم في RTL، والدور الوظيفي تحت كلمة النصيري */
+.hdr-user-before-wrap {
     display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 12px;
+    gap: 10px;
     direction: rtl;
 }
-.hdr-user-info-col {
-    text-align: right !important;
-    line-height: 1.25;
-}
-.hdr-user-title {
-    color: #ffffff !important;
-    font-size: 15px !important;
-    font-weight: 900 !important;
-    white-space: nowrap !important;
-}
-.hdr-user-subrole {
-    color: #fecdd3 !important;
-    font-size: 12px !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
-}
-.hdr-avatar-other-side {
+.hdr-avatar-before {
     width: 38px;
     height: 38px;
     min-width: 38px;
     border-radius: 999px;
     background: linear-gradient(135deg, #ffe4e6 0%, #d1fae5 100%);
     color: #064e3b;
-    border: 1.5px solid rgba(255, 255, 255, 0.6);
+    border: 1.5px solid rgba(255, 255, 255, 0.65);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 18px;
     box-shadow: 0 2px 7px rgba(0, 0, 0, 0.22);
+    flex-shrink: 0;
+}
+.hdr-user-info-col {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    line-height: 1.25;
+}
+.hdr-user-title {
+    font-family: 'Tajawal', 'Cairo', sans-serif !important;
+    color: #ffffff !important;
+    font-size: 15px !important;
+    font-weight: 900 !important;
+    text-align: right !important;
+    white-space: nowrap !important;
+}
+.hdr-user-subrole {
+    font-family: 'Cairo', sans-serif !important;
+    color: #fecdd3 !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    text-align: left !important;
+    white-space: nowrap !important;
+    margin-top: 2px;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-home-btn .stButton > button {
-    background: rgba(255, 255, 255, 0.14) !important;
+    background: rgba(255, 255, 255, 0.16) !important;
     color: #ffffff !important;
-    border: 1.5px solid rgba(255, 255, 255, 0.35) !important;
+    border: 1.5px solid rgba(255, 255, 255, 0.38) !important;
     border-radius: 11px !important;
-    height: 40px !important;
-    min-height: 40px !important;
+    height: 42px !important;
+    min-height: 42px !important;
     padding: 4px 14px !important;
-    font-size: 14px !important;
-    font-weight: 900 !important;
     box-shadow: none !important;
     white-space: nowrap !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-home-btn .stButton > button:hover {
-    background: rgba(255, 255, 255, 0.24) !important;
+    background: rgba(255, 255, 255, 0.25) !important;
     border-color: #ffffff !important;
     transform: none !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-home-btn .stButton > button p,
 div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-home-btn .stButton > button span {
+    font-family: 'Tajawal', 'Cairo', sans-serif !important;
     color: #ffffff !important;
-    font-size: 14px !important;
+    font-size: 16px !important;
     font-weight: 900 !important;
     margin: 0 !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-exit-btn .stButton > button {
-    background: rgba(159, 18, 57, 0.55) !important;
+    background: rgba(159, 18, 57, 0.62) !important;
     color: #ffe4e6 !important;
-    border: 1.5px solid rgba(253, 164, 175, 0.65) !important;
+    border: 1.5px solid rgba(253, 164, 175, 0.72) !important;
     border-radius: 11px !important;
-    height: 40px !important;
-    min-height: 40px !important;
+    height: 42px !important;
+    min-height: 42px !important;
     padding: 4px 14px !important;
-    font-size: 14px !important;
-    font-weight: 900 !important;
     box-shadow: none !important;
     white-space: nowrap !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 8px !important;
+}
+div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-exit-btn .stButton > button::before {
+    content: "🚪" !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 16px !important;
+    line-height: 1 !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-exit-btn .stButton > button:hover {
     background: #be123c !important;
@@ -1304,8 +1327,9 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-exit-btn .stButton > button p,
 div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-marker) .hdr-exit-btn .stButton > button span {
+    font-family: 'Tajawal', 'Cairo', sans-serif !important;
     color: inherit !important;
-    font-size: 14px !important;
+    font-size: 16px !important;
     font-weight: 900 !important;
     margin: 0 !important;
 }
@@ -1314,13 +1338,12 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .top-header-card-
 
 with st.container():
     st.markdown('<span class="top-header-card-marker"></span>', unsafe_allow_html=True)
-    tb_c1, tb_c2, tb_c3, tb_c4 = st.columns([2.7, 1.3, 2.7, 1.2], gap="small")
+    tb_c1, tb_c2, tb_c3, tb_c4 = st.columns([2.9, 1.3, 2.7, 1.2], gap="small")
     with tb_c1:
-        # في RTL: النص أولاً على أقصى اليمين، والأيقونة على الناحية الأخرى (يسار النص)
         st.markdown("""
         <div class="hdr-right-brand">
-            <div class="hdr-brand-text">معامل أ.د/ أسامة عبدالمتعال</div>
-            <div class="hdr-logo-other-side">🧬</div>
+            <div class="hdr-logo-before">🧬</div>
+            <div class="hdr-brand-text">معامل أ.د. أسامة عبدالمتعال منصور</div>
         </div>
         """, unsafe_allow_html=True)
     with tb_c2:
@@ -1330,19 +1353,18 @@ with st.container():
             st.rerun()
         st.markdown('</div>', unsafe_allow_html=True)
     with tb_c3:
-        # في RTL: اسم المستخدم ودوره أولاً، وأيقونة المستخدم على الناحية الأخرى (يسار الاسم)
         st.markdown(f"""
-        <div class="hdr-user-other-side-wrap">
+        <div class="hdr-user-before-wrap">
+            <div class="hdr-avatar-before">👤</div>
             <div class="hdr-user-info-col">
                 <div class="hdr-user-title">{user['full_name']}</div>
                 <div class="hdr-user-subrole">{ROLE_LABELS.get(role, role)}</div>
             </div>
-            <div class="hdr-avatar-other-side">👤</div>
         </div>
         """, unsafe_allow_html=True)
     with tb_c4:
         st.markdown('<div class="hdr-exit-btn">', unsafe_allow_html=True)
-        if st.button("↩ خروج", key="teal_top_exit_btn", use_container_width=True):
+        if st.button("خروج", key="teal_top_exit_btn", use_container_width=True):
             log_user_action(user, "تسجيل خروج", "الشريط العلوي", "قام المستخدم بتسجيل الخروج", user_loc_name)
             st.session_state.user = None
             st.rerun()
