@@ -288,7 +288,7 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     border: 1.5px solid #e2e8f0;
     border-radius: 16px;
     padding: 16px 24px;
-    margin-bottom: 18px;
+    margin-bottom: 20px;
     box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
     text-align: center !important;
 }
@@ -314,71 +314,83 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     padding-bottom: 8px;
     border-bottom: 1.5px solid #cbd5e1;
 }
-/* كارت تفاعلي مطابق للصورة تماماً (أيقونة داخل بادج ملون + نص عريض كبير + ظل ناعم) */
-div[data-testid="stVerticalBlock"]:has(> div.element-container .v-card-marker) {
-    position: relative !important;
-    min-height: 78px !important;
-    margin-bottom: 10px !important;
-    border-radius: 16px !important;
-    transition: transform 0.18s ease, box-shadow 0.18s ease !important;
+/* كروت الصفحة الرئيسية بارتفاع 3 أضعاف (115px) وتوسيط الأيقونة والنص في منتصف الكارت تماماً */
+div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) {
+    gap: 0 !important;
 }
-div[data-testid="stVerticalBlock"]:has(> div.element-container .v-card-marker):hover {
-    transform: translateY(-3px) !important;
-}
-div[data-testid="stVerticalBlock"]:has(> div.element-container .v-card-marker) .stButton {
-    position: relative !important;
-    z-index: 5 !important;
-    margin: 0 !important;
-}
-div[data-testid="stVerticalBlock"]:has(> div.element-container .v-card-marker) .stButton > button {
-    width: 100% !important;
-    height: 78px !important;
-    min-height: 78px !important;
-    opacity: 0.01 !important;
-    cursor: pointer !important;
-    border-radius: 16px !important;
+div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) > div.element-container:has(.uhc-marker) {
+    display: none !important;
+    height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
 }
-.v-card-box {
-    position: absolute !important;
-    inset: 0 !important;
-    z-index: 2 !important;
-    pointer-events: none !important;
+div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton {
+    width: 100% !important;
+    margin: 0 0 14px 0 !important;
+}
+div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button {
+    width: 100% !important;
+    height: 115px !important;
+    min-height: 115px !important;
+    max-height: 115px !important;
+    border-radius: 18px !important;
+    border: 1.5px solid #cbd5e1 !important;
+    border-bottom: 4px solid #94a3b8 !important;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff !important;
+    padding: 16px 20px !important;
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
-    justify-content: flex-start !important;
-    gap: 14px !important;
-    padding: 14px 18px !important;
-    border-radius: 16px !important;
-    border: 1.5px solid #e2e8f0 !important;
-    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+    justify-content: center !important;
+    gap: 16px !important;
     direction: rtl !important;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
+    cursor: pointer !important;
+    overflow: hidden !important;
 }
-div[data-testid="stVerticalBlock"]:has(> div.element-container .v-card-marker):hover .v-card-box {
-    border-color: #38bdf8 !important;
-    box-shadow: 0 12px 24px rgba(14, 77, 146, 0.15) !important;
+div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button:hover {
+    transform: translateY(-3px) !important;
+    border-color: #0284c7 !important;
+    border-bottom-color: #0284c7 !important;
+    box-shadow: 0 14px 28px rgba(14, 77, 146, 0.16) !important;
 }
-.v-card-badge {
-    width: 46px !important;
-    height: 46px !important;
-    min-width: 46px !important;
-    border-radius: 12px !important;
-    display: flex !important;
+div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button:active {
+    transform: translateY(1px) !important;
+    border-bottom-width: 2px !important;
+}
+div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button::before {
+    width: 52px !important;
+    height: 52px !important;
+    min-width: 52px !important;
+    border-radius: 14px !important;
+    display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    font-size: 23px !important;
-    box-shadow: inset 0 1px 1px rgba(255,255,255,0.7), 0 2px 6px rgba(15,23,42,0.08) !important;
+    font-size: 25px !important;
+    line-height: 1 !important;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 3px 8px rgba(15, 23, 42, 0.1) !important;
+    flex-shrink: 0 !important;
 }
-.v-card-label {
+div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button > div,
+div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button [data-testid="stMarkdownContainer"] {
+    width: auto !important;
+    flex: 0 1 auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button p,
+div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button span {
     font-family: 'Cairo', sans-serif !important;
-    font-size: 19px !important;
+    font-size: 22px !important;
     font-weight: 900 !important;
     color: #0f172a !important;
     line-height: 1.3 !important;
-    text-align: right !important;
-    flex: 1 !important;
+    margin: 0 !important;
+    text-align: center !important;
+    white-space: nowrap !important;
 }
 
 .section-center-title {
@@ -1174,7 +1186,7 @@ def format_coverage_duration(tests_qty: float, monthly_rate: float) -> str:
     return f"{days} يوم"
 
 # =========================================================================
-# 1A. الصفحة الرئيسية (بطاقات مقسّمة لمجموعات بنفس تصميم الصورة المعتمد)
+# 1A. الصفحة الرئيسية (كروت موحّدة قطعة واحدة مطابقة للصورة تماماً)
 # =========================================================================
 if selected_page == "🏠 الصفحة الرئيسية":
     st.markdown(f"""
@@ -1186,48 +1198,67 @@ if selected_page == "🏠 الصفحة الرئيسية":
 
     allowed_norm_set = {normalize_page_key(m) for m in menu_options}
 
-    # (عنوان المجموعة, عدد الأعمدة, [(page_key, icon, title, card_bg, badge_bg)])
+    # (عنوان المجموعة, عدد الأعمدة, [(page_key, css_slug, icon, title, card_bg, badge_bg)])
     grouped_sections = [
         (
             "المتابعة اليومية والمخازن",
             4,
             [
-                ("📊 الداش بورد", "📊", "الداش بورد", "linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%)", "linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)"),
-                ("🏢 المخزن الرئيسي", "🏢", "المخزن الرئيسي", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
-                ("🧪 المخازن الفرعية", "🧪", "المخازن الفرعية", "linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)", "linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)"),
-                ("🔄 أذونات الصرف", "🔄", "أذونات الصرف", "linear-gradient(135deg, #ffffff 0%, #eff6ff 100%)", "linear-gradient(135deg, #dbeafe 0%, #93c5fd 100%)"),
+                ("📊 الداش بورد", "dash", "📊", "الداش بورد", "linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%)", "linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)"),
+                ("🏢 المخزن الرئيسي", "main_inv", "🏢", "المخزن الرئيسي", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
+                ("🧪 المخازن الفرعية", "sub_inv", "🧪", "المخازن الفرعية", "linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)", "linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)"),
+                ("🔄 أذونات الصرف", "transfers", "🔄", "أذونات الصرف", "linear-gradient(135deg, #ffffff 0%, #eff6ff 100%)", "linear-gradient(135deg, #dbeafe 0%, #93c5fd 100%)"),
             ]
         ),
         (
             "المشتريات وحسابات الشركات",
             3,
             [
-                ("↳ 📥 إضافة فاتورة", "📥", "إضافة فاتورة", "linear-gradient(135deg, #ffffff 0%, #fff1f2 100%)", "linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%)"),
-                ("💳 فواتير الشركات", "💳", "فواتير الشركات", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
-                ("↳ 🛒 الطلبيات", "🛒", "الطلبيات", "linear-gradient(135deg, #ffffff 0%, #faf5ff 100%)", "linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%)"),
+                ("↳ 📥 إضافة فاتورة", "add_inv", "📥", "إضافة فاتورة", "linear-gradient(135deg, #ffffff 0%, #fff1f2 100%)", "linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%)"),
+                ("💳 فواتير الشركات", "sup_inv", "💳", "فواتير الشركات", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
+                ("↳ 🛒 الطلبيات", "orders", "🛒", "الطلبيات", "linear-gradient(135deg, #ffffff 0%, #faf5ff 100%)", "linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%)"),
             ]
         ),
         (
             "التنبيهات والتنبؤ والهدر",
             3,
             [
-                ("↳ ⏳ تنبيهات تاريخ الصلاحية", "⏳", "تنبيهات تاريخ الصلاحية", "linear-gradient(135deg, #ffffff 0%, #fffbeb 100%)", "linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)"),
-                ("↳ 🔮 التنبؤ بكفاية المخزون الرئيسي", "🔮", "التنبؤ بكفاية المخزون", "linear-gradient(135deg, #ffffff 0%, #faf5ff 100%)", "linear-gradient(135deg, #f3e8ff 0%, #d8b4fe 100%)"),
-                ("📉 حساب الهدر", "📉", "حساب الهدر", "linear-gradient(135deg, #ffffff 0%, #fff1f2 100%)", "linear-gradient(135deg, #ffe4e6 0%, #fda4af 100%)"),
+                ("↳ ⏳ تنبيهات تاريخ الصلاحية", "expiry", "⏳", "تنبيهات تاريخ الصلاحية", "linear-gradient(135deg, #ffffff 0%, #fffbeb 100%)", "linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)"),
+                ("↳ 🔮 التنبؤ بكفاية المخزون الرئيسي", "forecast", "🔮", "التنبؤ بكفاية المخزون", "linear-gradient(135deg, #ffffff 0%, #faf5ff 100%)", "linear-gradient(135deg, #f3e8ff 0%, #d8b4fe 100%)"),
+                ("📉 حساب الهدر", "wastage", "📉", "حساب الهدر", "linear-gradient(135deg, #ffffff 0%, #fff1f2 100%)", "linear-gradient(135deg, #ffe4e6 0%, #fda4af 100%)"),
             ]
         ),
         (
             "الإعدادات والإدارة",
             4,
             [
-                ("⚙️ التكويد", "⚙️", "التكويد", "linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)", "linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%)"),
-                ("✍️ الموافقات", "✍️", f"الموافقات{pending_gm_badge}", "linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%)", "linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)"),
-                ("📈 التقارير", "📈", "التقارير", "linear-gradient(135deg, #ffffff 0%, #eff6ff 100%)", "linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)"),
-                ("👥 إدارة المستخدمين والصلاحيات", "👥", "إدارة المستخدمين", "linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%)", "linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%)"),
-                ("👤 بيانات المستخدم", "👤", "بيانات المستخدم", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
+                ("⚙️ التكويد", "coding", "⚙️", "التكويد", "linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)", "linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%)"),
+                ("✍️ الموافقات", "approvals", "✍️", f"الموافقات{pending_gm_badge}", "linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%)", "linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)"),
+                ("📈 التقارير", "reports", "📈", "التقارير", "linear-gradient(135deg, #ffffff 0%, #eff6ff 100%)", "linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)"),
+                ("👥 إدارة المستخدمين والصلاحيات", "users", "👥", "إدارة المستخدمين", "linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%)", "linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%)"),
+                ("👤 بيانات المستخدم", "profile", "👤", "بيانات المستخدم", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
             ]
         ),
     ]
+
+    # حقن تنسيق كل كارت (الخلفية + البادج الملون + الأيقونة)
+    dynamic_card_styles = ["<style>"]
+    for _, _, grp_items in grouped_sections:
+        for p_key, slug, p_icon, _, c_bg, b_bg in grp_items:
+            if p_key in allowed_norm_set:
+                dynamic_card_styles.append(f"""
+                div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-{slug}) div.stButton > button,
+                .st-key-home_card_{slug} button {{
+                    background: {c_bg} !important;
+                }}
+                div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-{slug}) div.stButton > button::before,
+                .st-key-home_card_{slug} button::before {{
+                    content: "{p_icon}" !important;
+                    background: {b_bg} !important;
+                }}
+                """)
+    dynamic_card_styles.append("</style>")
+    st.markdown("".join(dynamic_card_styles), unsafe_allow_html=True)
 
     for grp_title, num_cols, grp_items in grouped_sections:
         visible_cards = [item for item in grp_items if item[0] in allowed_norm_set]
@@ -1235,17 +1266,11 @@ if selected_page == "🏠 الصفحة الرئيسية":
             st.markdown(f'<div class="group-section-title">{grp_title}</div>', unsafe_allow_html=True)
             cols_count = min(num_cols, len(visible_cards)) if len(visible_cards) < num_cols else num_cols
             card_cols = st.columns(cols_count, gap="medium")
-            for idx_c, (p_key, p_icon, p_title, c_bg, b_bg) in enumerate(visible_cards):
+            for idx_c, (p_key, slug, p_icon, p_title, c_bg, b_bg) in enumerate(visible_cards):
                 with card_cols[idx_c % cols_count]:
                     with st.container():
-                        st.markdown(f"""
-                        <div class="v-card-marker" style="display:none;"></div>
-                        <div class="v-card-box" style="background: {c_bg};">
-                            <div class="v-card-badge" style="background: {b_bg};">{p_icon}</div>
-                            <div class="v-card-label">{p_title}</div>
-                        </div>
-                        """, unsafe_allow_html=True)
-                        if st.button(p_title, key=f"home_card_{p_key}", use_container_width=True):
+                        st.markdown(f'<span class="uhc-marker uhc-{slug}"></span>', unsafe_allow_html=True)
+                        if st.button(p_title, key=f"home_card_{slug}", use_container_width=True):
                             set_active_page(p_key)
                             st.rerun()
 
