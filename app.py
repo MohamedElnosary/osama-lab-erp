@@ -2764,51 +2764,88 @@ elif selected_page == "💳 فواتير الشركات":
                             st.rerun()
 
 # =========================================================================
-# 8. المخازن الفرعية
+# 8. المخازن الفرعية (بدون بانر العنوان + فلاتر بنفس خط وتوسيط وبولد التكويد والطلبيات)
 # =========================================================================
 elif selected_page == "🧪 المخازن الفرعية":
-    render_page_header("🧪 المخازن الفرعية")
-    
     locs_df = get_df("locations")
     sub_locs = locs_df[locs_df["location_type"] != "main"]
-    
-    if role in ["chairman", "general_manager"]:
-        fc1, fc2, fc3, fc4 = st.columns(4)
-        with fc1:
-            loc_name = st.selectbox("🏥 الوحدة / الفرع:", sub_locs["name"].tolist(), key="sub_loc_gm")
-            sel_loc_id = int(sub_locs[sub_locs["name"] == loc_name].iloc[0]["id"])
-        with fc2:
-            sub_cat_filter = st.selectbox("📂 التصنيف:", ["الكل", "محاليل وكواشف", "مستهلكات"], key="sub_cat_gm")
-    else:
-        sel_loc_id = user_loc_id
-        loc_name = user_loc_name
-        st.markdown(f"<h3 class='section-center-title'>🏥 مخزن: {user_loc_name}</h3>", unsafe_allow_html=True)
-        fc2, fc3, fc4 = st.columns(3)
-        with fc2:
-            sub_cat_filter = st.selectbox("📂 التصنيف:", ["الكل", "محاليل وكواشف", "مستهلكات"], key="sub_cat_sup")
 
-    sub_inv = supabase.table("inventory").select("*, batches(*, items(id, name, category, unit_name, sub_unit_name), suppliers(id, name))").eq("location_id", sel_loc_id).gt("kits_available", 0).execute()
-    raw_rows = sub_inv.data or []
+    st.markdown("""
+    <style>
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) > div.element-container:has(.subinv-flt-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] {
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        width: 100% !important;
+        text-align: center !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] p,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] label,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] span {
+        text-align: center !important;
+        width: 100% !important;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 14px !important;
+        font-weight: 900 !important;
+        color: #000000 !important;
+        margin-bottom: 5px !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] span,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] div {
+        font-size: 13px !important;
+        font-weight: 800 !important;
+        color: #000000 !important;
+        text-align: center !important;
+        justify-content: center !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
 
-    cat_filtered_rows = []
-    for r in raw_rows:
-        it_cat = "محاليل وكواشف" if r["batches"]["items"]["category"] == "reagent" else "مستهلكات"
-        if sub_cat_filter == "الكل" or it_cat == sub_cat_filter:
-            cat_filtered_rows.append(r)
+    with st.container():
+        st.markdown('<span class="subinv-flt-marker"></span>', unsafe_allow_html=True)
+        if role in ["chairman", "general_manager"]:
+            fc1, fc2, fc3, fc4 = st.columns(4, gap="small")
+            with fc1:
+                loc_name = st.selectbox("🏥 الوحدة أو الفرع", sub_locs["name"].tolist(), key="sub_loc_gm")
+                sel_loc_id = int(sub_locs[sub_locs["name"] == loc_name].iloc[0]["id"])
+            with fc2:
+                sub_cat_filter = st.selectbox("📂 التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="sub_cat_gm")
+        else:
+            sel_loc_id = user_loc_id
+            loc_name = user_loc_name
+            st.markdown(f"<h3 class='section-center-title'>🏥 مخزن: {user_loc_name}</h3>", unsafe_allow_html=True)
+            fc2, fc3, fc4 = st.columns(3, gap="small")
+            with fc2:
+                sub_cat_filter = st.selectbox("📂 التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="sub_cat_sup")
 
-    available_item_names = sorted(list({r["batches"]["items"]["name"] for r in cat_filtered_rows}))
-    with fc3:
-        item_label_title = "🧪 اسم المحلول:" if sub_cat_filter == "محاليل وكواشف" else ("🧤 اسم المستهلك:" if sub_cat_filter == "مستهلكات" else "🔍 اسم الصنف:")
-        sel_sub_item = st.selectbox(item_label_title, ["الكل"] + available_item_names, key="sub_item_filter")
+        sub_inv = supabase.table("inventory").select("*, batches(*, items(id, name, category, unit_name, sub_unit_name), suppliers(id, name))").eq("location_id", sel_loc_id).gt("kits_available", 0).execute()
+        raw_rows = sub_inv.data or []
 
-    item_filtered_rows = [
-        r for r in cat_filtered_rows 
-        if sel_sub_item == "الكل" or r["batches"]["items"]["name"] == sel_sub_item
-    ]
+        cat_filtered_rows = []
+        for r in raw_rows:
+            it_cat = "محاليل وكواشف" if r["batches"]["items"]["category"] == "reagent" else "مستهلكات"
+            if sub_cat_filter == "الكل" or it_cat == sub_cat_filter:
+                cat_filtered_rows.append(r)
 
-    available_sup_names = sorted(list({r["batches"]["suppliers"]["name"] for r in item_filtered_rows}))
-    with fc4:
-        sel_sub_sup = st.selectbox("🏭 الشركة الموردة:", ["الكل"] + available_sup_names, key="sub_sup_filter")
+        available_item_names = sorted(list({r["batches"]["items"]["name"] for r in cat_filtered_rows}))
+        with fc3:
+            item_label_title = "🧪 اسم المحلول" if sub_cat_filter == "محاليل وكواشف" else ("🧤 اسم المستهلك" if sub_cat_filter == "مستهلكات" else "🧪 اسم الصنف")
+            sel_sub_item = st.selectbox(item_label_title, ["الكل"] + available_item_names, key="sub_item_filter")
+
+        item_filtered_rows = [
+            r for r in cat_filtered_rows 
+            if sel_sub_item == "الكل" or r["batches"]["items"]["name"] == sel_sub_item
+        ]
+
+        available_sup_names = sorted(list({r["batches"]["suppliers"]["name"] for r in item_filtered_rows}))
+        with fc4:
+            sel_sub_sup = st.selectbox("🏢 الشركة الموردة", ["الكل"] + available_sup_names, key="sub_sup_filter")
 
     final_sub_rows = [
         r for r in item_filtered_rows 
