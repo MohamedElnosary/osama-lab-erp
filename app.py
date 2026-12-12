@@ -282,6 +282,37 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     font-weight: 800;
     text-align: center !important;
 }
+
+.home-welcome-box {
+    background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%);
+    border: 1.5px solid #bae6fd;
+    border-right: 7px solid #0e4d92;
+    border-radius: 18px;
+    padding: 16px 22px;
+    margin-bottom: 18px;
+    box-shadow: 0 6px 18px rgba(14, 77, 146, 0.08);
+}
+.home-welcome-sub {
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 4px;
+}
+.home-welcome-user {
+    color: #0f172a;
+    font-size: 24px;
+    font-weight: 800;
+    margin: 0;
+}
+.group-section-title {
+    color: #0e4d92;
+    font-size: 17px;
+    font-weight: 800;
+    margin: 18px 0 6px 0;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid #cbd5e1;
+}
+
 .section-center-title {
     text-align: center !important;
     color: #0e4d92 !important;
@@ -948,6 +979,11 @@ ALL_SYSTEM_PAGES = [
     "👥 إدارة المستخدمين والصلاحيات"
 ]
 
+
+def set_active_page(page_key: str):
+    st.session_state["nav_target_page"] = normalize_page_key(page_key)
+    st.session_state["main_nav_radio"] = normalize_page_key(page_key)
+
 def normalize_page_key(p_str: str) -> str:
     clean = str(p_str).strip()
     if clean.startswith("📦 أذونات الصرف المعتمدة"):
@@ -1023,9 +1059,19 @@ with st.sidebar:
     pending_gm_badge = f" ({pending_gm_count_res.count})" if (pending_gm_count_res.count and pending_gm_count_res.count > 0) else ""
 
     menu_options = get_effective_pages_for_user(user, approved_badge, pending_gm_badge)
+    norm_menu_keys = [normalize_page_key(x) for x in menu_options]
 
-    selected_raw = st.radio("القائمة الرئيسية", menu_options, label_visibility="collapsed")
+    if "nav_target_page" not in st.session_state or st.session_state["nav_target_page"] not in norm_menu_keys:
+        st.session_state["nav_target_page"] = norm_menu_keys[0]
+
+    if "main_nav_radio" not in st.session_state or st.session_state["main_nav_radio"] not in menu_options:
+        cur_target = st.session_state["nav_target_page"]
+        matched_raw = next((m for m in menu_options if normalize_page_key(m) == cur_target), menu_options[0])
+        st.session_state["main_nav_radio"] = matched_raw
+
+    selected_raw = st.radio("القائمة الرئيسية", menu_options, key="main_nav_radio", label_visibility="collapsed")
     selected_page = normalize_page_key(selected_raw)
+    st.session_state["nav_target_page"] = selected_page
     st.divider()
 
     if st.button("🔑 تغيير كلمة المرور", key="toggle_ch_pass_btn"):
@@ -1080,11 +1126,70 @@ def format_coverage_duration(tests_qty: float, monthly_rate: float) -> str:
     return f"{days} يوم"
 
 # =========================================================================
-# 1. الرئيسية
+# 1. الرئيسية (بطاقات مقسّمة لمجموعات + ملخص المؤشرات والرسوم البيانية)
 # =========================================================================
 if selected_page == "📊 الرئيسية":
-    render_page_header("📊 الرئيسية")
-    
+    render_page_header("🏠 الرئيسية / القائمة الرئيسية")
+
+    st.markdown(f"""
+    <div class="home-welcome-box">
+        <div class="home-welcome-sub">الرئيسية / القائمة الرئيسية — {ROLE_LABELS.get(role, role)}</div>
+        <div class="home-welcome-user">مرحباً بك، {user['full_name']}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    allowed_norm_set = {normalize_page_key(m) for m in menu_options}
+
+    grouped_sections = [
+        (
+            "المتابعة اليومية والمخازن",
+            [
+                ("📊 الرئيسية", "📊 الرئيسية"),
+                ("🏢 المخزن الرئيسي", "🏢 المخزن الرئيسي"),
+                ("🧪 المخازن الفرعية", "🧪 المخازن الفرعية"),
+                ("🔄 أذونات الصرف", "🔄 أذونات الصرف"),
+            ]
+        ),
+        (
+            "المشتريات وحسابات الشركات",
+            [
+                ("↳ 📥 إضافة فاتورة", "📥 إضافة فاتورة"),
+                ("💳 فواتير الشركات", "💳 فواتير الشركات"),
+                ("↳ 🛒 الطلبيات", "🛒 الطلبيات"),
+            ]
+        ),
+        (
+            "التنبيهات والتنبؤ والهدر",
+            [
+                ("↳ ⏳ تنبيهات تاريخ الصلاحية", "⏳ تنبيهات تاريخ الصلاحية"),
+                ("↳ 🔮 التنبؤ بكفاية المخزون الرئيسي", "🔮 التنبؤ بكفاية المخزون"),
+                ("📉 حساب الهدر", "📉 حساب الهدر"),
+            ]
+        ),
+        (
+            "الإعدادات والإدارة",
+            [
+                ("⚙️ التكويد", "⚙️ التكويد"),
+                ("✍️ الموافقات", f"✍️ الموافقات{pending_gm_badge}"),
+                ("📈 التقارير", "📈 التقارير"),
+                ("👥 إدارة المستخدمين والصلاحيات", "👥 إدارة المستخدمين والصلاحيات"),
+            ]
+        ),
+    ]
+
+    for grp_title, grp_items in grouped_sections:
+        visible_cards = [(p_key, p_lbl) for (p_key, p_lbl) in grp_items if p_key in allowed_norm_set]
+        if visible_cards:
+            st.markdown(f'<div class="group-section-title">{grp_title}</div>', unsafe_allow_html=True)
+            card_cols = st.columns(4)
+            for idx_c, (p_key, p_lbl) in enumerate(visible_cards):
+                with card_cols[idx_c % 4]:
+                    if st.button(p_lbl, key=f"home_card_{p_key}", use_container_width=True):
+                        set_active_page(p_key)
+                        st.rerun()
+
+    st.divider()
+
     inv_res = supabase.table("inventory").select("*, batches(*, items(name, variant, category, monthly_consumption_rate), suppliers(name)), locations(name, location_type)").execute()
     cons_res = supabase.table("consumption_logs").select("*, items(name, variant), suppliers(name), locations(name)").execute()
     
