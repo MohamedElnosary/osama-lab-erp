@@ -2139,30 +2139,67 @@ elif selected_page == "🏢 المخزن الرئيسي":
                         st.rerun()
 
 # =========================================================================
-# 6. شاشة: الطلبيات (مرتبطة بالشركات المصنعة وأكواد الأجهزة والنسب المئوية)
+# 6. شاشة: الطلبيات (بدون بانر العنوان + فلاتر بنفس خط وتوسيط وبولد التكويد)
 # =========================================================================
 elif selected_page == "↳ 🛒 الطلبيات":
-    render_page_header("🛒 الطلبيات")
-    
     items_df = get_df("items")
     locs_df = get_df("locations")
     rates_df = get_df("location_consumption_rates")
     sups_df = get_df("suppliers")
     alloc_df = get_df("item_manufacturer_allocations")
-    
-    f1, f2, f3 = st.columns(3)
-    with f1:
-        sub_locs = locs_df[locs_df["location_type"] != "main"] if not locs_df.empty else pd.DataFrame()
-        loc_options = ["الكل (إجمالي المعمل)"] + (sub_locs["name"].tolist() if not sub_locs.empty else [])
-        sel_order_loc = st.selectbox("🏥 تصفية حسب الوحدة / الفرع:", loc_options)
-    with f2:
-        cat_filter = st.selectbox("📂 تصفية حسب التصنيف:", ["الكل", "محاليل وكواشف", "مستهلكات"])
-    with f3:
-        item_names_list = ["الكل"] + (sorted(items_df["name"].unique().tolist()) if not items_df.empty else [])
-        sel_order_item = st.selectbox("🧪 تصفية حسب الصنف / الاختبار:", item_names_list)
 
-    months_cover = st.slider("📅 حدد عدد الشهور المطلوب تغطيتها في الطلبية:", min_value=1, max_value=12, value=3)
-    
+    st.markdown("""
+    <style>
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) > div.element-container:has(.ord-flt-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] {
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        width: 100% !important;
+        text-align: center !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] p,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] label,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] span {
+        text-align: center !important;
+        width: 100% !important;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 14px !important;
+        font-weight: 900 !important;
+        color: #000000 !important;
+        margin-bottom: 5px !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] span,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] div {
+        font-size: 13px !important;
+        font-weight: 800 !important;
+        color: #000000 !important;
+        text-align: center !important;
+        justify-content: center !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    with st.container():
+        st.markdown('<span class="ord-flt-marker"></span>', unsafe_allow_html=True)
+        f1, f2, f3 = st.columns(3, gap="small")
+        with f1:
+            sub_locs = locs_df[locs_df["location_type"] != "main"] if not locs_df.empty else pd.DataFrame()
+            loc_options = ["الكل (إجمالي المعمل)"] + (sub_locs["name"].tolist() if not sub_locs.empty else [])
+            sel_order_loc = st.selectbox("🏥 تصفية حسب الوحدة أو الفرع", loc_options)
+        with f2:
+            cat_filter = st.selectbox("📂 تصفية حسب التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"])
+        with f3:
+            item_names_list = ["الكل"] + (sorted(items_df["name"].unique().tolist()) if not items_df.empty else [])
+            sel_order_item = st.selectbox("🧪 تصفية حسب الصنف أو الاختبار", item_names_list)
+
+        months_cover = st.slider("📅 حدد عدد الشهور المطلوب تغطيتها في الطلبية:", min_value=1, max_value=12, value=3)
+
     if sel_order_loc == "الكل (إجمالي المعمل)":
         inv_res = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", 1).execute()
         stock_col_title = "الرصيد الحالي بالمخزن الرئيسي"
