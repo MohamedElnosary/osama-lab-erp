@@ -314,9 +314,13 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     padding-bottom: 8px;
     border-bottom: 1.5px solid #cbd5e1;
 }
-/* كروت الصفحة الرئيسية بارتفاع 3 أضعاف (115px) وتوسيط الأيقونة والنص في منتصف الكارت تماماً */
+/* كروت الصفحة الرئيسية: عرض أصغر (~75%) وارتفاع أقل (~86px) مع الحفاظ على الخط العريض والتوسيط */
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) {
     gap: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    width: 100% !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) > div.element-container:has(.uhc-marker) {
     display: none !important;
@@ -325,24 +329,27 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) > di
     padding: 0 !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton {
-    width: 100% !important;
-    margin: 0 0 14px 0 !important;
+    width: 76% !important;
+    max-width: 275px !important;
+    margin: 0 auto 12px auto !important;
+    display: flex !important;
+    justify-content: center !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button {
     width: 100% !important;
-    height: 115px !important;
-    min-height: 115px !important;
-    max-height: 115px !important;
-    border-radius: 18px !important;
+    height: 86px !important;
+    min-height: 86px !important;
+    max-height: 86px !important;
+    border-radius: 16px !important;
     border: 1.5px solid #cbd5e1 !important;
     border-bottom: 4px solid #94a3b8 !important;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff !important;
-    padding: 16px 20px !important;
+    box-shadow: 0 7px 18px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff !important;
+    padding: 12px 16px !important;
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
     justify-content: center !important;
-    gap: 16px !important;
+    gap: 12px !important;
     direction: rtl !important;
     transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
     cursor: pointer !important;
@@ -352,21 +359,21 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.
     transform: translateY(-3px) !important;
     border-color: #0284c7 !important;
     border-bottom-color: #0284c7 !important;
-    box-shadow: 0 14px 28px rgba(14, 77, 146, 0.16) !important;
+    box-shadow: 0 12px 24px rgba(14, 77, 146, 0.15) !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button:active {
     transform: translateY(1px) !important;
     border-bottom-width: 2px !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button::before {
-    width: 52px !important;
-    height: 52px !important;
-    min-width: 52px !important;
-    border-radius: 14px !important;
+    width: 46px !important;
+    height: 46px !important;
+    min-width: 46px !important;
+    border-radius: 12px !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    font-size: 25px !important;
+    font-size: 22px !important;
     line-height: 1 !important;
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 3px 8px rgba(15, 23, 42, 0.1) !important;
     flex-shrink: 0 !important;
@@ -384,10 +391,10 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button p,
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button span {
     font-family: 'Cairo', sans-serif !important;
-    font-size: 22px !important;
+    font-size: 21px !important;
     font-weight: 900 !important;
     color: #0f172a !important;
-    line-height: 1.3 !important;
+    line-height: 1.25 !important;
     margin: 0 !important;
     text-align: center !important;
     white-space: nowrap !important;
@@ -1264,7 +1271,7 @@ if selected_page == "🏠 الصفحة الرئيسية":
         visible_cards = [item for item in grp_items if item[0] in allowed_norm_set]
         if visible_cards:
             st.markdown(f'<div class="group-section-title">{grp_title}</div>', unsafe_allow_html=True)
-            cols_count = min(num_cols, len(visible_cards)) if len(visible_cards) < num_cols else num_cols
+            cols_count = 4
             card_cols = st.columns(cols_count, gap="medium")
             for idx_c, (p_key, slug, p_icon, p_title, c_bg, b_bg) in enumerate(visible_cards):
                 with card_cols[idx_c % cols_count]:
