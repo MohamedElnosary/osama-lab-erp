@@ -3533,10 +3533,10 @@ elif selected_page == "⚙️ التكويد":
         font-weight: 900 !important;
         box-shadow: 0 3px 8px rgba(14, 77, 146, 0.08);
     }
-    /* بادج العنوان الفرعي المميز على أقصى اليسار بلون مختلف */
+    /* بادج معدل الاستهلاك الشهري بنفس لون وشكل التعديل أو الحذف مع الإبقاء على أيقونة القياس */
     .coding-sub-badge-left {
         display: flex;
-        justify-content: flex-end;
+        justify-content: flex-start;
         align-items: center;
         width: 100%;
         direction: rtl;
@@ -3546,16 +3546,16 @@ elif selected_page == "⚙️ التكويد":
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        background: linear-gradient(90deg, #f0fdfa 0%, #ccfbf1 100%);
-        color: #0f766e;
-        border: 1.5px solid #5eead4;
-        border-left: 6px solid #0d9488;
+        background: linear-gradient(90deg, #eff6ff 0%, #dbeafe 100%);
+        color: #0e4d92;
+        border: 1.5px solid #93c5fd;
+        border-right: 6px solid #0e4d92;
         border-radius: 12px;
-        padding: 6px 16px;
+        padding: 7px 18px;
         font-family: 'Cairo', sans-serif !important;
-        font-size: 15px !important;
+        font-size: 16px !important;
         font-weight: 900 !important;
-        box-shadow: 0 3px 8px rgba(13, 148, 136, 0.08);
+        box-shadow: 0 3px 8px rgba(14, 77, 146, 0.08);
     }
     /* أزرار التبويبات الأربعة بنفس شكل كروت الشاشة الرئيسية */
     div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) > div.element-container:has(.coding-tab-marker) {
@@ -3707,7 +3707,7 @@ elif selected_page == "⚙️ التكويد":
 
             unit_rates_input = {}
             if effective_locs:
-                st.markdown(f'<div class="coding-sub-badge-left"><span>📏 حدد معدل الاستهلاك الشهري (بالـ {i_sub}) لكل مخزن فرعي / وحدة مختارة:</span></div>', unsafe_allow_html=True)
+                st.markdown('<div class="coding-sub-badge-left"><span>📏 معدل الاستهلاك الشهري (عدد الاختبارات)</span></div>', unsafe_allow_html=True)
                 # 4 وحدات بحد أقصى في الصف الواحد، ثم يفتح سطراً جديداً بعد كل 4
                 for chunk_start in range(0, len(effective_locs), 4):
                     chunk_locs = effective_locs[chunk_start:chunk_start + 4]
@@ -3814,7 +3814,7 @@ elif selected_page == "⚙️ التكويد":
 
                 edit_unit_rates = {}
                 if edit_effective_locs:
-                    st.markdown(f'<div class="coding-sub-badge-left"><span>📏 تعديل معدل الاستهلاك الشهري (بالـ {new_i_sub}) لكل مخزن / وحدة:</span></div>', unsafe_allow_html=True)
+                    st.markdown('<div class="coding-sub-badge-left"><span>📏 معدل الاستهلاك الشهري (عدد الاختبارات)</span></div>', unsafe_allow_html=True)
                     # 4 وحدات بحد أقصى في الصف الواحد، ثم يفتح سطراً جديداً بعد كل 4
                     for chunk_start in range(0, len(edit_effective_locs), 4):
                         chunk_locs = edit_effective_locs[chunk_start:chunk_start + 4]
