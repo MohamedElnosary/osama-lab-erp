@@ -319,8 +319,8 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
 .home-card-wrap .stButton,
 .home-card-wrap .stButton > button {
     width: 100% !important;
-    min-height: 62px !important;
-    padding: 14px 18px !important;
+    min-height: 68px !important;
+    padding: 15px 18px !important;
     border-radius: 12px !important;
     background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
     color: #0f172a !important;
@@ -332,16 +332,21 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     align-items: center !important;
     justify-content: center !important;
 }
+.home-card-wrap .stButton > button,
 .home-card-wrap .stButton > button *,
+.home-card-wrap .stButton > button [data-testid="stMarkdownContainer"],
+.home-card-wrap .stButton > button [data-testid="stMarkdownContainer"] *,
 .home-card-wrap .stButton > button p,
 .home-card-wrap .stButton > button span,
 .home-card-wrap .stButton > button div {
-    font-size: 16px !important;
-    font-weight: 800 !important;
+    font-family: 'Cairo', sans-serif !important;
+    font-size: 21px !important;
+    font-weight: 900 !important;
     color: #0f172a !important;
     line-height: 1.35 !important;
     margin: 0 !important;
     text-align: center !important;
+    letter-spacing: 0 !important;
 }
 .home-card-wrap .stButton > button:hover {
     background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%) !important;
