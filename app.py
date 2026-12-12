@@ -2944,98 +2944,256 @@ elif selected_page == "📦 أذونات الصرف المعتمدة":
     render_approved_requests_storekeeper_view(key_prefix="sk_main_app")
 
 # =========================================================================
-# 10. أذونات الصرف
+# 10. أذونات الصرف (بدون بانر العنوان + زران في المنتصف + حقول بنفس خط وتوسيط التكويد)
 # =========================================================================
 elif selected_page == "🔄 أذونات الصرف":
-    render_page_header("🔄 أذونات الصرف")
-    
-    t1, t2 = st.tabs(["📝 إنشاء إذن صرف جديد (للوحدات والفروع)", "📦 أذونات الصرف المعتمدة (طباعة PDF وتنفيذ الصرف)"])
-    
-    with t1:
-        st.subheader("طلب صرف من المخزن الرئيسي")
+    if "tr_active_tab" not in st.session_state:
+        st.session_state.tr_active_tab = "new_req"
+
+    st.markdown("""
+    <style>
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) > div.element-container:has(.tr-tab-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton {
+        width: 100% !important;
+        margin: 0 0 10px 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button {
+        width: 100% !important;
+        height: 58px !important;
+        min-height: 58px !important;
+        max-height: 58px !important;
+        border-radius: 15px !important;
+        border: 1.5px solid #cbd5e1 !important;
+        border-bottom: 4px solid #94a3b8 !important;
+        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff !important;
+        padding: 8px 14px !important;
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 9px !important;
+        direction: rtl !important;
+        transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button:hover {
+        transform: translateY(-2px) !important;
+        border-color: #0284c7 !important;
+        border-bottom-color: #0284c7 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button::before {
+        width: 34px !important;
+        height: 34px !important;
+        min-width: 34px !important;
+        border-radius: 10px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        font-size: 18px !important;
+        line-height: 1 !important;
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 2px 6px rgba(15, 23, 42, 0.1) !important;
+        flex-shrink: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button > div,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button [data-testid="stMarkdownContainer"] {
+        width: auto !important;
+        flex: 0 1 auto !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button p,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button span {
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 15px !important;
+        font-weight: 900 !important;
+        color: #0f172a !important;
+        line-height: 1.2 !important;
+        margin: 0 !important;
+        white-space: nowrap !important;
+    }
+    .trtab-new button { background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%) !important; }
+    .trtab-new button::before { content: "📝" !important; background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%) !important; }
+    .trtab-app button { background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%) !important; }
+    .trtab-app button::before { content: "📦" !important; background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%) !important; }
+    .trtab-active button {
+        border-color: #0284c7 !important;
+        border-bottom-color: #0e4d92 !important;
+        box-shadow: 0 8px 18px rgba(14, 77, 146, 0.18) !important;
+    }
+
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-box-marker) > div.element-container:has(.tr-box-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-box-marker) [data-testid="stWidgetLabel"] {
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        width: 100% !important;
+        text-align: center !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-box-marker) [data-testid="stWidgetLabel"] p,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-box-marker) [data-testid="stWidgetLabel"] label,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-box-marker) [data-testid="stWidgetLabel"] span {
+        text-align: center !important;
+        width: 100% !important;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 14px !important;
+        font-weight: 900 !important;
+        color: #000000 !important;
+        margin-bottom: 5px !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-box-marker) .stNumberInput input,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-box-marker) .stTextInput input,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-box-marker) [data-baseweb="select"] span,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-box-marker) [data-baseweb="select"] div {
+        font-size: 13px !important;
+        font-weight: 800 !important;
+        color: #000000 !important;
+        text-align: center !important;
+        justify-content: center !important;
+    }
+    .tr-main-badge-right {
+        display: flex;
+        justify-content: flex-start;
+        align-items: center;
+        width: 100%;
+        direction: rtl;
+        margin: 0 0 12px 0;
+    }
+    .tr-main-badge-right span {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: linear-gradient(90deg, #eff6ff 0%, #dbeafe 100%);
+        color: #0e4d92;
+        border: 1.5px solid #93c5fd;
+        border-right: 6px solid #0e4d92;
+        border-radius: 12px;
+        padding: 7px 18px;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 16px !important;
+        font-weight: 900 !important;
+        box-shadow: 0 3px 8px rgba(14, 77, 146, 0.08);
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    # زران في المنتصف بدلاً من أخذ عرض الصفحة بالكامل
+    cur_trtab = st.session_state.tr_active_tab
+    _, tr_b1, tr_b2, _ = st.columns([1.2, 2.0, 2.3, 1.2], gap="small")
+    with tr_b1:
+        with st.container():
+            st.markdown(f'<span class="tr-tab-marker trtab-new {"trtab-active" if cur_trtab == "new_req" else ""}"></span>', unsafe_allow_html=True)
+            if st.button("إنشاء إذن صرف جديد", key="trtab_btn_new", use_container_width=True):
+                st.session_state.tr_active_tab = "new_req"
+                st.rerun()
+    with tr_b2:
+        with st.container():
+            st.markdown(f'<span class="tr-tab-marker trtab-app {"trtab-active" if cur_trtab == "approved" else ""}"></span>', unsafe_allow_html=True)
+            if st.button("أذونات الصرف المعتمدة (PDF والصرف)", key="trtab_btn_app", use_container_width=True):
+                st.session_state.tr_active_tab = "approved"
+                st.rerun()
+
+    if cur_trtab == "new_req":
         locs_df = get_df("locations")
         sub_locs = locs_df[locs_df["location_type"] != "main"]
         items_df = get_df("items")
         suppliers_df = get_df("suppliers")
         rates_df = get_df("location_consumption_rates")
-        
+
         if sub_locs.empty or items_df.empty:
             st.warning("تأكد من وجود وحدات/فروع وأصناف مسجلة.")
         else:
-            c1, c2 = st.columns(2)
-            with c1:
-                if role in ["unit_supervisor", "employee"] and user_loc_id != 1:
-                    target_loc_id = user_loc_id
-                    target_loc_name = user_loc_name
-                    st.text_input("الوحدة / الفرع الطالب", value=user_loc_name, disabled=True)
-                else:
-                    loc_choice = st.selectbox("اختر الوحدة / الفرع الطالب", sub_locs["name"].tolist())
-                    target_loc_name = loc_choice
-                    target_loc_id = int(sub_locs[sub_locs["name"] == loc_choice].iloc[0]["id"])
-                
-                if not rates_df.empty and "location_id" in rates_df.columns:
-                    linked_item_ids = rates_df[rates_df["location_id"] == target_loc_id]["item_id"].tolist()
-                    if linked_item_ids:
-                        filtered_items_df = items_df[items_df["id"].isin(linked_item_ids)]
+            with st.container(border=True):
+                st.markdown('<span class="tr-box-marker"></span>', unsafe_allow_html=True)
+                st.markdown('<div class="tr-main-badge-right"><span>📝 طلب صرف من المخزن الرئيسي</span></div>', unsafe_allow_html=True)
+
+                c1, c2 = st.columns(2, gap="small")
+                with c1:
+                    if role in ["unit_supervisor", "employee"] and user_loc_id != 1:
+                        target_loc_id = user_loc_id
+                        target_loc_name = user_loc_name
+                        st.text_input("الوحدة أو الفرع الطالب", value=user_loc_name, disabled=True)
+                    else:
+                        loc_choice = st.selectbox("اختر الوحدة أو الفرع الطالب", sub_locs["name"].tolist())
+                        target_loc_name = loc_choice
+                        target_loc_id = int(sub_locs[sub_locs["name"] == loc_choice].iloc[0]["id"])
+
+                    if not rates_df.empty and "location_id" in rates_df.columns:
+                        linked_item_ids = rates_df[rates_df["location_id"] == target_loc_id]["item_id"].tolist()
+                        if linked_item_ids:
+                            filtered_items_df = items_df[items_df["id"].isin(linked_item_ids)]
+                        else:
+                            filtered_items_df = items_df
                     else:
                         filtered_items_df = items_df
-                else:
-                    filtered_items_df = items_df
 
-                item_choice = st.selectbox("اختر الصنف المطلوب (المخصص لهذه الوحدة/الفرع)", filtered_items_df["name"].tolist(), key="req_item")
-                sel_item = filtered_items_df[filtered_items_df["name"] == item_choice].iloc[0]
-                sub_u = "اختبار" if sel_item["sub_unit_name"] == "تست" else sel_item["sub_unit_name"]
-                
-                sup_choice = st.selectbox("اختر الشركة الموردة", suppliers_df["name"].tolist(), key="req_sup")
-                sel_sup = suppliers_df[suppliers_df["name"] == sup_choice].iloc[0]
+                    item_choice = st.selectbox("اختر الصنف المطلوب", filtered_items_df["name"].tolist(), key="req_item")
+                    sel_item = filtered_items_df[filtered_items_df["name"] == item_choice].iloc[0]
+                    sub_u = "اختبار" if sel_item["sub_unit_name"] == "تست" else sel_item["sub_unit_name"]
 
-            with c2:
-                rate_res = supabase.table("location_consumption_rates").select("monthly_tests_rate").eq("location_id", target_loc_id).eq("item_id", int(sel_item["id"])).execute()
-                unit_monthly_rate = float(rate_res.data[0]["monthly_tests_rate"]) if rate_res.data else 0.0
-                
-                months_needed = st.number_input("المدة المطلوب تغطيتها (بالشهور)", min_value=0.5, max_value=12.0, value=1.0, step=0.5)
-                
-                avail_batches = supabase.table("inventory").select("*, batches!inner(*)").eq("location_id", 1).eq("batches.item_id", int(sel_item["id"])).eq("batches.supplier_id", int(sel_sup["id"])).gt("kits_available", 0).execute()
-                
-                if avail_batches.data:
-                    sorted_b = sorted(avail_batches.data, key=lambda x: x["batches"]["expiry_date"])
-                    best_b = sorted_b[0]
-                    tpk = best_b["batches"]["tests_per_kit"]
-                    suggested_kits = max(1, round((unit_monthly_rate * months_needed) / tpk)) if unit_monthly_rate > 0 else 1
-                    
-                    st.success(f"💡 ترشيح النظام (الأقرب صلاحية): **تشغيلة {best_b['batches']['lot_number']}** (تنتهي في `{best_b['batches']['expiry_date']}`) | المتاح بالمخزن الرئيسي: **{int(best_b['kits_available'])}** {sel_item['unit_name']}")
-                    if unit_monthly_rate > 0:
-                        st.caption(f"بناءً على استهلاك هذه الوحدة/الفرع ({unit_monthly_rate} {sub_u}/شهر)، الكمية المقترحة لـ {months_needed} شهر هي **{suggested_kits}** {sel_item['unit_name']}.")
-                    
-                    kits_to_req = st.number_input(f"عدد الـ ({sel_item['unit_name']}) المطلوب صرفها", min_value=1, max_value=int(best_b["kits_available"]), value=min(suggested_kits, int(best_b["kits_available"])))
-                    
-                    if st.button("🚀 إرسال الإذن إلى قسم الموافقات", type="primary"):
-                        supabase.table("transfer_requests").insert({
-                            "from_location_id": 1,
-                            "to_location_id": target_loc_id,
-                            "item_id": int(sel_item["id"]),
-                            "supplier_id": int(sel_sup["id"]),
-                            "batch_id": best_b["batch_id"],
-                            "months_requested": float(months_needed),
-                            "kits_requested": int(kits_to_req),
-                            "tests_requested": int(kits_to_req * tpk),
-                            "status": "pending_gm",
-                            "requested_by": user["id"]
-                        }).execute()
-                        log_user_action(
-                            user,
-                            "إرسال طلب صرف",
-                            "أذونات الصرف",
-                            f"طلب صرف {kits_to_req} {sel_item['unit_name']} ({kits_to_req * tpk} {sub_u}) من صنف ({sel_item['name']}) شركة ({sel_sup['name']}) تشغيلة ({best_b['batches']['lot_number']})",
-                            target_loc_name
-                        )
-                        st.success("✅ تم إرسال إذن الصرف بنجاح وهو الآن في صفحة '✍️ الموافقات'!")
-                else:
-                    st.error(f"❌ لا يوجد رصيد متاح في المخزن الرئيسي من ({sel_item['name']}) لشركة ({sel_sup['name']}).")
+                    sup_choice = st.selectbox("اختر الشركة الموردة", suppliers_df["name"].tolist(), key="req_sup")
+                    sel_sup = suppliers_df[suppliers_df["name"] == sup_choice].iloc[0]
 
-    with t2:
-        st.subheader("أذونات الصرف المعتمدة وجاهزة للطباعة والصرف")
-        render_approved_requests_storekeeper_view(key_prefix="tr_tab2_app")
+                with c2:
+                    rate_res = supabase.table("location_consumption_rates").select("monthly_tests_rate").eq("location_id", target_loc_id).eq("item_id", int(sel_item["id"])).execute()
+                    unit_monthly_rate = float(rate_res.data[0]["monthly_tests_rate"]) if rate_res.data else 0.0
+
+                    months_needed = st.number_input("المدة المطلوب تغطيتها (بالشهور)", min_value=0.5, max_value=12.0, value=1.0, step=0.5)
+
+                    avail_batches = supabase.table("inventory").select("*, batches!inner(*)").eq("location_id", 1).eq("batches.item_id", int(sel_item["id"])).eq("batches.supplier_id", int(sel_sup["id"])).gt("kits_available", 0).execute()
+
+                    if avail_batches.data:
+                        sorted_b = sorted(avail_batches.data, key=lambda x: x["batches"]["expiry_date"])
+                        best_b = sorted_b[0]
+                        tpk = best_b["batches"]["tests_per_kit"]
+                        suggested_kits = max(1, round((unit_monthly_rate * months_needed) / tpk)) if unit_monthly_rate > 0 else 1
+
+                        st.success(f"💡 ترشيح النظام (الأقرب صلاحية): **تشغيلة {best_b['batches']['lot_number']}** (تنتهي في `{best_b['batches']['expiry_date']}`) | المتاح بالمخزن الرئيسي: **{int(best_b['kits_available'])}** {sel_item['unit_name']}")
+                        if unit_monthly_rate > 0:
+                            st.caption(f"بناءً على استهلاك هذه الوحدة/الفرع ({unit_monthly_rate} {sub_u}/شهر)، الكمية المقترحة لـ {months_needed} شهر هي **{suggested_kits}** {sel_item['unit_name']}.")
+
+                        kits_to_req = st.number_input(f"عدد الـ ({sel_item['unit_name']}) المطلوب صرفها", min_value=1, max_value=int(best_b["kits_available"]), value=min(suggested_kits, int(best_b["kits_available"])))
+
+                        if st.button("🚀 إرسال الإذن إلى قسم الموافقات", type="primary"):
+                            supabase.table("transfer_requests").insert({
+                                "from_location_id": 1,
+                                "to_location_id": target_loc_id,
+                                "item_id": int(sel_item["id"]),
+                                "supplier_id": int(sel_sup["id"]),
+                                "batch_id": best_b["batch_id"],
+                                "months_requested": float(months_needed),
+                                "kits_requested": int(kits_to_req),
+                                "tests_requested": int(kits_to_req * tpk),
+                                "status": "pending_gm",
+                                "requested_by": user["id"]
+                            }).execute()
+                            log_user_action(
+                                user,
+                                "إرسال طلب صرف",
+                                "أذونات الصرف",
+                                f"طلب صرف {kits_to_req} {sel_item['unit_name']} ({kits_to_req * tpk} {sub_u}) من صنف ({sel_item['name']}) شركة ({sel_sup['name']}) تشغيلة ({best_b['batches']['lot_number']})",
+                                target_loc_name
+                            )
+                            st.success("✅ تم إرسال إذن الصرف بنجاح وهو الآن في صفحة '✍️ الموافقات'!")
+                    else:
+                        st.error(f"❌ لا يوجد رصيد متاح في المخزن الرئيسي من ({sel_item['name']}) لشركة ({sel_sup['name']}).")
+
+    else:
+        with st.container(border=True):
+            st.markdown('<span class="tr-box-marker"></span>', unsafe_allow_html=True)
+            st.markdown('<div class="tr-main-badge-right"><span>📦 أذونات الصرف المعتمدة وجاهزة للطباعة والصرف</span></div>', unsafe_allow_html=True)
+            render_approved_requests_storekeeper_view(key_prefix="tr_tab2_app")
 
 # =========================================================================
 # 11. الموافقات
