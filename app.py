@@ -329,8 +329,8 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) > di
     padding: 0 !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton {
-    width: 92% !important;
-    max-width: 300px !important;
+    width: 97% !important;
+    max-width: 345px !important;
     margin: 0 auto 8px auto !important;
     display: flex !important;
     justify-content: center !important;
@@ -1168,53 +1168,53 @@ if "nav_target_page" not in st.session_state or st.session_state["nav_target_pag
 
 selected_page = normalize_page_key(st.session_state["nav_target_page"])
 
-# شريط علوي سريع بنفس شكل الكروت السفلية تماماً
+# رفع الصفحة للأعلى وتنسيق أزرار الصفحة الرئيسية وتسجيل الخروج أسفل العنوان الرئيسي
 st.markdown("""
 <style>
-.top-card-btn-wrap .stButton {
-    width: 100% !important;
-    margin: 0 0 8px 0 !important;
+.main .block-container {
+    padding-top: 0.45rem !important;
 }
-.top-card-btn-wrap .stButton > button {
+.hero-action-wrap .stButton {
     width: 100% !important;
-    height: 64px !important;
-    min-height: 64px !important;
-    max-height: 64px !important;
-    border-radius: 14px !important;
-    background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%) !important;
+    margin: 4px 0 0 0 !important;
+}
+.hero-action-wrap .stButton > button {
+    width: 100% !important;
+    height: 50px !important;
+    min-height: 50px !important;
+    max-height: 50px !important;
+    border-radius: 12px !important;
     border: 1.5px solid #cbd5e1 !important;
     border-bottom: 3px solid #94a3b8 !important;
-    box-shadow: 0 5px 14px rgba(15, 23, 42, 0.07), inset 0 1px 0 #ffffff !important;
-    padding: 10px 14px !important;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.07), inset 0 1px 0 #ffffff !important;
+    padding: 8px 14px !important;
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
     justify-content: center !important;
-    gap: 10px !important;
+    gap: 8px !important;
     direction: rtl !important;
     transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease !important;
 }
-.top-card-btn-wrap .stButton > button:hover {
+.hero-action-wrap .stButton > button:hover {
     transform: translateY(-2px) !important;
     border-color: #0284c7 !important;
     border-bottom-color: #0284c7 !important;
-    box-shadow: 0 9px 20px rgba(14, 77, 146, 0.14) !important;
 }
-.top-card-btn-wrap .stButton > button::before {
-    width: 38px !important;
-    height: 38px !important;
-    min-width: 38px !important;
-    border-radius: 10px !important;
+.hero-action-wrap .stButton > button::before {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    border-radius: 9px !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    font-size: 19px !important;
+    font-size: 16px !important;
     line-height: 1 !important;
-    box-shadow: inset 0 1px 1px rgba(255,255,255,0.85), 0 2px 6px rgba(15,23,42,0.08) !important;
     flex-shrink: 0 !important;
 }
-.top-card-btn-wrap .stButton > button > div,
-.top-card-btn-wrap .stButton > button [data-testid="stMarkdownContainer"] {
+.hero-action-wrap .stButton > button > div,
+.hero-action-wrap .stButton > button [data-testid="stMarkdownContainer"] {
     width: auto !important;
     flex: 0 1 auto !important;
     display: inline-flex !important;
@@ -1223,59 +1223,32 @@ st.markdown("""
     margin: 0 !important;
     padding: 0 !important;
 }
-.top-card-btn-wrap .stButton > button p,
-.top-card-btn-wrap .stButton > button span {
+.hero-action-wrap .stButton > button p,
+.hero-action-wrap .stButton > button span {
     font-family: 'Cairo', sans-serif !important;
-    font-size: 17px !important;
+    font-size: 16px !important;
     font-weight: 900 !important;
     color: #0f172a !important;
-    line-height: 1.25 !important;
+    line-height: 1.2 !important;
     margin: 0 !important;
     white-space: nowrap !important;
 }
-.tcb-home .stButton > button { background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%) !important; }
-.tcb-home .stButton > button::before { content: "🏠" !important; background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%) !important; }
-.tcb-dash .stButton > button { background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%) !important; }
-.tcb-dash .stButton > button::before { content: "📊" !important; background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%) !important; }
-.tcb-prof .stButton > button { background: linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%) !important; }
-.tcb-prof .stButton > button::before { content: "👤" !important; background: linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%) !important; }
-.tcb-out .stButton > button { background: linear-gradient(135deg, #ffffff 0%, #fff1f2 100%) !important; }
-.tcb-out .stButton > button::before { content: "🚪" !important; background: linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%) !important; }
-.top-card-active .stButton > button {
-    border-color: #0284c7 !important;
-    border-bottom-color: #0e4d92 !important;
-    box-shadow: 0 8px 18px rgba(14, 77, 146, 0.18) !important;
+.hab-home .stButton > button {
+    background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%) !important;
+}
+.hab-home .stButton > button::before {
+    content: "🏠" !important;
+    background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%) !important;
+}
+.hab-logout .stButton > button {
+    background: linear-gradient(135deg, #ffffff 0%, #fff1f2 100%) !important;
+}
+.hab-logout .stButton > button::before {
+    content: "🔒" !important;
+    background: linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%) !important;
 }
 </style>
 """, unsafe_allow_html=True)
-
-top_n1, top_n2, top_n3, top_n4 = st.columns(4, gap="small")
-with top_n1:
-    st.markdown(f'<div class="top-card-btn-wrap tcb-home {"top-card-active" if selected_page == "🏠 الصفحة الرئيسية" else ""}">', unsafe_allow_html=True)
-    if st.button("الصفحة الرئيسية", key="top_bar_home_btn", use_container_width=True):
-        set_active_page("🏠 الصفحة الرئيسية")
-        st.rerun()
-    st.markdown('</div>', unsafe_allow_html=True)
-with top_n2:
-    if "📊 الداش بورد" in norm_menu_keys:
-        st.markdown(f'<div class="top-card-btn-wrap tcb-dash {"top-card-active" if selected_page == "📊 الداش بورد" else ""}">', unsafe_allow_html=True)
-        if st.button("الداش بورد", key="top_bar_dash_btn", use_container_width=True):
-            set_active_page("📊 الداش بورد")
-            st.rerun()
-        st.markdown('</div>', unsafe_allow_html=True)
-with top_n3:
-    st.markdown(f'<div class="top-card-btn-wrap tcb-prof {"top-card-active" if selected_page == "👤 بيانات المستخدم" else ""}">', unsafe_allow_html=True)
-    if st.button("بيانات المستخدم", key="top_bar_profile_btn", use_container_width=True):
-        set_active_page("👤 بيانات المستخدم")
-        st.rerun()
-    st.markdown('</div>', unsafe_allow_html=True)
-with top_n4:
-    st.markdown('<div class="top-card-btn-wrap tcb-out">', unsafe_allow_html=True)
-    if st.button("تسجيل الخروج", key="top_bar_logout_btn", use_container_width=True):
-        log_user_action(user, "تسجيل خروج", "الشريط العلوي", "قام المستخدم بتسجيل الخروج", user_loc_name)
-        st.session_state.user = None
-        st.rerun()
-    st.markdown('</div>', unsafe_allow_html=True)
 
 def fmt_num_exact(val: float) -> str:
     f_val = float(val or 0.0)
@@ -1299,20 +1272,44 @@ def format_coverage_duration(tests_qty: float, monthly_rate: float) -> str:
         return f"{months:.1f} شهر ({days} يوم)"
     return f"{days} يوم"
 
+
+if selected_page != "🏠 الصفحة الرئيسية":
+    _, b_col_h, _ = st.columns([2, 1.5, 2], gap="small")
+    with b_col_h:
+        st.markdown('<div class="hero-action-wrap hab-home">', unsafe_allow_html=True)
+        if st.button("الصفحة الرئيسية", key="subpage_back_home_btn", use_container_width=True):
+            set_active_page("🏠 الصفحة الرئيسية")
+            st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
+
 # =========================================================================
-# 1A. الصفحة الرئيسية (كروت موحّدة قطعة واحدة مطابقة للصورة تماماً)
+# 1A. الصفحة الرئيسية (عنوان مركزي + الصفحة الرئيسية وتسجيل الخروج بالأسفل + كروت متقاربة)
 # =========================================================================
 if selected_page == "🏠 الصفحة الرئيسية":
-    st.markdown(f"""
-    <div class="home-hero-banner">
-        <div class="home-hero-title">🧬 الصفحة الرئيسية — لوحة التحكم | معامل أ.د/ أسامة عبدالمتعال</div>
-        <div class="home-hero-sub">مرحباً بك، {user['full_name']} ({ROLE_LABELS.get(role, role)})</div>
-    </div>
-    """, unsafe_allow_html=True)
+    with st.container(border=True):
+        st.markdown(f"""
+        <div style="text-align: center !important; padding: 4px 0 8px 0;">
+            <div style="color: #0e4d92; font-size: 25px; font-weight: 900; text-align: center !important;">معامل أ.د/ أسامة عبدالمتعال</div>
+            <div style="color: #0f172a; font-size: 18px; font-weight: 800; margin-top: 4px; text-align: center !important;">مرحباً بك، {user['full_name']}</div>
+        </div>
+        """, unsafe_allow_html=True)
+        _, ha_c1, ha_c2, _ = st.columns([1.2, 1.4, 1.4, 1.2], gap="small")
+        with ha_c1:
+            st.markdown('<div class="hero-action-wrap hab-home">', unsafe_allow_html=True)
+            if st.button("الصفحة الرئيسية", key="hero_home_btn", use_container_width=True):
+                set_active_page("🏠 الصفحة الرئيسية")
+                st.rerun()
+            st.markdown('</div>', unsafe_allow_html=True)
+        with ha_c2:
+            st.markdown('<div class="hero-action-wrap hab-logout">', unsafe_allow_html=True)
+            if st.button("تسجيل الخروج", key="hero_logout_btn", use_container_width=True):
+                log_user_action(user, "تسجيل خروج", "الصفحة الرئيسية", "قام المستخدم بتسجيل الخروج", user_loc_name)
+                st.session_state.user = None
+                st.rerun()
+            st.markdown('</div>', unsafe_allow_html=True)
 
     allowed_norm_set = {normalize_page_key(m) for m in menu_options}
 
-    # (عنوان المجموعة, عدد الأعمدة, [(page_key, css_slug, icon, title, card_bg, badge_bg)])
     grouped_sections = [
         (
             "المتابعة اليومية والمخازن",
@@ -1355,7 +1352,6 @@ if selected_page == "🏠 الصفحة الرئيسية":
         ),
     ]
 
-    # حقن تنسيق كل كارت (الخلفية + البادج الملون + الأيقونة)
     dynamic_card_styles = ["<style>"]
     for _, _, grp_items in grouped_sections:
         for p_key, slug, p_icon, _, c_bg, b_bg in grp_items:
