@@ -314,7 +314,7 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     padding-bottom: 8px;
     border-bottom: 1.5px solid #cbd5e1;
 }
-/* كروت الصفحة الرئيسية: عرض أصغر (~75%) وارتفاع أقل (~86px) مع الحفاظ على الخط العريض والتوسيط */
+/* كروت الصفحة الرئيسية: مسافات متقاربة وصف واحد في الإعدادات والإدارة */
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) {
     gap: 0 !important;
     display: flex !important;
@@ -329,51 +329,51 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) > di
     padding: 0 !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton {
-    width: 76% !important;
-    max-width: 275px !important;
-    margin: 0 auto 12px auto !important;
+    width: 92% !important;
+    max-width: 300px !important;
+    margin: 0 auto 8px auto !important;
     display: flex !important;
     justify-content: center !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button {
     width: 100% !important;
-    height: 86px !important;
-    min-height: 86px !important;
-    max-height: 86px !important;
+    height: 82px !important;
+    min-height: 82px !important;
+    max-height: 82px !important;
     border-radius: 16px !important;
     border: 1.5px solid #cbd5e1 !important;
     border-bottom: 4px solid #94a3b8 !important;
-    box-shadow: 0 7px 18px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff !important;
-    padding: 12px 16px !important;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff !important;
+    padding: 10px 14px !important;
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
     justify-content: center !important;
-    gap: 12px !important;
+    gap: 10px !important;
     direction: rtl !important;
     transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
     cursor: pointer !important;
     overflow: hidden !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button:hover {
-    transform: translateY(-3px) !important;
+    transform: translateY(-2px) !important;
     border-color: #0284c7 !important;
     border-bottom-color: #0284c7 !important;
-    box-shadow: 0 12px 24px rgba(14, 77, 146, 0.15) !important;
+    box-shadow: 0 11px 22px rgba(14, 77, 146, 0.15) !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button:active {
     transform: translateY(1px) !important;
     border-bottom-width: 2px !important;
 }
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button::before {
-    width: 46px !important;
-    height: 46px !important;
-    min-width: 46px !important;
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
     border-radius: 12px !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    font-size: 22px !important;
+    font-size: 21px !important;
     line-height: 1 !important;
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 3px 8px rgba(15, 23, 42, 0.1) !important;
     flex-shrink: 0 !important;
@@ -391,13 +391,32 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button p,
 div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button span {
     font-family: 'Cairo', sans-serif !important;
-    font-size: 21px !important;
+    font-size: 19px !important;
     font-weight: 900 !important;
     color: #0f172a !important;
     line-height: 1.25 !important;
     margin: 0 !important;
     text-align: center !important;
     white-space: nowrap !important;
+}
+/* ضبط صف الإعدادات والإدارة ليتسع لـ 5 كروت في صف واحد متقارب */
+.settings-five-row div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton {
+    width: 96% !important;
+    max-width: 240px !important;
+}
+.settings-five-row div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button {
+    padding: 10px 10px !important;
+    gap: 8px !important;
+}
+.settings-five-row div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button::before {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    font-size: 18px !important;
+}
+.settings-five-row div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button p,
+.settings-five-row div[data-testid="stVerticalBlock"]:has(> div.element-container .uhc-marker) div.stButton > button span {
+    font-size: 16px !important;
 }
 
 .section-center-title {
@@ -1149,26 +1168,114 @@ if "nav_target_page" not in st.session_state or st.session_state["nav_target_pag
 
 selected_page = normalize_page_key(st.session_state["nav_target_page"])
 
-# شريط علوي سريع للفصل الواضح بين "🏠 الصفحة الرئيسية" و "📊 الداش بورد" و "👤 بيانات المستخدم"
-top_n1, top_n2, top_n3, top_n4 = st.columns([1.3, 1.3, 1.3, 1.1])
+# شريط علوي سريع بنفس شكل الكروت السفلية تماماً
+st.markdown("""
+<style>
+.top-card-btn-wrap .stButton {
+    width: 100% !important;
+    margin: 0 0 8px 0 !important;
+}
+.top-card-btn-wrap .stButton > button {
+    width: 100% !important;
+    height: 64px !important;
+    min-height: 64px !important;
+    max-height: 64px !important;
+    border-radius: 14px !important;
+    background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%) !important;
+    border: 1.5px solid #cbd5e1 !important;
+    border-bottom: 3px solid #94a3b8 !important;
+    box-shadow: 0 5px 14px rgba(15, 23, 42, 0.07), inset 0 1px 0 #ffffff !important;
+    padding: 10px 14px !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 10px !important;
+    direction: rtl !important;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease !important;
+}
+.top-card-btn-wrap .stButton > button:hover {
+    transform: translateY(-2px) !important;
+    border-color: #0284c7 !important;
+    border-bottom-color: #0284c7 !important;
+    box-shadow: 0 9px 20px rgba(14, 77, 146, 0.14) !important;
+}
+.top-card-btn-wrap .stButton > button::before {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    border-radius: 10px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 19px !important;
+    line-height: 1 !important;
+    box-shadow: inset 0 1px 1px rgba(255,255,255,0.85), 0 2px 6px rgba(15,23,42,0.08) !important;
+    flex-shrink: 0 !important;
+}
+.top-card-btn-wrap .stButton > button > div,
+.top-card-btn-wrap .stButton > button [data-testid="stMarkdownContainer"] {
+    width: auto !important;
+    flex: 0 1 auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+.top-card-btn-wrap .stButton > button p,
+.top-card-btn-wrap .stButton > button span {
+    font-family: 'Cairo', sans-serif !important;
+    font-size: 17px !important;
+    font-weight: 900 !important;
+    color: #0f172a !important;
+    line-height: 1.25 !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+}
+.tcb-home .stButton > button { background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%) !important; }
+.tcb-home .stButton > button::before { content: "🏠" !important; background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%) !important; }
+.tcb-dash .stButton > button { background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%) !important; }
+.tcb-dash .stButton > button::before { content: "📊" !important; background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%) !important; }
+.tcb-prof .stButton > button { background: linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%) !important; }
+.tcb-prof .stButton > button::before { content: "👤" !important; background: linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%) !important; }
+.tcb-out .stButton > button { background: linear-gradient(135deg, #ffffff 0%, #fff1f2 100%) !important; }
+.tcb-out .stButton > button::before { content: "🚪" !important; background: linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%) !important; }
+.top-card-active .stButton > button {
+    border-color: #0284c7 !important;
+    border-bottom-color: #0e4d92 !important;
+    box-shadow: 0 8px 18px rgba(14, 77, 146, 0.18) !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
+top_n1, top_n2, top_n3, top_n4 = st.columns(4, gap="small")
 with top_n1:
-    if st.button("🏠 الصفحة الرئيسية", key="top_bar_home_btn", type="primary" if selected_page == "🏠 الصفحة الرئيسية" else "secondary", use_container_width=True):
+    st.markdown(f'<div class="top-card-btn-wrap tcb-home {"top-card-active" if selected_page == "🏠 الصفحة الرئيسية" else ""}">', unsafe_allow_html=True)
+    if st.button("الصفحة الرئيسية", key="top_bar_home_btn", use_container_width=True):
         set_active_page("🏠 الصفحة الرئيسية")
         st.rerun()
+    st.markdown('</div>', unsafe_allow_html=True)
 with top_n2:
     if "📊 الداش بورد" in norm_menu_keys:
-        if st.button("📊 الداش بورد", key="top_bar_dash_btn", type="primary" if selected_page == "📊 الداش بورد" else "secondary", use_container_width=True):
+        st.markdown(f'<div class="top-card-btn-wrap tcb-dash {"top-card-active" if selected_page == "📊 الداش بورد" else ""}">', unsafe_allow_html=True)
+        if st.button("الداش بورد", key="top_bar_dash_btn", use_container_width=True):
             set_active_page("📊 الداش بورد")
             st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
 with top_n3:
-    if st.button("👤 بيانات المستخدم", key="top_bar_profile_btn", type="primary" if selected_page == "👤 بيانات المستخدم" else "secondary", use_container_width=True):
+    st.markdown(f'<div class="top-card-btn-wrap tcb-prof {"top-card-active" if selected_page == "👤 بيانات المستخدم" else ""}">', unsafe_allow_html=True)
+    if st.button("بيانات المستخدم", key="top_bar_profile_btn", use_container_width=True):
         set_active_page("👤 بيانات المستخدم")
         st.rerun()
+    st.markdown('</div>', unsafe_allow_html=True)
 with top_n4:
-    if st.button("🚪 تسجيل الخروج", key="top_bar_logout_btn", use_container_width=True):
+    st.markdown('<div class="top-card-btn-wrap tcb-out">', unsafe_allow_html=True)
+    if st.button("تسجيل الخروج", key="top_bar_logout_btn", use_container_width=True):
         log_user_action(user, "تسجيل خروج", "الشريط العلوي", "قام المستخدم بتسجيل الخروج", user_loc_name)
         st.session_state.user = None
         st.rerun()
+    st.markdown('</div>', unsafe_allow_html=True)
 
 def fmt_num_exact(val: float) -> str:
     f_val = float(val or 0.0)
@@ -1270,9 +1377,12 @@ if selected_page == "🏠 الصفحة الرئيسية":
     for grp_title, num_cols, grp_items in grouped_sections:
         visible_cards = [item for item in grp_items if item[0] in allowed_norm_set]
         if visible_cards:
+            is_settings_grp = (grp_title == "الإعدادات والإدارة" and len(visible_cards) == 5)
             st.markdown(f'<div class="group-section-title">{grp_title}</div>', unsafe_allow_html=True)
-            cols_count = 4
-            card_cols = st.columns(cols_count, gap="medium")
+            cols_count = 5 if is_settings_grp else 4
+            if is_settings_grp:
+                st.markdown('<div class="settings-five-row">', unsafe_allow_html=True)
+            card_cols = st.columns(cols_count, gap="small")
             for idx_c, (p_key, slug, p_icon, p_title, c_bg, b_bg) in enumerate(visible_cards):
                 with card_cols[idx_c % cols_count]:
                     with st.container():
@@ -1280,6 +1390,8 @@ if selected_page == "🏠 الصفحة الرئيسية":
                         if st.button(p_title, key=f"home_card_{slug}", use_container_width=True):
                             set_active_page(p_key)
                             st.rerun()
+            if is_settings_grp:
+                st.markdown('</div>', unsafe_allow_html=True)
 
 # =========================================================================
 # 1B. الداش بورد (المؤشرات والرسوم البيانية)
