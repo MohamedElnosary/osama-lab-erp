@@ -2278,7 +2278,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
         st.success("✅ لا يوجد عجز مطلوب شراؤه بناءً على الفلاتر والمدة المحددة!")
 
 # =========================================================================
-# 7. شاشة: إضافة فاتورة (مضغوطة في سطرين + عناوين بولد متوسطة في البوكس)
+# 7. شاشة: إضافة فاتورة (عناوين الحقول في المنتصف + بولد أكبر + زر الإضافة في منتصف الصفحة)
 # =========================================================================
 elif selected_page == "↳ 📥 إضافة فاتورة":
     items_df = get_df("items")
@@ -2290,36 +2290,58 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
 
     st.markdown("""
     <style>
-    .inv-compact-box [data-testid="stWidgetLabel"] {
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) > div.element-container:has(.inv-box-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-testid="stWidgetLabel"] {
         display: flex !important;
         justify-content: center !important;
         align-items: center !important;
         width: 100% !important;
         text-align: center !important;
     }
-    .inv-compact-box [data-testid="stWidgetLabel"] p {
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-testid="stWidgetLabel"] p,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-testid="stWidgetLabel"] label,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-testid="stWidgetLabel"] span {
         text-align: center !important;
         width: 100% !important;
-        font-size: 14px !important;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 16px !important;
         font-weight: 900 !important;
-        color: #0f172a !important;
-        margin-bottom: 4px !important;
+        color: #0e4d92 !important;
+        margin-bottom: 5px !important;
     }
-    .inv-compact-box .stTextInput input,
-    .inv-compact-box .stNumberInput input,
-    .inv-compact-box .stDateInput input,
-    .inv-compact-box [data-baseweb="select"] span,
-    .inv-compact-box [data-baseweb="select"] div {
-        font-size: 13px !important;
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) .stTextInput input,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) .stNumberInput input,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) .stDateInput input,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-baseweb="select"] span,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .inv-box-marker) [data-baseweb="select"] div {
+        font-size: 14px !important;
         font-weight: 800 !important;
         text-align: center !important;
+        justify-content: center !important;
     }
     .inv-section-heading {
         color: #0e4d92;
-        font-size: 17px;
+        font-size: 18px;
         font-weight: 900;
         margin: 0 0 10px 0;
         text-align: right !important;
+    }
+    .inv-center-btn-wrap .stButton {
+        width: 100% !important;
+        display: flex !important;
+        justify-content: center !important;
+    }
+    .inv-center-btn-wrap .stButton > button {
+        width: 100% !important;
+        font-size: 16px !important;
+        font-weight: 900 !important;
+        min-height: 44px !important;
+        border-radius: 12px !important;
     }
     </style>
     """, unsafe_allow_html=True)
@@ -2327,8 +2349,8 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
     if items_df.empty or suppliers_df.empty:
         st.warning("⚠️ برجاء إضافة الأصناف والشركات أولاً من صفحة '⚙️ التكويد'.")
     else:
-        st.markdown('<div class="inv-compact-box">', unsafe_allow_html=True)
         with st.container(border=True):
+            st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
             st.markdown('<div class="inv-section-heading">بيانات الفاتورة الرئيسية</div>', unsafe_allow_html=True)
             hc1, hc2, hc3, hc4 = st.columns(4, gap="small")
             sup_choice = hc1.selectbox("الشركة الموردة", suppliers_df["name"].tolist(), key="inv_hdr_sup_sel")
@@ -2352,6 +2374,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                 tax_rate_val = 0.0
 
         with st.container(border=True):
+            st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
             st.markdown('<div class="inv-section-heading">إضافة صنف إلى الفاتورة</div>', unsafe_allow_html=True)
 
             # السطر الأول: اختر الصنف / التحليل، الكمية الواردة (عدد العلب)، الشركة المصنعة، كود الجهاز
@@ -2401,9 +2424,11 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                 f"إجمالي البند (قبل الضريبة): **{line_subtotal:,.2f} ج.م**"
             )
 
-            b_add1, b_add2 = st.columns([2, 1], gap="small")
-            with b_add1:
-                if st.button("➕ إضافة الصنف إلى قائمة الفاتورة", type="primary", key="push_inv_line_btn"):
+            # زر إضافة الصنف إلى قائمة الفاتورة في منتصف الصفحة تماماً
+            _, b_mid, _ = st.columns([1.4, 1.8, 1.4], gap="small")
+            with b_mid:
+                st.markdown('<div class="inv-center-btn-wrap">', unsafe_allow_html=True)
+                if st.button("➕ إضافة الصنف إلى قائمة الفاتورة", type="primary", key="push_inv_line_btn", use_container_width=True):
                     if not lot_number.strip():
                         st.error("برجاء إدخال رقم التشغيلة.")
                     else:
@@ -2425,11 +2450,14 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                         })
                         st.success(f"✅ تمت إضافة ({selected_item['name']}) إلى قائمة الفاتورة الحالية.")
                         st.rerun()
-            with b_add2:
-                if st.session_state.draft_invoice_items and st.button("🗑️ تفريغ القائمة المؤقتة", key="clear_draft_inv_btn"):
-                    st.session_state.draft_invoice_items = []
-                    st.rerun()
-        st.markdown('</div>', unsafe_allow_html=True)
+                st.markdown('</div>', unsafe_allow_html=True)
+
+            if st.session_state.draft_invoice_items:
+                _, b_clr, _ = st.columns([1.6, 1.4, 1.6], gap="small")
+                with b_clr:
+                    if st.button("🗑️ تفريغ القائمة المؤقتة", key="clear_draft_inv_btn", use_container_width=True):
+                        st.session_state.draft_invoice_items = []
+                        st.rerun()
 
         draft_list = st.session_state.draft_invoice_items
         if draft_list:
