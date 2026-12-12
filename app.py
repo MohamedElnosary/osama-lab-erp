@@ -23,7 +23,7 @@ st.set_page_config(
     page_title="معامل أ.د/ أسامة عبدالمتعال",
     page_icon="🧬",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed"
 )
 
 st.markdown("""
@@ -908,7 +908,7 @@ user_loc_id = user["location_id"]
 user_loc_name = user["locations"]["name"] if user.get("locations") else "غير محدد"
 
 # =========================================================================
-# القائمة الجانبية + عداد الموافقات للمدير العام + تغيير كلمة المرور
+# إدارة التنقل والصفحات (بدون قائمة جانبية يمين + فصل الصفحة الرئيسية عن الداش بورد)
 # =========================================================================
 ROLE_LABELS = {
     "chairman": "رئيس مجلس الإدارة",
@@ -921,6 +921,8 @@ ROLE_LABELS = {
 def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_txt: str = "") -> list:
     if r_name == "main_storekeeper":
         return [
+            "🏠 الصفحة الرئيسية",
+            "📊 الداش بورد",
             "🏢 المخزن الرئيسي",
             "↳ ⏳ تنبيهات تاريخ الصلاحية",
             "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
@@ -929,11 +931,13 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "💳 فواتير الشركات",
             f"📦 أذونات الصرف المعتمدة{store_badge_txt}",
             "⚙️ التكويد",
-            "📉 حساب الهدر"
+            "📉 حساب الهدر",
+            "👤 بيانات المستخدم"
         ]
     elif r_name in ["chairman", "general_manager"]:
         return [
-            "📊 الرئيسية",
+            "🏠 الصفحة الرئيسية",
+            "📊 الداش بورد",
             "🏢 المخزن الرئيسي",
             "↳ ⏳ تنبيهات تاريخ الصلاحية",
             "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
@@ -946,23 +950,29 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "📈 التقارير",
             "⚙️ التكويد",
             "📉 حساب الهدر",
-            "👥 إدارة المستخدمين والصلاحيات"
+            "👥 إدارة المستخدمين والصلاحيات",
+            "👤 بيانات المستخدم"
         ]
     elif r_name == "employee":
         return [
-            "🧪 المخازن الفرعية"
+            "🏠 الصفحة الرئيسية",
+            "🧪 المخازن الفرعية",
+            "👤 بيانات المستخدم"
         ]
     else:
         return [
+            "🏠 الصفحة الرئيسية",
             "🧪 المخازن الفرعية",
             "↳ ⏳ تنبيهات تاريخ الصلاحية",
             "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
             "🔄 أذونات الصرف",
-            "📉 حساب الهدر"
+            "📉 حساب الهدر",
+            "👤 بيانات المستخدم"
         ]
 
 ALL_SYSTEM_PAGES = [
-    "📊 الرئيسية",
+    "🏠 الصفحة الرئيسية",
+    "📊 الداش بورد",
     "🏢 المخزن الرئيسي",
     "↳ ⏳ تنبيهات تاريخ الصلاحية",
     "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
@@ -976,16 +986,17 @@ ALL_SYSTEM_PAGES = [
     "📈 التقارير",
     "⚙️ التكويد",
     "📉 حساب الهدر",
-    "👥 إدارة المستخدمين والصلاحيات"
+    "👥 إدارة المستخدمين والصلاحيات",
+    "👤 بيانات المستخدم"
 ]
-
 
 def set_active_page(page_key: str):
     st.session_state["nav_target_page"] = normalize_page_key(page_key)
-    st.session_state["main_nav_radio"] = normalize_page_key(page_key)
 
 def normalize_page_key(p_str: str) -> str:
     clean = str(p_str).strip()
+    if clean == "📊 الرئيسية":
+        return "📊 الداش بورد"
     if clean.startswith("📦 أذونات الصرف المعتمدة"):
         return "📦 أذونات الصرف المعتمدة"
     if clean.startswith("✍️ الموافقات"):
@@ -1031,75 +1042,44 @@ def get_effective_pages_for_user(u_obj: dict, store_badge_txt: str = "", gm_badg
         )
         if p in custom_set and lbl not in result:
             result.append(lbl)
+    if "🏠 الصفحة الرئيسية" not in result:
+        result.insert(0, "🏠 الصفحة الرئيسية")
+    if "👤 بيانات المستخدم" not in result:
+        result.append("👤 بيانات المستخدم")
     return result if result else default_list
 
-if "show_change_pass" not in st.session_state:
-    st.session_state.show_change_pass = False
+approved_count_res = supabase.table("transfer_requests").select("id", count="exact").eq("status", "approved_ready_to_issue").execute()
+approved_badge = f" ({approved_count_res.count})" if (approved_count_res.count and approved_count_res.count > 0) else ""
 
-with st.sidebar:
-    st.markdown("<h2 style='text-align: center !important; color: #0e4d92; font-weight: 800; margin-bottom: 12px;'>🧬 معامل أ.د/ أسامة عبدالمتعال</h2>", unsafe_allow_html=True)
-    st.markdown(f"""
-    <div style='background: linear-gradient(135deg, #0e4d92 0%, #0284c7 100%);
-                color: white;
-                padding: 14px 16px;
-                border-radius: 14px;
-                text-align: center !important;
-                font-size: 20px;
-                font-weight: 700;
-                box-shadow: 0 4px 10px rgba(14, 77, 146, 0.2);
-                margin-bottom: 14px;'>
-        👤 {user['full_name']}
-    </div>
-    """, unsafe_allow_html=True)
-    
-    approved_count_res = supabase.table("transfer_requests").select("id", count="exact").eq("status", "approved_ready_to_issue").execute()
-    approved_badge = f" ({approved_count_res.count})" if (approved_count_res.count and approved_count_res.count > 0) else ""
+pending_gm_count_res = supabase.table("transfer_requests").select("id", count="exact").eq("status", "pending_gm").execute()
+pending_gm_badge = f" ({pending_gm_count_res.count})" if (pending_gm_count_res.count and pending_gm_count_res.count > 0) else ""
 
-    pending_gm_count_res = supabase.table("transfer_requests").select("id", count="exact").eq("status", "pending_gm").execute()
-    pending_gm_badge = f" ({pending_gm_count_res.count})" if (pending_gm_count_res.count and pending_gm_count_res.count > 0) else ""
+menu_options = get_effective_pages_for_user(user, approved_badge, pending_gm_badge)
+norm_menu_keys = [normalize_page_key(x) for x in menu_options]
 
-    menu_options = get_effective_pages_for_user(user, approved_badge, pending_gm_badge)
-    norm_menu_keys = [normalize_page_key(x) for x in menu_options]
+if "nav_target_page" not in st.session_state or st.session_state["nav_target_page"] not in norm_menu_keys:
+    st.session_state["nav_target_page"] = "🏠 الصفحة الرئيسية" if "🏠 الصفحة الرئيسية" in norm_menu_keys else norm_menu_keys[0]
 
-    if "nav_target_page" not in st.session_state or st.session_state["nav_target_page"] not in norm_menu_keys:
-        st.session_state["nav_target_page"] = norm_menu_keys[0]
+selected_page = normalize_page_key(st.session_state["nav_target_page"])
 
-    if "main_nav_radio" not in st.session_state or st.session_state["main_nav_radio"] not in menu_options:
-        cur_target = st.session_state["nav_target_page"]
-        matched_raw = next((m for m in menu_options if normalize_page_key(m) == cur_target), menu_options[0])
-        st.session_state["main_nav_radio"] = matched_raw
-
-    selected_raw = st.radio("القائمة الرئيسية", menu_options, key="main_nav_radio", label_visibility="collapsed")
-    selected_page = normalize_page_key(selected_raw)
-    st.session_state["nav_target_page"] = selected_page
-    st.divider()
-
-    if st.button("🔑 تغيير كلمة المرور", key="toggle_ch_pass_btn"):
-        st.session_state.show_change_pass = not st.session_state.show_change_pass
-
-    if st.session_state.show_change_pass:
-        with st.container(border=True):
-            cur_p = st.text_input("كلمة المرور الحالية", type="password", key="ch_cur_p")
-            new_p1 = st.text_input("كلمة المرور الجديدة", type="password", key="ch_new_p1")
-            new_p2 = st.text_input("تأكيد كلمة المرور الجديدة", type="password", key="ch_new_p2")
-            if st.button("💾 حفظ كلمة المرور", type="primary", key="save_self_pass_btn"):
-                if hash_password(cur_p) != user.get("password_hash"):
-                    st.error("❌ كلمة المرور الحالية غير صحيحة.")
-                elif len(new_p1) < 4:
-                    st.error("❌ كلمة المرور الجديدة يجب أن تكون 4 أحرف/أرقام على الأقل.")
-                elif new_p1 != new_p2:
-                    st.error("❌ كلمة المرور الجديدة وتأكيدها غير متطابقين.")
-                else:
-                    new_h = hash_password(new_p1)
-                    supabase.table("users").update({"password_hash": new_h}).eq("id", int(user["id"])).execute()
-                    st.session_state.user["password_hash"] = new_h
-                    st.session_state.show_change_pass = False
-                    log_user_action(user, "تغيير كلمة المرور", "القائمة الجانبية", "قام المستخدم بتغيير كلمة المرور الخاصة به", user_loc_name)
-                    st.success("✅ تم تغيير كلمة المرور بنجاح!")
-                    st.rerun()
-
-    if st.button("🚪 تسجيل الخروج", key="logout_btn"):
-        log_user_action(user, "تسجيل خروج", "القائمة الجانبية", "قام المستخدم بتسجيل الخروج", user_loc_name)
+# شريط علوي سريع للفصل الواضح بين "🏠 الصفحة الرئيسية" و "📊 الداش بورد" و "👤 بيانات المستخدم"
+top_n1, top_n2, top_n3, top_n4 = st.columns([1.3, 1.3, 1.3, 1.1])
+with top_n1:
+    if st.button("🏠 الصفحة الرئيسية", key="top_bar_home_btn", type="primary" if selected_page == "🏠 الصفحة الرئيسية" else "secondary", use_container_width=True):
+        set_active_page("🏠 الصفحة الرئيسية")
+        st.rerun()
+with top_n2:
+    if "📊 الداش بورد" in norm_menu_keys:
+        if st.button("📊 الداش بورد", key="top_bar_dash_btn", type="primary" if selected_page == "📊 الداش بورد" else "secondary", use_container_width=True):
+            set_active_page("📊 الداش بورد")
+            st.rerun()
+with top_n3:
+    if st.button("👤 بيانات المستخدم", key="top_bar_profile_btn", type="primary" if selected_page == "👤 بيانات المستخدم" else "secondary", use_container_width=True):
+        set_active_page("👤 بيانات المستخدم")
+        st.rerun()
+with top_n4:
+    if st.button("🚪 تسجيل الخروج", key="top_bar_logout_btn", use_container_width=True):
+        log_user_action(user, "تسجيل خروج", "الشريط العلوي", "قام المستخدم بتسجيل الخروج", user_loc_name)
         st.session_state.user = None
         st.rerun()
 
@@ -1126,14 +1106,14 @@ def format_coverage_duration(tests_qty: float, monthly_rate: float) -> str:
     return f"{days} يوم"
 
 # =========================================================================
-# 1. الرئيسية (بطاقات مقسّمة لمجموعات + ملخص المؤشرات والرسوم البيانية)
+# 1A. الصفحة الرئيسية (بطاقات مقسّمة لمجموعات — منفصلة عن الداش بورد)
 # =========================================================================
-if selected_page == "📊 الرئيسية":
-    render_page_header("🏠 الرئيسية / القائمة الرئيسية")
+if selected_page == "🏠 الصفحة الرئيسية":
+    render_page_header("🏠 الصفحة الرئيسية")
 
     st.markdown(f"""
     <div class="home-welcome-box">
-        <div class="home-welcome-sub">الرئيسية / القائمة الرئيسية — {ROLE_LABELS.get(role, role)}</div>
+        <div class="home-welcome-sub">الصفحة الرئيسية — {ROLE_LABELS.get(role, role)}</div>
         <div class="home-welcome-user">مرحباً بك، {user['full_name']}</div>
     </div>
     """, unsafe_allow_html=True)
@@ -1144,7 +1124,7 @@ if selected_page == "📊 الرئيسية":
         (
             "المتابعة اليومية والمخازن",
             [
-                ("📊 الرئيسية", "📊 الرئيسية"),
+                ("📊 الداش بورد", "📊 الداش بورد"),
                 ("🏢 المخزن الرئيسي", "🏢 المخزن الرئيسي"),
                 ("🧪 المخازن الفرعية", "🧪 المخازن الفرعية"),
                 ("🔄 أذونات الصرف", "🔄 أذونات الصرف"),
@@ -1173,6 +1153,7 @@ if selected_page == "📊 الرئيسية":
                 ("✍️ الموافقات", f"✍️ الموافقات{pending_gm_badge}"),
                 ("📈 التقارير", "📈 التقارير"),
                 ("👥 إدارة المستخدمين والصلاحيات", "👥 إدارة المستخدمين والصلاحيات"),
+                ("👤 بيانات المستخدم", "👤 بيانات المستخدم"),
             ]
         ),
     ]
@@ -1188,7 +1169,11 @@ if selected_page == "📊 الرئيسية":
                         set_active_page(p_key)
                         st.rerun()
 
-    st.divider()
+# =========================================================================
+# 1B. الداش بورد (المؤشرات والرسوم البيانية)
+# =========================================================================
+elif selected_page == "📊 الداش بورد":
+    render_page_header("📊 الداش بورد")
 
     inv_res = supabase.table("inventory").select("*, batches(*, items(name, variant, category, monthly_consumption_rate), suppliers(name)), locations(name, location_type)").execute()
     cons_res = supabase.table("consumption_logs").select("*, items(name, variant), suppliers(name), locations(name)").execute()
@@ -1259,6 +1244,39 @@ if selected_page == "📊 الرئيسية":
                 st.info("المخزون الحالي فارغ.")
         else:
             st.info("لا توجد أرصدة مسجلة بعد.")
+
+# =========================================================================
+# 1C. صفحة: بيانات المستخدم (اسم المستخدم + الدرجة + تغيير كلمة المرور)
+# =========================================================================
+elif selected_page == "👤 بيانات المستخدم":
+    render_page_header("👤 بيانات المستخدم")
+
+    with st.container(border=True):
+        st.markdown("### 🪪 معلومات الحساب الحالي")
+        u_i1, u_i2, u_i3 = st.columns(3)
+        u_i1.text_input("الاسم الكامل", value=str(user.get("full_name") or "-"), disabled=True, key="prof_fn_val")
+        u_i2.text_input("اسم المستخدم (Username)", value=str(user.get("username") or "-"), disabled=True, key="prof_un_val")
+        u_i3.text_input("الدرجة / الصلاحية", value=str(ROLE_LABELS.get(role, role)), disabled=True, key="prof_rl_val")
+
+    with st.container(border=True):
+        st.markdown("### 🔑 تغيير كلمة المرور")
+        cur_p = st.text_input("كلمة المرور الحالية", type="password", key="prof_ch_cur_p")
+        new_p1 = st.text_input("كلمة المرور الجديدة", type="password", key="prof_ch_new_p1")
+        new_p2 = st.text_input("تأكيد كلمة المرور الجديدة", type="password", key="prof_ch_new_p2")
+        if st.button("💾 حفظ كلمة المرور الجديدة", type="primary", key="prof_save_pass_btn"):
+            if hash_password(cur_p) != user.get("password_hash"):
+                st.error("❌ كلمة المرور الحالية غير صحيحة.")
+            elif len(new_p1) < 4:
+                st.error("❌ كلمة المرور الجديدة يجب أن تكون 4 أحرف/أرقام على الأقل.")
+            elif new_p1 != new_p2:
+                st.error("❌ كلمة المرور الجديدة وتأكيدها غير متطابقين.")
+            else:
+                new_h = hash_password(new_p1)
+                supabase.table("users").update({"password_hash": new_h}).eq("id", int(user["id"])).execute()
+                st.session_state.user["password_hash"] = new_h
+                log_user_action(user, "تغيير كلمة المرور", "بيانات المستخدم", "قام المستخدم بتغيير كلمة المرور الخاصة به", user_loc_name)
+                st.success("✅ تم تغيير كلمة المرور بنجاح!")
+                st.rerun()
 
 # =========================================================================
 # 2. شاشة: تنبيهات تاريخ الصلاحية
