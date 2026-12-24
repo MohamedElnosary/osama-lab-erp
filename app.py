@@ -1035,7 +1035,7 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "↳ 🛒 الطلبيات",
             "↳ 📥 إضافة فاتورة",
             "💳 فواتير الشركات",
-            f"📦 أذونات الصرف المعتمدة{store_badge_txt}",
+            f"📦 صرف من المخزن الرئيسي{store_badge_txt}",
             "⚙️ التكويد",
             "📉 حساب الهدر",
             "👤 بيانات المستخدم"
@@ -1052,6 +1052,7 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "💳 فواتير الشركات",
             "🧪 المخازن الفرعية",
             "🔄 أذونات الصرف",
+            f"📦 صرف من المخزن الرئيسي{store_badge_txt}",
             f"✍️ الموافقات{gm_badge_txt}",
             "📈 التقارير",
             "⚙️ التكويد",
@@ -1072,6 +1073,7 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "↳ ⏳ تنبيهات تاريخ الصلاحية",
             "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
             "🔄 أذونات الصرف",
+            f"📦 صرف من المخزن الرئيسي{store_badge_txt}",
             "📉 حساب الهدر",
             "👤 بيانات المستخدم"
         ]
@@ -1087,7 +1089,7 @@ ALL_SYSTEM_PAGES = [
     "💳 فواتير الشركات",
     "🧪 المخازن الفرعية",
     "🔄 أذونات الصرف",
-    "📦 أذونات الصرف المعتمدة",
+    "📦 صرف من المخزن الرئيسي",
     "✍️ الموافقات",
     "📈 التقارير",
     "⚙️ التكويد",
@@ -1103,8 +1105,8 @@ def normalize_page_key(p_str: str) -> str:
     clean = str(p_str).strip()
     if clean == "📊 الرئيسية":
         return "📊 الداش بورد"
-    if clean.startswith("📦 أذونات الصرف المعتمدة"):
-        return "📦 أذونات الصرف المعتمدة"
+    if clean.startswith("📦 أذونات الصرف المعتمدة") or clean.startswith("📦 صرف من المخزن الرئيسي"):
+        return "📦 صرف من المخزن الرئيسي"
     if clean.startswith("✍️ الموافقات"):
         return "✍️ الموافقات"
     if clean in ["⏳ تنبيهات تاريخ الصلاحية", "🔮 التنبؤ بكفاية المخزون الرئيسي", "🛒 الطلبيات", "📥 إضافة فاتورة"]:
@@ -1143,7 +1145,7 @@ def get_effective_pages_for_user(u_obj: dict, store_badge_txt: str = "", gm_badg
         if norm_p in custom_set:
             result.append(p)
     for p in ALL_SYSTEM_PAGES:
-        lbl = f"📦 أذونات الصرف المعتمدة{store_badge_txt}" if (p == "📦 أذونات الصرف المعتمدة" and store_badge_txt) else (
+        lbl = f"📦 صرف من المخزن الرئيسي{store_badge_txt}" if (p == "📦 أذونات الصرف المعتمدة" and store_badge_txt) else (
             f"✍️ الموافقات{gm_badge_txt}" if (p == "✍️ الموافقات" and gm_badge_txt) else p
         )
         if p in custom_set and lbl not in result:
@@ -1402,12 +1404,13 @@ if selected_page == "🏠 الصفحة الرئيسية":
     grouped_sections = [
         (
             "المتابعة اليومية والمخازن",
-            4,
+            5,
             [
                 ("📊 الداش بورد", "dash", "📊", "الداش بورد", "linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%)", "linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)"),
                 ("🏢 المخزن الرئيسي", "main_inv", "🏢", "المخزن الرئيسي", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
                 ("🧪 المخازن الفرعية", "sub_inv", "🧪", "المخازن الفرعية", "linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)", "linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)"),
                 ("🔄 أذونات الصرف", "transfers", "🔄", "أذونات الصرف", "linear-gradient(135deg, #ffffff 0%, #eff6ff 100%)", "linear-gradient(135deg, #dbeafe 0%, #93c5fd 100%)"),
+                ("📦 صرف من المخزن الرئيسي", "main_issue", "📦", f"صرف من المخزن الرئيسي{approved_badge}", "linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)", "linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)"),
             ]
         ),
         (
@@ -1462,7 +1465,7 @@ if selected_page == "🏠 الصفحة الرئيسية":
     for grp_title, num_cols, grp_items in grouped_sections:
         visible_cards = [item for item in grp_items if item[0] in allowed_norm_set]
         if visible_cards:
-            is_settings_grp = (grp_title == "الإعدادات والإدارة" and len(visible_cards) == 5)
+            is_settings_grp = (len(visible_cards) == 5)
             st.markdown(f'<div class="group-section-title">{grp_title}</div>', unsafe_allow_html=True)
             cols_count = 5 if is_settings_grp else 4
             if is_settings_grp:
@@ -2937,99 +2940,74 @@ elif selected_page == "🧪 المخازن الفرعية":
                     st.rerun()
 
 # =========================================================================
-# 9. أذونات الصرف المعتمدة
+# 9. صرف من المخزن الرئيسي (مستقلة في الشاشة الرئيسية بكامل شكلها وطباعة PDF والصرف)
 # =========================================================================
-elif selected_page == "📦 أذونات الصرف المعتمدة":
-    render_page_header("📦 أذونات الصرف المعتمدة من المدير العام")
-    render_approved_requests_storekeeper_view(key_prefix="sk_main_app")
-
-# =========================================================================
-# 10. أذونات الصرف (تجميع عدة أصناف في جدول ثم إرسال الطلبية بالكامل للموافقات)
-# =========================================================================
-elif selected_page == "🔄 أذونات الصرف":
-    if "tr_active_tab" not in st.session_state:
-        st.session_state.tr_active_tab = "new_req"
-    if "draft_transfer_items" not in st.session_state:
-        st.session_state.draft_transfer_items = []
-
+elif selected_page == "📦 صرف من المخزن الرئيسي":
     st.markdown("""
     <style>
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) > div.element-container:has(.tr-tab-marker) {
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .mi-box-marker) > div.element-container:has(.mi-box-marker) {
         display: none !important;
         height: 0 !important;
         margin: 0 !important;
         padding: 0 !important;
     }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton {
-        width: 100% !important;
-        margin: 0 0 10px 0 !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button {
-        width: 100% !important;
-        height: 58px !important;
-        min-height: 58px !important;
-        max-height: 58px !important;
-        border-radius: 15px !important;
-        border: 1.5px solid #cbd5e1 !important;
-        border-bottom: 4px solid #94a3b8 !important;
-        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff !important;
-        padding: 8px 14px !important;
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .mi-box-marker) [data-testid="stWidgetLabel"] {
         display: flex !important;
-        flex-direction: row !important;
-        align-items: center !important;
         justify-content: center !important;
-        gap: 9px !important;
-        direction: rtl !important;
-        transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button:hover {
-        transform: translateY(-2px) !important;
-        border-color: #0284c7 !important;
-        border-bottom-color: #0284c7 !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button::before {
-        width: 34px !important;
-        height: 34px !important;
-        min-width: 34px !important;
-        border-radius: 10px !important;
-        display: inline-flex !important;
         align-items: center !important;
-        justify-content: center !important;
-        font-size: 18px !important;
-        line-height: 1 !important;
-        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 2px 6px rgba(15, 23, 42, 0.1) !important;
-        flex-shrink: 0 !important;
+        width: 100% !important;
+        text-align: center !important;
     }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button > div,
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button [data-testid="stMarkdownContainer"] {
-        width: auto !important;
-        flex: 0 1 auto !important;
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        margin: 0 !important;
-        padding: 0 !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button p,
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-tab-marker) div.stButton > button span {
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .mi-box-marker) [data-testid="stWidgetLabel"] p,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .mi-box-marker) [data-testid="stWidgetLabel"] label,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .mi-box-marker) [data-testid="stWidgetLabel"] span {
+        text-align: center !important;
+        width: 100% !important;
         font-family: 'Cairo', sans-serif !important;
-        font-size: 15px !important;
+        font-size: 14px !important;
         font-weight: 900 !important;
-        color: #0f172a !important;
-        line-height: 1.2 !important;
-        margin: 0 !important;
-        white-space: nowrap !important;
+        color: #000000 !important;
+        margin-bottom: 5px !important;
     }
-    .trtab-new button { background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%) !important; }
-    .trtab-new button::before { content: "📝" !important; background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%) !important; }
-    .trtab-app button { background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%) !important; }
-    .trtab-app button::before { content: "📦" !important; background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%) !important; }
-    .trtab-active button {
-        border-color: #0284c7 !important;
-        border-bottom-color: #0e4d92 !important;
-        box-shadow: 0 8px 18px rgba(14, 77, 146, 0.18) !important;
+    .mi-main-badge-right {
+        display: flex;
+        justify-content: flex-start;
+        align-items: center;
+        width: 100%;
+        direction: rtl;
+        margin: 0 0 12px 0;
     }
+    .mi-main-badge-right span {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: linear-gradient(90deg, #eff6ff 0%, #dbeafe 100%);
+        color: #0e4d92;
+        border: 1.5px solid #93c5fd;
+        border-right: 6px solid #0e4d92;
+        border-radius: 12px;
+        padding: 7px 18px;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 16px !important;
+        font-weight: 900 !important;
+        box-shadow: 0 3px 8px rgba(14, 77, 146, 0.08);
+    }
+    </style>
+    """, unsafe_allow_html=True)
+    with st.container(border=True):
+        st.markdown('<span class="mi-box-marker"></span>', unsafe_allow_html=True)
+        st.markdown('<div class="mi-main-badge-right"><span>📦 صرف من المخزن الرئيسي</span></div>', unsafe_allow_html=True)
+        render_approved_requests_storekeeper_view(key_prefix="sk_main_app")
 
+# =========================================================================
+# 10. أذونات الصرف (إنشاء إذن صرف متعدد الأصناف وإرساله للموافقات)
+# =========================================================================
+elif selected_page == "🔄 أذونات الصرف":
+    if "draft_transfer_items" not in st.session_state:
+        st.session_state.draft_transfer_items = []
+
+    st.markdown("""
+    <style>
     div[data-testid="stVerticalBlock"]:has(> div.element-container .tr-box-marker) > div.element-container:has(.tr-box-marker) {
         display: none !important;
         height: 0 !important;
@@ -3090,219 +3068,197 @@ elif selected_page == "🔄 أذونات الصرف":
     </style>
     """, unsafe_allow_html=True)
 
-    cur_trtab = st.session_state.tr_active_tab
-    _, tr_b1, tr_b2, _ = st.columns([1.2, 2.0, 2.3, 1.2], gap="small")
-    with tr_b1:
-        with st.container():
-            st.markdown(f'<span class="tr-tab-marker trtab-new {"trtab-active" if cur_trtab == "new_req" else ""}"></span>', unsafe_allow_html=True)
-            if st.button("إنشاء إذن صرف جديد", key="trtab_btn_new", use_container_width=True):
-                st.session_state.tr_active_tab = "new_req"
-                st.rerun()
-    with tr_b2:
-        with st.container():
-            st.markdown(f'<span class="tr-tab-marker trtab-app {"trtab-active" if cur_trtab == "approved" else ""}"></span>', unsafe_allow_html=True)
-            if st.button("أذونات الصرف المعتمدة (PDF والصرف)", key="trtab_btn_app", use_container_width=True):
-                st.session_state.tr_active_tab = "approved"
-                st.rerun()
+    locs_df = get_df("locations")
+    sub_locs = locs_df[locs_df["location_type"] != "main"]
+    items_df = get_df("items")
+    suppliers_df = get_df("suppliers")
+    rates_df = get_df("location_consumption_rates")
+    alloc_df = get_df("item_manufacturer_allocations")
 
-    if cur_trtab == "new_req":
-        locs_df = get_df("locations")
-        sub_locs = locs_df[locs_df["location_type"] != "main"]
-        items_df = get_df("items")
-        suppliers_df = get_df("suppliers")
-        rates_df = get_df("location_consumption_rates")
-        alloc_df = get_df("item_manufacturer_allocations")
-
-        if sub_locs.empty or items_df.empty:
-            st.warning("تأكد من وجود وحدات/فروع وأصناف مسجلة.")
-        else:
-            with st.container(border=True):
-                st.markdown('<span class="tr-box-marker"></span>', unsafe_allow_html=True)
-                st.markdown('<div class="tr-main-badge-right"><span>📝 إضافة أصناف إلى الطلبية</span></div>', unsafe_allow_html=True)
-
-                # السطر الأول: اختر الوحدة أو الفرع الطالب + اختر الصنف المطلوب + المدة المطلوب تغطيتها (بالشهور)
-                r1_a, r1_b, r1_c = st.columns(3, gap="small")
-                with r1_a:
-                    if role in ["unit_supervisor", "employee"] and user_loc_id != 1:
-                        target_loc_id = user_loc_id
-                        target_loc_name = user_loc_name
-                        st.text_input("اختر الوحدة أو الفرع الطالب", value=user_loc_name, disabled=True)
-                    else:
-                        loc_choice = st.selectbox("اختر الوحدة أو الفرع الطالب", sub_locs["name"].tolist(), key="tr_loc_sel")
-                        target_loc_name = loc_choice
-                        target_loc_id = int(sub_locs[sub_locs["name"] == loc_choice].iloc[0]["id"])
-
-                with r1_b:
-                    if not rates_df.empty and "location_id" in rates_df.columns:
-                        linked_item_ids = rates_df[rates_df["location_id"] == target_loc_id]["item_id"].tolist()
-                        filtered_items_df = items_df[items_df["id"].isin(linked_item_ids)] if linked_item_ids else items_df
-                    else:
-                        filtered_items_df = items_df
-
-                    item_choice = st.selectbox("اختر الصنف المطلوب", filtered_items_df["name"].tolist(), key="req_item")
-                    sel_item = filtered_items_df[filtered_items_df["name"] == item_choice].iloc[0]
-                    sub_u = "اختبار" if sel_item["sub_unit_name"] == "تست" else sel_item["sub_unit_name"]
-
-                with r1_c:
-                    months_needed = st.number_input("المدة المطلوب تغطيتها (بالشهور)", min_value=0.5, max_value=12.0, value=1.0, step=0.5, key="tr_months_inp")
-
-                # السطر الثاني: اختر الشركة الموردة + اختر الشركة المصنعة + كود الجهاز
-                r2_a, r2_b, r2_c = st.columns(3, gap="small")
-                with r2_a:
-                    sup_choice = st.selectbox("اختر الشركة الموردة", suppliers_df["name"].tolist(), key="req_sup")
-                    sel_sup = suppliers_df[suppliers_df["name"] == sup_choice].iloc[0]
-
-                item_allocs = alloc_df[alloc_df["item_id"] == int(sel_item["id"])] if not alloc_df.empty else pd.DataFrame()
-                m_suggestions = sorted(list({str(x) for x in item_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
-                m_options = m_suggestions if m_suggestions else ["-"]
-
-                with r2_b:
-                    manuf_choice = st.selectbox("اختر الشركة المصنعة", m_options, key="req_manuf_sel")
-                    sel_manuf_clean = "" if manuf_choice == "-" else manuf_choice
-
-                d_sub_allocs = item_allocs[item_allocs["manufacturer_name"] == manuf_choice] if (sel_manuf_clean and not item_allocs.empty) else item_allocs
-                d_suggestions = sorted(list({str(x) for x in d_sub_allocs["device_code"].dropna().tolist() if str(x).strip()})) if not d_sub_allocs.empty else []
-                d_options = d_suggestions if d_suggestions else ["-"]
-
-                with r2_c:
-                    dev_choice = st.selectbox("كود الجهاز", d_options, key="req_dev_sel")
-                    sel_dev_clean = "" if dev_choice == "-" else dev_choice
-
-                rate_res = supabase.table("location_consumption_rates").select("monthly_tests_rate").eq("location_id", target_loc_id).eq("item_id", int(sel_item["id"])).execute()
-                unit_monthly_rate = float(rate_res.data[0]["monthly_tests_rate"]) if rate_res.data else 0.0
-
-                avail_batches = supabase.table("inventory").select("*, batches!inner(*)").eq("location_id", 1).eq("batches.item_id", int(sel_item["id"])).eq("batches.supplier_id", int(sel_sup["id"])).gt("kits_available", 0).execute()
-                matching_batches = avail_batches.data or []
-
-                if sel_manuf_clean:
-                    by_m = [x for x in matching_batches if str(x.get("batches", {}).get("manufacturer_name") or "").strip() == sel_manuf_clean]
-                    if by_m:
-                        matching_batches = by_m
-                if sel_dev_clean:
-                    by_d = [x for x in matching_batches if str(x.get("batches", {}).get("device_code") or "").strip() == sel_dev_clean]
-                    if by_d:
-                        matching_batches = by_d
-
-                if matching_batches:
-                    sorted_b = sorted(matching_batches, key=lambda x: x["batches"]["expiry_date"])
-                    best_b = sorted_b[0]
-                    tpk = best_b["batches"]["tests_per_kit"]
-                    suggested_kits = max(1, round((unit_monthly_rate * months_needed) / tpk)) if unit_monthly_rate > 0 else 1
-
-                    m_tag = f" | الشركة المصنعة: **{sel_manuf_clean}**" if sel_manuf_clean else ""
-                    d_tag = f" | كود الجهاز: **{sel_dev_clean}**" if sel_dev_clean else ""
-                    st.success(f"💡 ترشيح النظام (الأقرب صلاحية): **تشغيلة {best_b['batches']['lot_number']}** (تنتهي في `{best_b['batches']['expiry_date']}`){m_tag}{d_tag} | المتاح بالمخزن الرئيسي: **{int(best_b['kits_available'])}** {sel_item['unit_name']}")
-                    if unit_monthly_rate > 0:
-                        st.caption(f"بناءً على استهلاك هذه الوحدة/الفرع ({unit_monthly_rate} {sub_u}/شهر)، الكمية المقترحة لـ {months_needed} شهر هي **{suggested_kits}** {sel_item['unit_name']}.")
-
-                    kits_to_req = st.number_input(f"عدد الـ ({sel_item['unit_name']}) المطلوب صرفها", min_value=1, max_value=int(best_b["kits_available"]), value=min(suggested_kits, int(best_b["kits_available"])), key="tr_kits_to_req_inp")
-
-                    _, add_tr_mid, _ = st.columns([1.4, 1.8, 1.4], gap="small")
-                    with add_tr_mid:
-                        if st.button("➕ إضافة الصنف إلى الطلبية", type="primary", key="push_tr_line_btn", use_container_width=True):
-                            st.session_state.draft_transfer_items.append({
-                                "to_location_id": int(target_loc_id),
-                                "to_location_name": str(target_loc_name),
-                                "item_id": int(sel_item["id"]),
-                                "item_name": str(sel_item["name"]),
-                                "unit_name": str(sel_item["unit_name"]),
-                                "sub_unit_name": str(sub_u),
-                                "supplier_id": int(sel_sup["id"]),
-                                "supplier_name": str(sel_sup["name"]),
-                                "manufacturer_name": sel_manuf_clean,
-                                "device_code": sel_dev_clean,
-                                "batch_id": int(best_b["batch_id"]),
-                                "lot_number": str(best_b["batches"]["lot_number"]),
-                                "expiry_date": str(best_b["batches"]["expiry_date"]),
-                                "months_requested": float(months_needed),
-                                "kits_requested": int(kits_to_req),
-                                "tests_requested": int(kits_to_req * tpk)
-                            })
-                            st.success(f"✅ تمت إضافة ({sel_item['name']}) أسفل جدول الطلبية الحالية.")
-                            st.rerun()
-                else:
-                    st.error(f"❌ لا يوجد رصيد متاح في المخزن الرئيسي من ({sel_item['name']}) لشركة ({sel_sup['name']}).")
-
-        # جدول الأصناف المضافة في الطلبية الحالية (كل صنف ينزل تحت اللي قبله)
-        draft_tr_list = st.session_state.draft_transfer_items
-        if draft_tr_list:
-            with st.container(border=True):
-                st.markdown('<span class="tr-box-marker"></span>', unsafe_allow_html=True)
-                st.markdown(f'<div class="tr-main-badge-right"><span>📋 جدول الأصناف المطلوبة في الطلبية ({len(draft_tr_list)} صنف)</span></div>', unsafe_allow_html=True)
-
-                tr_tbl_rows = []
-                for idx_t, t_row in enumerate(draft_tr_list, start=1):
-                    qty_full = f"{t_row['kits_requested']} {t_row['unit_name']} ({t_row['tests_requested']} {t_row['sub_unit_name']})"
-                    tr_tbl_rows.append([
-                        str(idx_t),
-                        (t_row["to_location_name"], "color:#0e4d92; font-weight:800;"),
-                        (t_row["item_name"], "font-weight:800;"),
-                        t_row["supplier_name"],
-                        t_row["manufacturer_name"] or "-",
-                        t_row["device_code"] or "-",
-                        (qty_full, "color:#0284c7; font-weight:800;"),
-                        t_row["lot_number"],
-                        t_row["expiry_date"]
-                    ])
-
-                render_styled_table(
-                    ["#", "الوحدة / الفرع", "الصنف", "المورد", "الشركة المصنعة", "كود الجهاز", "الكمية المطلوبة", "التشغيلة", "الصلاحية"],
-                    tr_tbl_rows
-                )
-
-                rm_c1, rm_c2 = st.columns([3, 1], gap="small")
-                with rm_c1:
-                    del_t_idx = st.selectbox(
-                        "اختر صنفاً لحذفه من الطلبية قبل الإرسال (اختياري):",
-                        range(len(draft_tr_list)),
-                        format_func=lambda i: f"#{i+1}: {draft_tr_list[i]['item_name']} ({draft_tr_list[i]['kits_requested']} {draft_tr_list[i]['unit_name']}) — {draft_tr_list[i]['to_location_name']}",
-                        key="del_draft_tr_sel"
-                    )
-                with rm_c2:
-                    st.markdown("<br>", unsafe_allow_html=True)
-                    if st.button("➖ حذف الصنف", key="del_draft_tr_btn", use_container_width=True):
-                        st.session_state.draft_transfer_items.pop(del_t_idx)
-                        st.rerun()
-
-                st.markdown("<br>", unsafe_allow_html=True)
-                _, acc_mid, clr_mid, _ = st.columns([0.8, 2.2, 1.3, 0.8], gap="small")
-                with acc_mid:
-                    if st.button("✅ اعتماد وإرسال الطلبية بالكامل للموافقات", type="primary", key="commit_full_transfer_btn", use_container_width=True):
-                        batch_ref_code = datetime.now().strftime("ORD-%Y%m%d-%H%M%S")
-                        for t_item in draft_tr_list:
-                            supabase.table("transfer_requests").insert({
-                                "from_location_id": 1,
-                                "to_location_id": int(t_item["to_location_id"]),
-                                "item_id": int(t_item["item_id"]),
-                                "supplier_id": int(t_item["supplier_id"]),
-                                "batch_id": int(t_item["batch_id"]),
-                                "months_requested": float(t_item["months_requested"]),
-                                "kits_requested": int(t_item["kits_requested"]),
-                                "tests_requested": int(t_item["tests_requested"]),
-                                "status": "pending_gm",
-                                "requested_by": user["id"]
-                            }).execute()
-                            log_user_action(
-                                user,
-                                "إرسال طلب صرف",
-                                "أذونات الصرف",
-                                f"[{batch_ref_code}] طلب صرف {t_item['kits_requested']} {t_item['unit_name']} ({t_item['tests_requested']} {t_item['sub_unit_name']}) من صنف ({t_item['item_name']}) مورد ({t_item['supplier_name']}) مصنّع ({t_item['manufacturer_name'] or '-'}) جهاز ({t_item['device_code'] or '-'}) تشغيلة ({t_item['lot_number']})",
-                                t_item["to_location_name"]
-                            )
-                        sent_count = len(draft_tr_list)
-                        st.session_state.draft_transfer_items = []
-                        st.success(f"🎉 تم اعتماد وإرسال الطلبية بالكامل ({sent_count} صنف) إلى شاشة **✍️ الموافقات** ليتمكن المدير من مراجعتها والموافقة عليها!")
-                        st.rerun()
-                with clr_mid:
-                    if st.button("🗑️ تفريغ الكل", key="clear_draft_tr_btn", use_container_width=True):
-                        st.session_state.draft_transfer_items = []
-                        st.rerun()
-
+    if sub_locs.empty or items_df.empty:
+        st.warning("تأكد من وجود وحدات/فروع وأصناف مسجلة.")
     else:
         with st.container(border=True):
             st.markdown('<span class="tr-box-marker"></span>', unsafe_allow_html=True)
-            st.markdown('<div class="tr-main-badge-right"><span>📦 أذونات الصرف المعتمدة وجاهزة للطباعة والصرف</span></div>', unsafe_allow_html=True)
-            render_approved_requests_storekeeper_view(key_prefix="tr_tab2_app")
+            st.markdown('<div class="tr-main-badge-right"><span>📝 إضافة أصناف إلى الطلبية</span></div>', unsafe_allow_html=True)
+
+            # السطر الأول: اختر الوحدة أو الفرع الطالب + اختر الصنف المطلوب + المدة المطلوب تغطيتها (بالشهور)
+            r1_a, r1_b, r1_c = st.columns(3, gap="small")
+            with r1_a:
+                if role in ["unit_supervisor", "employee"] and user_loc_id != 1:
+                    target_loc_id = user_loc_id
+                    target_loc_name = user_loc_name
+                    st.text_input("اختر الوحدة أو الفرع الطالب", value=user_loc_name, disabled=True)
+                else:
+                    loc_choice = st.selectbox("اختر الوحدة أو الفرع الطالب", sub_locs["name"].tolist(), key="tr_loc_sel")
+                    target_loc_name = loc_choice
+                    target_loc_id = int(sub_locs[sub_locs["name"] == loc_choice].iloc[0]["id"])
+
+            with r1_b:
+                if not rates_df.empty and "location_id" in rates_df.columns:
+                    linked_item_ids = rates_df[rates_df["location_id"] == target_loc_id]["item_id"].tolist()
+                    filtered_items_df = items_df[items_df["id"].isin(linked_item_ids)] if linked_item_ids else items_df
+                else:
+                    filtered_items_df = items_df
+
+                item_choice = st.selectbox("اختر الصنف المطلوب", filtered_items_df["name"].tolist(), key="req_item")
+                sel_item = filtered_items_df[filtered_items_df["name"] == item_choice].iloc[0]
+                sub_u = "اختبار" if sel_item["sub_unit_name"] == "تست" else sel_item["sub_unit_name"]
+
+            with r1_c:
+                months_needed = st.number_input("المدة المطلوب تغطيتها (بالشهور)", min_value=0.5, max_value=12.0, value=1.0, step=0.5, key="tr_months_inp")
+
+            # السطر الثاني: اختر الشركة الموردة + اختر الشركة المصنعة + كود الجهاز
+            r2_a, r2_b, r2_c = st.columns(3, gap="small")
+            with r2_a:
+                sup_choice = st.selectbox("اختر الشركة الموردة", suppliers_df["name"].tolist(), key="req_sup")
+                sel_sup = suppliers_df[suppliers_df["name"] == sup_choice].iloc[0]
+
+            item_allocs = alloc_df[alloc_df["item_id"] == int(sel_item["id"])] if not alloc_df.empty else pd.DataFrame()
+            m_suggestions = sorted(list({str(x) for x in item_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
+            m_options = m_suggestions if m_suggestions else ["-"]
+
+            with r2_b:
+                manuf_choice = st.selectbox("اختر الشركة المصنعة", m_options, key="req_manuf_sel")
+                sel_manuf_clean = "" if manuf_choice == "-" else manuf_choice
+
+            d_sub_allocs = item_allocs[item_allocs["manufacturer_name"] == manuf_choice] if (sel_manuf_clean and not item_allocs.empty) else item_allocs
+            d_suggestions = sorted(list({str(x) for x in d_sub_allocs["device_code"].dropna().tolist() if str(x).strip()})) if not d_sub_allocs.empty else []
+            d_options = d_suggestions if d_suggestions else ["-"]
+
+            with r2_c:
+                dev_choice = st.selectbox("كود الجهاز", d_options, key="req_dev_sel")
+                sel_dev_clean = "" if dev_choice == "-" else dev_choice
+
+            rate_res = supabase.table("location_consumption_rates").select("monthly_tests_rate").eq("location_id", target_loc_id).eq("item_id", int(sel_item["id"])).execute()
+            unit_monthly_rate = float(rate_res.data[0]["monthly_tests_rate"]) if rate_res.data else 0.0
+
+            avail_batches = supabase.table("inventory").select("*, batches!inner(*)").eq("location_id", 1).eq("batches.item_id", int(sel_item["id"])).eq("batches.supplier_id", int(sel_sup["id"])).gt("kits_available", 0).execute()
+            matching_batches = avail_batches.data or []
+
+            if sel_manuf_clean:
+                by_m = [x for x in matching_batches if str(x.get("batches", {}).get("manufacturer_name") or "").strip() == sel_manuf_clean]
+                if by_m:
+                    matching_batches = by_m
+            if sel_dev_clean:
+                by_d = [x for x in matching_batches if str(x.get("batches", {}).get("device_code") or "").strip() == sel_dev_clean]
+                if by_d:
+                    matching_batches = by_d
+
+            if matching_batches:
+                sorted_b = sorted(matching_batches, key=lambda x: x["batches"]["expiry_date"])
+                best_b = sorted_b[0]
+                tpk = best_b["batches"]["tests_per_kit"]
+                suggested_kits = max(1, round((unit_monthly_rate * months_needed) / tpk)) if unit_monthly_rate > 0 else 1
+
+                m_tag = f" | الشركة المصنعة: **{sel_manuf_clean}**" if sel_manuf_clean else ""
+                d_tag = f" | كود الجهاز: **{sel_dev_clean}**" if sel_dev_clean else ""
+                st.success(f"💡 ترشيح النظام (الأقرب صلاحية): **تشغيلة {best_b['batches']['lot_number']}** (تنتهي في `{best_b['batches']['expiry_date']}`){m_tag}{d_tag} | المتاح بالمخزن الرئيسي: **{int(best_b['kits_available'])}** {sel_item['unit_name']}")
+                if unit_monthly_rate > 0:
+                    st.caption(f"بناءً على استهلاك هذه الوحدة/الفرع ({unit_monthly_rate} {sub_u}/شهر)، الكمية المقترحة لـ {months_needed} شهر هي **{suggested_kits}** {sel_item['unit_name']}.")
+
+                kits_to_req = st.number_input(f"عدد الـ ({sel_item['unit_name']}) المطلوب صرفها", min_value=1, max_value=int(best_b["kits_available"]), value=min(suggested_kits, int(best_b["kits_available"])), key="tr_kits_to_req_inp")
+
+                _, add_tr_mid, _ = st.columns([1.4, 1.8, 1.4], gap="small")
+                with add_tr_mid:
+                    if st.button("➕ إضافة الصنف إلى الطلبية", type="primary", key="push_tr_line_btn", use_container_width=True):
+                        st.session_state.draft_transfer_items.append({
+                            "to_location_id": int(target_loc_id),
+                            "to_location_name": str(target_loc_name),
+                            "item_id": int(sel_item["id"]),
+                            "item_name": str(sel_item["name"]),
+                            "unit_name": str(sel_item["unit_name"]),
+                            "sub_unit_name": str(sub_u),
+                            "supplier_id": int(sel_sup["id"]),
+                            "supplier_name": str(sel_sup["name"]),
+                            "manufacturer_name": sel_manuf_clean,
+                            "device_code": sel_dev_clean,
+                            "batch_id": int(best_b["batch_id"]),
+                            "lot_number": str(best_b["batches"]["lot_number"]),
+                            "expiry_date": str(best_b["batches"]["expiry_date"]),
+                            "months_requested": float(months_needed),
+                            "kits_requested": int(kits_to_req),
+                            "tests_requested": int(kits_to_req * tpk)
+                        })
+                        st.success(f"✅ تمت إضافة ({sel_item['name']}) أسفل جدول الطلبية الحالية.")
+                        st.rerun()
+            else:
+                st.error(f"❌ لا يوجد رصيد متاح في المخزن الرئيسي من ({sel_item['name']}) لشركة ({sel_sup['name']}).")
+
+    # جدول الأصناف المضافة في الطلبية الحالية (كل صنف ينزل تحت اللي قبله)
+    draft_tr_list = st.session_state.draft_transfer_items
+    if draft_tr_list:
+        with st.container(border=True):
+            st.markdown('<span class="tr-box-marker"></span>', unsafe_allow_html=True)
+            st.markdown(f'<div class="tr-main-badge-right"><span>📋 جدول الأصناف المطلوبة في الطلبية ({len(draft_tr_list)} صنف)</span></div>', unsafe_allow_html=True)
+
+            tr_tbl_rows = []
+            for idx_t, t_row in enumerate(draft_tr_list, start=1):
+                qty_full = f"{t_row['kits_requested']} {t_row['unit_name']} ({t_row['tests_requested']} {t_row['sub_unit_name']})"
+                tr_tbl_rows.append([
+                    str(idx_t),
+                    (t_row["to_location_name"], "color:#0e4d92; font-weight:800;"),
+                    (t_row["item_name"], "font-weight:800;"),
+                    t_row["supplier_name"],
+                    t_row["manufacturer_name"] or "-",
+                    t_row["device_code"] or "-",
+                    (qty_full, "color:#0284c7; font-weight:800;"),
+                    t_row["lot_number"],
+                    t_row["expiry_date"]
+                ])
+
+            render_styled_table(
+                ["#", "الوحدة / الفرع", "الصنف", "المورد", "الشركة المصنعة", "كود الجهاز", "الكمية المطلوبة", "التشغيلة", "الصلاحية"],
+                tr_tbl_rows
+            )
+
+            rm_c1, rm_c2 = st.columns([3, 1], gap="small")
+            with rm_c1:
+                del_t_idx = st.selectbox(
+                    "اختر صنفاً لحذفه من الطلبية قبل الإرسال (اختياري):",
+                    range(len(draft_tr_list)),
+                    format_func=lambda i: f"#{i+1}: {draft_tr_list[i]['item_name']} ({draft_tr_list[i]['kits_requested']} {draft_tr_list[i]['unit_name']}) — {draft_tr_list[i]['to_location_name']}",
+                    key="del_draft_tr_sel"
+                )
+            with rm_c2:
+                st.markdown("<br>", unsafe_allow_html=True)
+                if st.button("➖ حذف الصنف", key="del_draft_tr_btn", use_container_width=True):
+                    st.session_state.draft_transfer_items.pop(del_t_idx)
+                    st.rerun()
+
+            st.markdown("<br>", unsafe_allow_html=True)
+            _, acc_mid, clr_mid, _ = st.columns([0.8, 2.2, 1.3, 0.8], gap="small")
+            with acc_mid:
+                if st.button("✅ اعتماد وإرسال الطلبية بالكامل للموافقات", type="primary", key="commit_full_transfer_btn", use_container_width=True):
+                    batch_ref_code = datetime.now().strftime("ORD-%Y%m%d-%H%M%S")
+                    for t_item in draft_tr_list:
+                        supabase.table("transfer_requests").insert({
+                            "from_location_id": 1,
+                            "to_location_id": int(t_item["to_location_id"]),
+                            "item_id": int(t_item["item_id"]),
+                            "supplier_id": int(t_item["supplier_id"]),
+                            "batch_id": int(t_item["batch_id"]),
+                            "months_requested": float(t_item["months_requested"]),
+                            "kits_requested": int(t_item["kits_requested"]),
+                            "tests_requested": int(t_item["tests_requested"]),
+                            "status": "pending_gm",
+                            "requested_by": user["id"]
+                        }).execute()
+                        log_user_action(
+                            user,
+                            "إرسال طلب صرف",
+                            "أذونات الصرف",
+                            f"[{batch_ref_code}] طلب صرف {t_item['kits_requested']} {t_item['unit_name']} ({t_item['tests_requested']} {t_item['sub_unit_name']}) من صنف ({t_item['item_name']}) مورد ({t_item['supplier_name']}) مصنّع ({t_item['manufacturer_name'] or '-'}) جهاز ({t_item['device_code'] or '-'}) تشغيلة ({t_item['lot_number']})",
+                            t_item["to_location_name"]
+                        )
+                    sent_count = len(draft_tr_list)
+                    st.session_state.draft_transfer_items = []
+                    st.success(f"🎉 تم اعتماد وإرسال الطلبية بالكامل ({sent_count} صنف) إلى شاشة **✍️ الموافقات** ليتمكن المدير من مراجعتها والموافقة عليها!")
+                    st.rerun()
+            with clr_mid:
+                if st.button("🗑️ تفريغ الكل", key="clear_draft_tr_btn", use_container_width=True):
+                    st.session_state.draft_transfer_items = []
+                    st.rerun()
 
 # =========================================================================
 # 11. الموافقات (عرض الأصناف المطلوبة بوضوح وإمكانية الموافقة عليها)
