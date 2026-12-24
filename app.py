@@ -2789,7 +2789,7 @@ elif selected_page == "💳 فواتير الشركات":
                             st.rerun()
 
 # =========================================================================
-# 8. المخازن الفرعية (بدون بانر العنوان + فلاتر بنفس خط وتوسيط وبولد التكويد والطلبيات)
+# 8. المخازن الفرعية (فلاتر: الوحدة + التصنيف + الصنف + المورد + المصنّع + كود الجهاز + أعمدة الجدول)
 # =========================================================================
 elif selected_page == "🧪 المخازن الفرعية":
     locs_df = get_df("locations")
@@ -2835,7 +2835,7 @@ elif selected_page == "🧪 المخازن الفرعية":
     with st.container():
         st.markdown('<span class="subinv-flt-marker"></span>', unsafe_allow_html=True)
         if role in ["chairman", "general_manager"]:
-            fc1, fc2, fc3, fc4 = st.columns(4, gap="small")
+            fc1, fc2, fc3 = st.columns(3, gap="small")
             with fc1:
                 loc_name = st.selectbox("🏥 الوحدة أو الفرع", sub_locs["name"].tolist(), key="sub_loc_gm")
                 sel_loc_id = int(sub_locs[sub_locs["name"] == loc_name].iloc[0]["id"])
@@ -2845,11 +2845,13 @@ elif selected_page == "🧪 المخازن الفرعية":
             sel_loc_id = user_loc_id
             loc_name = user_loc_name
             st.markdown(f"<h3 class='section-center-title'>🏥 مخزن: {user_loc_name}</h3>", unsafe_allow_html=True)
-            fc2, fc3, fc4 = st.columns(3, gap="small")
+            fc2, fc3 = st.columns(2, gap="small")
             with fc2:
                 sub_cat_filter = st.selectbox("📂 التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="sub_cat_sup")
 
-        sub_inv = supabase.table("inventory").select("*, batches(*, items(id, name, category, unit_name, sub_unit_name), suppliers(id, name))").eq("location_id", sel_loc_id).gt("kits_available", 0).execute()
+        sub_inv = supabase.table("inventory").select(
+            "*, batches(*, items(id, name, category, unit_name, sub_unit_name), suppliers(id, name))"
+        ).eq("location_id", sel_loc_id).gt("kits_available", 0).execute()
         raw_rows = sub_inv.data or []
 
         cat_filtered_rows = []
@@ -2864,17 +2866,46 @@ elif selected_page == "🧪 المخازن الفرعية":
             sel_sub_item = st.selectbox(item_label_title, ["الكل"] + available_item_names, key="sub_item_filter")
 
         item_filtered_rows = [
-            r for r in cat_filtered_rows 
+            r for r in cat_filtered_rows
             if sel_sub_item == "الكل" or r["batches"]["items"]["name"] == sel_sub_item
         ]
 
-        available_sup_names = sorted(list({r["batches"]["suppliers"]["name"] for r in item_filtered_rows}))
-        with fc4:
+        # الصف الثاني من الفلاتر: الشركة الموردة + الشركة المصنعة + كود الجهاز
+        f2_1, f2_2, f2_3 = st.columns(3, gap="small")
+
+        available_sup_names = sorted(list({r["batches"]["suppliers"]["name"] for r in item_filtered_rows if r.get("batches") and r["batches"].get("suppliers")}))
+        with f2_1:
             sel_sub_sup = st.selectbox("🏢 الشركة الموردة", ["الكل"] + available_sup_names, key="sub_sup_filter")
 
+        sup_filtered_rows = [
+            r for r in item_filtered_rows
+            if sel_sub_sup == "الكل" or (r.get("batches") and r["batches"].get("suppliers") and r["batches"]["suppliers"]["name"] == sel_sub_sup)
+        ]
+
+        available_manuf_names = sorted(list({
+            str(r["batches"].get("manufacturer_name") or "").strip()
+            for r in sup_filtered_rows
+            if r.get("batches") and str(r["batches"].get("manufacturer_name") or "").strip()
+        }))
+        with f2_2:
+            sel_sub_manuf = st.selectbox("🏭 الشركة المصنعة", ["الكل"] + available_manuf_names, key="sub_manuf_filter")
+
+        manuf_filtered_rows = [
+            r for r in sup_filtered_rows
+            if sel_sub_manuf == "الكل" or str((r.get("batches") or {}).get("manufacturer_name") or "").strip() == sel_sub_manuf
+        ]
+
+        available_dev_codes = sorted(list({
+            str(r["batches"].get("device_code") or "").strip()
+            for r in manuf_filtered_rows
+            if r.get("batches") and str(r["batches"].get("device_code") or "").strip()
+        }))
+        with f2_3:
+            sel_sub_dev = st.selectbox("🩺 كود الجهاز", ["الكل"] + available_dev_codes, key="sub_dev_filter")
+
     final_sub_rows = [
-        r for r in item_filtered_rows 
-        if sel_sub_sup == "الكل" or r["batches"]["suppliers"]["name"] == sel_sub_sup
+        r for r in manuf_filtered_rows
+        if sel_sub_dev == "الكل" or str((r.get("batches") or {}).get("device_code") or "").strip() == sel_sub_dev
     ]
 
     if not final_sub_rows:
@@ -2882,11 +2913,13 @@ elif selected_page == "🧪 المخازن الفرعية":
     else:
         st.markdown("<br>", unsafe_allow_html=True)
 
-        sub_col_widths = [1.4, 1.0, 1.1, 1.5, 1.0, 1.0, 0.9, 1.1]
+        sub_col_widths = [1.3, 0.95, 1.1, 1.0, 0.85, 1.4, 0.95, 0.95, 0.85, 1.05]
         sub_headers = [
             "الصنف",
             "التصنيف",
             "الشركة الموردة",
+            "الشركة المصنعة",
+            "كود الجهاز",
             "الرصيد المتاح",
             "رقم التشغيلة",
             "الصلاحية",
@@ -2902,6 +2935,8 @@ elif selected_page == "🧪 المخازن الفرعية":
             b = row["batches"]
             it = b["items"]
             sup = b["suppliers"]
+            m_name_row = str(b.get("manufacturer_name") or "").strip() or "-"
+            d_code_row = str(b.get("device_code") or "").strip() or "-"
             sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
             cat_badge = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
             avail_txt = f"{int(row['kits_available'])} {it['unit_name']} ({int(row['tests_available'])} {sub_u})"
@@ -2914,13 +2949,17 @@ elif selected_page == "🧪 المخازن الفرعية":
             with s_row_cols[2]:
                 st.markdown(f"<div class='tbl-row-cell'>{sup['name']}</div>", unsafe_allow_html=True)
             with s_row_cols[3]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488;'>{avail_txt}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell'>{m_name_row}</div>", unsafe_allow_html=True)
             with s_row_cols[4]:
-                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['lot_number']}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell'>{d_code_row}</div>", unsafe_allow_html=True)
             with s_row_cols[5]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488;'>{avail_txt}</div>", unsafe_allow_html=True)
+            with s_row_cols[6]:
+                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['lot_number']}</div>", unsafe_allow_html=True)
+            with s_row_cols[7]:
                 st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['expiry_date']}</div>", unsafe_allow_html=True)
 
-            with s_row_cols[6]:
+            with s_row_cols[8]:
                 kits_pull = st.number_input(
                     f"كمية السحب ({it['unit_name']})",
                     min_value=1,
@@ -2930,7 +2969,7 @@ elif selected_page == "🧪 المخازن الفرعية":
                     key=f"pull_qty_{row['id']}"
                 )
 
-            with s_row_cols[7]:
+            with s_row_cols[9]:
                 if st.button("🧪 سحب للجهاز", key=f"pull_btn_{row['id']}", type="primary"):
                     tests_pulled = kits_pull * b["tests_per_kit"]
                     cost_pulled = tests_pulled * float(b["unit_price_per_test"])
@@ -2955,7 +2994,7 @@ elif selected_page == "🧪 المخازن الفرعية":
                         user,
                         "سحب للجهاز",
                         "المخازن الفرعية",
-                        f"سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) من صنف ({it['name']}) شركة ({sup['name']}) تشغيلة ({b['lot_number']})",
+                        f"سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) من صنف ({it['name']}) شركة ({sup['name']}) مصنّع ({m_name_row}) جهاز ({d_code_row}) تشغيلة ({b['lot_number']})",
                         loc_name
                     )
                     st.success(f"تم سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) وخصمها من رصيد الوحدة.")
