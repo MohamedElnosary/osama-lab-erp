@@ -3000,7 +3000,7 @@ elif selected_page == "📦 صرف من المخزن الرئيسي":
         render_approved_requests_storekeeper_view(key_prefix="sk_main_app")
 
 # =========================================================================
-# 10. أذونات الصرف (إنشاء إذن صرف متعدد الأصناف وإرساله للموافقات)
+# 10. أذونات الصرف (توزيع FEFO على التشغيلات + OK لكل تشغيلة + منع الزيادة عن الحاجة)
 # =========================================================================
 elif selected_page == "🔄 أذونات الصرف":
     if "draft_transfer_items" not in st.session_state:
@@ -3146,23 +3146,71 @@ elif selected_page == "🔄 أذونات الصرف":
                     matching_batches = by_d
 
             if matching_batches:
-                sorted_b = sorted(matching_batches, key=lambda x: x["batches"]["expiry_date"])
-                best_b = sorted_b[0]
-                tpk = best_b["batches"]["tests_per_kit"]
-                suggested_kits = max(1, round((unit_monthly_rate * months_needed) / tpk)) if unit_monthly_rate > 0 else 1
+                sorted_batches = sorted(matching_batches, key=lambda x: x["batches"]["expiry_date"])
+                total_avail_kits = sum(int(float(x.get("kits_available") or 0)) for x in sorted_batches)
+                avg_tpk = float(sorted_batches[0]["batches"].get("tests_per_kit") or 1)
+                if unit_monthly_rate > 0 and avg_tpk > 0:
+                    needed_kits_exact = max(1, int(round((unit_monthly_rate * float(months_needed)) / avg_tpk)))
+                else:
+                    needed_kits_exact = 1
 
-                m_tag = f" | الشركة المصنعة: **{sel_manuf_clean}**" if sel_manuf_clean else ""
-                d_tag = f" | كود الجهاز: **{sel_dev_clean}**" if sel_dev_clean else ""
-                st.success(f"💡 ترشيح النظام (الأقرب صلاحية): **تشغيلة {best_b['batches']['lot_number']}** (تنتهي في `{best_b['batches']['expiry_date']}`){m_tag}{d_tag} | المتاح بالمخزن الرئيسي: **{int(best_b['kits_available'])}** {sel_item['unit_name']}")
-                if unit_monthly_rate > 0:
-                    st.caption(f"بناءً على استهلاك هذه الوحدة/الفرع ({unit_monthly_rate} {sub_u}/شهر)، الكمية المقترحة لـ {months_needed} شهر هي **{suggested_kits}** {sel_item['unit_name']}.")
+                # استبعاد الكميات المحجوزة بالفعل في الطلبية المؤقتة لنفس الصنف/المورد/التشغيلة
+                reserved_by_batch = {}
+                for d_tr in st.session_state.draft_transfer_items:
+                    bid_key = int(d_tr["batch_id"])
+                    reserved_by_batch[bid_key] = reserved_by_batch.get(bid_key, 0) + int(d_tr["kits_requested"])
 
-                kits_to_req = st.number_input(f"عدد الـ ({sel_item['unit_name']}) المطلوب صرفها", min_value=1, max_value=int(best_b["kits_available"]), value=min(suggested_kits, int(best_b["kits_available"])), key="tr_kits_to_req_inp")
+                st.info(
+                    f"📊 إجمالي المتاح في المخزن الرئيسي: **{total_avail_kits:,}** {sel_item['unit_name']} | "
+                    f"المطلوب لتغطية **{months_needed:g}** شهر: **{needed_kits_exact:,}** {sel_item['unit_name']} (حد أقصى غير قابل للزيادة)"
+                )
 
-                _, add_tr_mid, _ = st.columns([1.4, 1.8, 1.4], gap="small")
-                with add_tr_mid:
-                    if st.button("➕ إضافة الصنف إلى الطلبية", type="primary", key="push_tr_line_btn", use_container_width=True):
-                        st.session_state.draft_transfer_items.append({
+                # توزيع تلقائي FEFO من الأقدم صلاحية للأحدث
+                remaining_to_fill = needed_kits_exact
+                batch_alloc_rows = []
+                batch_alloc_ok = []
+                total_ok_kits = 0
+
+                st.markdown("#### 📦 توزيع الكمية على التشغيلات (أدخِل/أكّد بـ OK لكل تشغيلة)")
+                bh_cols = st.columns([1.4, 1.2, 1.2, 1.3, 0.8], gap="small")
+                for idx_bh, bh_t in enumerate(["رقم التشغيلة", "الصلاحية", "المتاح", f"المأخوذ ({sel_item['unit_name']})", "تأكيد"]):
+                    bh_cols[idx_bh].markdown(f"<div class='tbl-hdr-cell'>{bh_t}</div>", unsafe_allow_html=True)
+
+                for b_row in sorted_batches:
+                    b_obj = b_row["batches"]
+                    bid = int(b_obj["id"])
+                    lot_n = str(b_obj["lot_number"])
+                    exp_d = str(b_obj["expiry_date"])
+                    tpk_b = int(float(b_obj.get("tests_per_kit") or 1))
+                    avail_k = max(0, int(float(b_row.get("kits_available") or 0)) - reserved_by_batch.get(bid, 0))
+
+                    suggested_k = min(avail_k, remaining_to_fill) if remaining_to_fill > 0 else 0
+                    remaining_to_fill = max(0, remaining_to_fill - suggested_k)
+
+                    br_cols = st.columns([1.4, 1.2, 1.2, 1.3, 0.8], gap="small")
+                    br_cols[0].markdown(f"<div class='tbl-row-cell' dir='ltr'>{lot_n}</div>", unsafe_allow_html=True)
+                    br_cols[1].markdown(f"<div class='tbl-row-cell' dir='ltr'>{exp_d}</div>", unsafe_allow_html=True)
+                    br_cols[2].markdown(f"<div class='tbl-row-cell'>{avail_k}</div>", unsafe_allow_html=True)
+
+                    max_allowed_for_row = min(avail_k, needed_kits_exact)
+                    picked_k = br_cols[3].number_input(
+                        f"كمية {lot_n}",
+                        min_value=0,
+                        max_value=max(0, max_allowed_for_row),
+                        value=min(suggested_k, max(0, max_allowed_for_row)),
+                        step=1,
+                        label_visibility="collapsed",
+                        key=f"tr_b_qty_{target_loc_id}_{sel_item['id']}_{sel_sup['id']}_{bid}"
+                    )
+                    is_ok = br_cols[4].checkbox(
+                        "OK",
+                        value=(picked_k > 0),
+                        key=f"tr_b_ok_{target_loc_id}_{sel_item['id']}_{sel_sup['id']}_{bid}"
+                    )
+
+                    if is_ok and picked_k > 0:
+                        total_ok_kits += int(picked_k)
+                        batch_alloc_rows.append({
                             "to_location_id": int(target_loc_id),
                             "to_location_name": str(target_loc_name),
                             "item_id": int(sel_item["id"]),
@@ -3173,15 +3221,37 @@ elif selected_page == "🔄 أذونات الصرف":
                             "supplier_name": str(sel_sup["name"]),
                             "manufacturer_name": sel_manuf_clean,
                             "device_code": sel_dev_clean,
-                            "batch_id": int(best_b["batch_id"]),
-                            "lot_number": str(best_b["batches"]["lot_number"]),
-                            "expiry_date": str(best_b["batches"]["expiry_date"]),
+                            "batch_id": bid,
+                            "lot_number": lot_n,
+                            "expiry_date": exp_d,
                             "months_requested": float(months_needed),
-                            "kits_requested": int(kits_to_req),
-                            "tests_requested": int(kits_to_req * tpk)
+                            "kits_requested": int(picked_k),
+                            "tests_requested": int(picked_k * tpk_b)
                         })
-                        st.success(f"✅ تمت إضافة ({sel_item['name']}) أسفل جدول الطلبية الحالية.")
-                        st.rerun()
+                        batch_alloc_ok.append(bid)
+
+                shortage_kits = max(0, needed_kits_exact - total_ok_kits)
+                if total_ok_kits > needed_kits_exact:
+                    st.error(f"❌ غير مسموح بأخذ زيادة عن الحاجة! المطلوب لـ ({months_needed:g} شهر) هو **{needed_kits_exact}** {sel_item['unit_name']} فقط.")
+                elif shortage_kits > 0:
+                    st.warning(f"⚠️ لم يكتمل المطلوب بعد: تم تأكيد **{total_ok_kits}** {sel_item['unit_name']} ومتبقي **{shortage_kits}** {sel_item['unit_name']} لتغطية المدة.")
+                else:
+                    st.success(f"✅ تم استيفاء كامل المطلوب (**{total_ok_kits}** {sel_item['unit_name']}) لـ ({months_needed:g} شهر).")
+
+                _, add_tr_mid, _ = st.columns([1.4, 1.8, 1.4], gap="small")
+                with add_tr_mid:
+                    if st.button("➕ إضافة الصنف إلى الطلبية", type="primary", key="push_tr_line_btn", use_container_width=True):
+                        if total_ok_kits <= 0 or not batch_alloc_rows:
+                            st.error("❌ برجاء تحديد كمية وتأكيد OK على تشغيلة واحدة على الأقل.")
+                        elif total_ok_kits > needed_kits_exact:
+                            st.error(f"❌ لا يمكن إضافة زيادة عن الحاجة ({needed_kits_exact} {sel_item['unit_name']}).")
+                        else:
+                            st.session_state.draft_transfer_items.extend(batch_alloc_rows)
+                            if shortage_kits > 0:
+                                st.warning(f"⚠️ تمت إضافة المتاح المؤكد (**{total_ok_kits}** {sel_item['unit_name']}) للطلبية، ولم يكتمل المطلوب — متبقي **{shortage_kits}** {sel_item['unit_name']}.")
+                            else:
+                                st.success(f"✅ تمت إضافة ({sel_item['name']}) إلى جدول الطلبية الحالية.")
+                            st.rerun()
             else:
                 st.error(f"❌ لا يوجد رصيد متاح في المخزن الرئيسي من ({sel_item['name']}) لشركة ({sel_sup['name']}).")
 
@@ -3190,7 +3260,7 @@ elif selected_page == "🔄 أذونات الصرف":
     if draft_tr_list:
         with st.container(border=True):
             st.markdown('<span class="tr-box-marker"></span>', unsafe_allow_html=True)
-            st.markdown(f'<div class="tr-main-badge-right"><span>📋 جدول الأصناف المطلوبة في الطلبية ({len(draft_tr_list)} صنف)</span></div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="tr-main-badge-right"><span>📋 جدول الأصناف المطلوبة في الطلبية ({len(draft_tr_list)} بند)</span></div>', unsafe_allow_html=True)
 
             tr_tbl_rows = []
             for idx_t, t_row in enumerate(draft_tr_list, start=1):
@@ -3253,7 +3323,7 @@ elif selected_page == "🔄 أذونات الصرف":
                         )
                     sent_count = len(draft_tr_list)
                     st.session_state.draft_transfer_items = []
-                    st.success(f"🎉 تم اعتماد وإرسال الطلبية بالكامل ({sent_count} صنف) إلى شاشة **✍️ الموافقات** ليتمكن المدير من مراجعتها والموافقة عليها!")
+                    st.success(f"🎉 تم اعتماد وإرسال الطلبية بالكامل ({sent_count} بند) إلى شاشة **✍️ الموافقات** ليتمكن المدير من مراجعتها والموافقة عليها!")
                     st.rerun()
             with clr_mid:
                 if st.button("🗑️ تفريغ الكل", key="clear_draft_tr_btn", use_container_width=True):
