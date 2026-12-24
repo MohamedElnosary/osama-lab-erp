@@ -3161,94 +3161,78 @@ elif selected_page == "🔄 أذونات الصرف":
                     reserved_by_batch[bid_key] = reserved_by_batch.get(bid_key, 0) + int(d_tr["kits_requested"])
 
                 st.info(
-                    f"📊 إجمالي المتاح في المخزن الرئيسي: **{total_avail_kits:,}** {sel_item['unit_name']} | "
-                    f"المطلوب لتغطية **{months_needed:g}** شهر: **{needed_kits_exact:,}** {sel_item['unit_name']} (حد أقصى غير قابل للزيادة)"
+                    f"📊 المطلوب لتغطية **{months_needed:g}** شهر: **{needed_kits_exact:,}** {sel_item['unit_name']} (مرتّب تلقائياً حسب أقرب تاريخ صلاحية)"
                 )
 
-                # توزيع تلقائي FEFO من الأقدم صلاحية للأحدث
+                # توزيع تلقائي FEFO من الأقدم صلاحية للأحدث (للعرض فقط بدون تعديل يدوي أو OK أو عمود المتاح)
                 remaining_to_fill = needed_kits_exact
                 batch_alloc_rows = []
-                batch_alloc_ok = []
-                total_ok_kits = 0
-
-                st.markdown("#### 📦 توزيع الكمية على التشغيلات (أدخِل/أكّد بـ OK لكل تشغيلة)")
-                bh_cols = st.columns([1.4, 1.2, 1.2, 1.3, 0.8], gap="small")
-                for idx_bh, bh_t in enumerate(["رقم التشغيلة", "الصلاحية", "المتاح", f"المأخوذ ({sel_item['unit_name']})", "تأكيد"]):
-                    bh_cols[idx_bh].markdown(f"<div class='tbl-hdr-cell'>{bh_t}</div>", unsafe_allow_html=True)
+                fefo_tbl_rows = []
+                total_auto_kits = 0
 
                 for b_row in sorted_batches:
+                    if remaining_to_fill <= 0:
+                        break
                     b_obj = b_row["batches"]
                     bid = int(b_obj["id"])
                     lot_n = str(b_obj["lot_number"])
                     exp_d = str(b_obj["expiry_date"])
                     tpk_b = int(float(b_obj.get("tests_per_kit") or 1))
                     avail_k = max(0, int(float(b_row.get("kits_available") or 0)) - reserved_by_batch.get(bid, 0))
+                    if avail_k <= 0:
+                        continue
 
-                    suggested_k = min(avail_k, remaining_to_fill) if remaining_to_fill > 0 else 0
-                    remaining_to_fill = max(0, remaining_to_fill - suggested_k)
+                    take_k = min(avail_k, remaining_to_fill)
+                    remaining_to_fill = max(0, remaining_to_fill - take_k)
+                    total_auto_kits += int(take_k)
 
-                    br_cols = st.columns([1.4, 1.2, 1.2, 1.3, 0.8], gap="small")
-                    br_cols[0].markdown(f"<div class='tbl-row-cell' dir='ltr'>{lot_n}</div>", unsafe_allow_html=True)
-                    br_cols[1].markdown(f"<div class='tbl-row-cell' dir='ltr'>{exp_d}</div>", unsafe_allow_html=True)
-                    br_cols[2].markdown(f"<div class='tbl-row-cell'>{avail_k}</div>", unsafe_allow_html=True)
+                    batch_alloc_rows.append({
+                        "to_location_id": int(target_loc_id),
+                        "to_location_name": str(target_loc_name),
+                        "item_id": int(sel_item["id"]),
+                        "item_name": str(sel_item["name"]),
+                        "unit_name": str(sel_item["unit_name"]),
+                        "sub_unit_name": str(sub_u),
+                        "supplier_id": int(sel_sup["id"]),
+                        "supplier_name": str(sel_sup["name"]),
+                        "manufacturer_name": sel_manuf_clean,
+                        "device_code": sel_dev_clean,
+                        "batch_id": bid,
+                        "lot_number": lot_n,
+                        "expiry_date": exp_d,
+                        "months_requested": float(months_needed),
+                        "kits_requested": int(take_k),
+                        "tests_requested": int(take_k * tpk_b)
+                    })
+                    fefo_tbl_rows.append([
+                        (lot_n, "font-weight:800; direction:ltr;"),
+                        (exp_d, "font-weight:800; direction:ltr;"),
+                        (f"{int(take_k):,}", "color:#0e4d92; font-weight:900;")
+                    ])
 
-                    max_allowed_for_row = min(avail_k, needed_kits_exact)
-                    picked_k = br_cols[3].number_input(
-                        f"كمية {lot_n}",
-                        min_value=0,
-                        max_value=max(0, max_allowed_for_row),
-                        value=min(suggested_k, max(0, max_allowed_for_row)),
-                        step=1,
-                        label_visibility="collapsed",
-                        key=f"tr_b_qty_{target_loc_id}_{sel_item['id']}_{sel_sup['id']}_{bid}"
+                if fefo_tbl_rows:
+                    render_styled_table(
+                        ["رقم التشغيلة (Lot Number)", "الصلاحية", f"المطلوب ({sel_item['unit_name']})"],
+                        fefo_tbl_rows
                     )
-                    is_ok = br_cols[4].checkbox(
-                        "OK",
-                        value=(picked_k > 0),
-                        key=f"tr_b_ok_{target_loc_id}_{sel_item['id']}_{sel_sup['id']}_{bid}"
-                    )
 
-                    if is_ok and picked_k > 0:
-                        total_ok_kits += int(picked_k)
-                        batch_alloc_rows.append({
-                            "to_location_id": int(target_loc_id),
-                            "to_location_name": str(target_loc_name),
-                            "item_id": int(sel_item["id"]),
-                            "item_name": str(sel_item["name"]),
-                            "unit_name": str(sel_item["unit_name"]),
-                            "sub_unit_name": str(sub_u),
-                            "supplier_id": int(sel_sup["id"]),
-                            "supplier_name": str(sel_sup["name"]),
-                            "manufacturer_name": sel_manuf_clean,
-                            "device_code": sel_dev_clean,
-                            "batch_id": bid,
-                            "lot_number": lot_n,
-                            "expiry_date": exp_d,
-                            "months_requested": float(months_needed),
-                            "kits_requested": int(picked_k),
-                            "tests_requested": int(picked_k * tpk_b)
-                        })
-                        batch_alloc_ok.append(bid)
-
-                shortage_kits = max(0, needed_kits_exact - total_ok_kits)
-                if total_ok_kits > needed_kits_exact:
-                    st.error(f"❌ غير مسموح بأخذ زيادة عن الحاجة! المطلوب لـ ({months_needed:g} شهر) هو **{needed_kits_exact}** {sel_item['unit_name']} فقط.")
-                elif shortage_kits > 0:
-                    st.warning(f"⚠️ لم يكتمل المطلوب بعد: تم تأكيد **{total_ok_kits}** {sel_item['unit_name']} ومتبقي **{shortage_kits}** {sel_item['unit_name']} لتغطية المدة.")
+                shortage_kits = max(0, needed_kits_exact - total_auto_kits)
+                if shortage_kits > 0:
+                    st.warning(f"⚠️ لم يكتمل المطلوب بعد: المتوفر لتغطية المدة **{total_auto_kits:,}** {sel_item['unit_name']} ومتبقي **{shortage_kits:,}** {sel_item['unit_name']}.")
                 else:
-                    st.success(f"✅ تم استيفاء كامل المطلوب (**{total_ok_kits}** {sel_item['unit_name']}) لـ ({months_needed:g} شهر).")
+                    st.success(f"✅ تم استيفاء كامل المطلوب تلقائياً (**{total_auto_kits:,}** {sel_item['unit_name']}) لتغطية **{months_needed:g}** شهر.")
 
                 _, add_tr_mid, _ = st.columns([1.4, 1.8, 1.4], gap="small")
                 with add_tr_mid:
                     if st.button("➕ إضافة الصنف إلى الطلبية", type="primary", key="push_tr_line_btn", use_container_width=True):
-                        if total_ok_kits <= 0 or not batch_alloc_rows:
+                        if total_auto_kits <= 0 or not batch_alloc_rows:
                             st.error("❌ برجاء تحديد كمية وتأكيد OK على تشغيلة واحدة على الأقل.")
-                        elif total_ok_kits > needed_kits_exact:
+                        elif total_auto_kits > needed_kits_exact:
                             st.error(f"❌ لا يمكن إضافة زيادة عن الحاجة ({needed_kits_exact} {sel_item['unit_name']}).")
                         else:
                             st.session_state.draft_transfer_items.extend(batch_alloc_rows)
                             if shortage_kits > 0:
-                                st.warning(f"⚠️ تمت إضافة المتاح المؤكد (**{total_ok_kits}** {sel_item['unit_name']}) للطلبية، ولم يكتمل المطلوب — متبقي **{shortage_kits}** {sel_item['unit_name']}.")
+                                st.warning(f"⚠️ تمت إضافة (**{total_auto_kits:,}** {sel_item['unit_name']}) للطلبية، ولم يكتمل المطلوب — متبقي **{shortage_kits:,}** {sel_item['unit_name']}.")
                             else:
                                 st.success(f"✅ تمت إضافة ({sel_item['name']}) إلى جدول الطلبية الحالية.")
                             st.rerun()
