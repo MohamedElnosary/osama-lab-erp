@@ -3063,7 +3063,7 @@ elif selected_page == "📦 صرف من المخزن الرئيسي":
         render_approved_requests_storekeeper_view(key_prefix="sk_main_app")
 
 # =========================================================================
-# 10. أذونات الصرف (توزيع FEFO على التشغيلات + OK لكل تشغيلة + منع الزيادة عن الحاجة)
+# 10. أذونات الصرف (تنسيقات محسّنة: عناوين في المنتصف، أزرار متناسقة، محاذاة الحذف)
 # =========================================================================
 elif selected_page == "🔄 أذونات الصرف":
     if "draft_transfer_items" not in st.session_state:
@@ -3105,28 +3105,58 @@ elif selected_page == "🔄 أذونات الصرف":
         text-align: center !important;
         justify-content: center !important;
     }
-    .tr-main-badge-right {
+    .tr-center-badge {
         display: flex;
-        justify-content: flex-start;
+        justify-content: center;
         align-items: center;
         width: 100%;
         direction: rtl;
-        margin: 0 0 12px 0;
+        margin: 0 0 14px 0;
     }
-    .tr-main-badge-right span {
+    .tr-center-badge span {
         display: inline-flex;
         align-items: center;
         gap: 8px;
         background: linear-gradient(90deg, #eff6ff 0%, #dbeafe 100%);
         color: #0e4d92;
         border: 1.5px solid #93c5fd;
-        border-right: 6px solid #0e4d92;
         border-radius: 12px;
-        padding: 7px 18px;
+        padding: 7px 24px;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 17px !important;
+        font-weight: 900 !important;
+        box-shadow: 0 3px 8px rgba(14, 77, 146, 0.08);
+    }
+    .tr-need-pill {
+        background: linear-gradient(90deg, #f0f9ff 0%, #e0f2fe 100%);
+        border: 1.5px solid #7dd3fc;
+        border-radius: 12px;
+        padding: 10px 18px;
+        text-align: center !important;
         font-family: 'Cairo', sans-serif !important;
         font-size: 16px !important;
         font-weight: 900 !important;
-        box-shadow: 0 3px 8px rgba(14, 77, 146, 0.08);
+        color: #0e4d92 !important;
+        margin: 8px 0 12px 0;
+    }
+    .tr-alert-box {
+        border-radius: 12px;
+        padding: 12px 18px;
+        text-align: center !important;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 16.5px !important;
+        font-weight: 900 !important;
+        margin: 10px 0 12px 0;
+    }
+    .tr-alert-warn {
+        background: #fef9c3;
+        border: 1.5px solid #facc15;
+        color: #854d0e;
+    }
+    .tr-alert-ok {
+        background: #dcfce7;
+        border: 1.5px solid #4ade80;
+        color: #166534;
     }
     </style>
     """, unsafe_allow_html=True)
@@ -3143,7 +3173,7 @@ elif selected_page == "🔄 أذونات الصرف":
     else:
         with st.container(border=True):
             st.markdown('<span class="tr-box-marker"></span>', unsafe_allow_html=True)
-            st.markdown('<div class="tr-main-badge-right"><span>📝 إضافة أصناف إلى الطلبية</span></div>', unsafe_allow_html=True)
+            st.markdown('<div class="tr-center-badge"><span>📝 إذن الصرف</span></div>', unsafe_allow_html=True)
 
             # السطر الأول: اختر الوحدة أو الفرع الطالب + اختر الصنف المطلوب + المدة المطلوب تغطيتها (بالشهور)
             r1_a, r1_b, r1_c = st.columns(3, gap="small")
@@ -3210,24 +3240,22 @@ elif selected_page == "🔄 أذونات الصرف":
 
             if matching_batches:
                 sorted_batches = sorted(matching_batches, key=lambda x: x["batches"]["expiry_date"])
-                total_avail_kits = sum(int(float(x.get("kits_available") or 0)) for x in sorted_batches)
                 avg_tpk = float(sorted_batches[0]["batches"].get("tests_per_kit") or 1)
                 if unit_monthly_rate > 0 and avg_tpk > 0:
                     needed_kits_exact = max(1, int(round((unit_monthly_rate * float(months_needed)) / avg_tpk)))
                 else:
                     needed_kits_exact = 1
 
-                # استبعاد الكميات المحجوزة بالفعل في الطلبية المؤقتة لنفس الصنف/المورد/التشغيلة
                 reserved_by_batch = {}
                 for d_tr in st.session_state.draft_transfer_items:
                     bid_key = int(d_tr["batch_id"])
                     reserved_by_batch[bid_key] = reserved_by_batch.get(bid_key, 0) + int(d_tr["kits_requested"])
 
-                st.info(
-                    f"📊 المطلوب لتغطية **{months_needed:g}** شهر: **{needed_kits_exact:,}** {sel_item['unit_name']} (مرتّب تلقائياً حسب أقرب تاريخ صلاحية)"
+                st.markdown(
+                    f'<div class="tr-need-pill">📦 المطلوب لتغطية {months_needed:g} شهر: {needed_kits_exact:,} {sel_item["unit_name"]}</div>',
+                    unsafe_allow_html=True
                 )
 
-                # توزيع تلقائي FEFO من الأقدم صلاحية للأحدث (للعرض فقط بدون تعديل يدوي أو OK أو عمود المتاح)
                 remaining_to_fill = needed_kits_exact
                 batch_alloc_rows = []
                 fefo_tbl_rows = []
@@ -3281,33 +3309,35 @@ elif selected_page == "🔄 أذونات الصرف":
 
                 shortage_kits = max(0, needed_kits_exact - total_auto_kits)
                 if shortage_kits > 0:
-                    st.warning(f"⚠️ لم يكتمل المطلوب بعد: المتوفر لتغطية المدة **{total_auto_kits:,}** {sel_item['unit_name']} ومتبقي **{shortage_kits:,}** {sel_item['unit_name']}.")
+                    st.markdown(
+                        f'<div class="tr-alert-box tr-alert-warn">⚠️ لم يكتمل المطلوب بعد: المتوفر لتغطية المدة {total_auto_kits:,} {sel_item["unit_name"]} ومتبقي {shortage_kits:,} {sel_item["unit_name"]}.</div>',
+                        unsafe_allow_html=True
+                    )
                 else:
-                    st.success(f"✅ تم استيفاء كامل المطلوب تلقائياً (**{total_auto_kits:,}** {sel_item['unit_name']}) لتغطية **{months_needed:g}** شهر.")
+                    st.markdown(
+                        f'<div class="tr-alert-box tr-alert-ok">✅ تم استيفاء كامل المطلوب ({total_auto_kits:,} {sel_item["unit_name"]}) لتغطية {months_needed:g} شهر.</div>',
+                        unsafe_allow_html=True
+                    )
 
-                _, add_tr_mid, _ = st.columns([1.4, 1.8, 1.4], gap="small")
+                _, add_tr_mid, _ = st.columns([1.8, 1.2, 1.8], gap="small")
                 with add_tr_mid:
-                    if st.button("➕ إضافة الصنف إلى الطلبية", type="primary", key="push_tr_line_btn", use_container_width=True):
+                    if st.button("➕ إضافة صنف إلى الطلبية", type="primary", key="push_tr_line_btn", use_container_width=True):
                         if total_auto_kits <= 0 or not batch_alloc_rows:
-                            st.error("❌ برجاء تحديد كمية وتأكيد OK على تشغيلة واحدة على الأقل.")
+                            st.error("❌ لا توجد كميات متاحة لإضافتها إلى الطلبية.")
                         elif total_auto_kits > needed_kits_exact:
                             st.error(f"❌ لا يمكن إضافة زيادة عن الحاجة ({needed_kits_exact} {sel_item['unit_name']}).")
                         else:
                             st.session_state.draft_transfer_items.extend(batch_alloc_rows)
-                            if shortage_kits > 0:
-                                st.warning(f"⚠️ تمت إضافة (**{total_auto_kits:,}** {sel_item['unit_name']}) للطلبية، ولم يكتمل المطلوب — متبقي **{shortage_kits:,}** {sel_item['unit_name']}.")
-                            else:
-                                st.success(f"✅ تمت إضافة ({sel_item['name']}) إلى جدول الطلبية الحالية.")
                             st.rerun()
             else:
                 st.error(f"❌ لا يوجد رصيد متاح في المخزن الرئيسي من ({sel_item['name']}) لشركة ({sel_sup['name']}).")
 
-    # جدول الأصناف المضافة في الطلبية الحالية (كل صنف ينزل تحت اللي قبله)
+    # جدول الأصناف المضافة في الطلبية الحالية
     draft_tr_list = st.session_state.draft_transfer_items
     if draft_tr_list:
         with st.container(border=True):
             st.markdown('<span class="tr-box-marker"></span>', unsafe_allow_html=True)
-            st.markdown(f'<div class="tr-main-badge-right"><span>📋 جدول الأصناف المطلوبة في الطلبية ({len(draft_tr_list)} بند)</span></div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="tr-center-badge"><span>📋 الأصناف المطلوبة — عدد الأصناف: {len(draft_tr_list)}</span></div>', unsafe_allow_html=True)
 
             tr_tbl_rows = []
             for idx_t, t_row in enumerate(draft_tr_list, start=1):
@@ -3329,24 +3359,25 @@ elif selected_page == "🔄 أذونات الصرف":
                 tr_tbl_rows
             )
 
-            rm_c1, rm_c2 = st.columns([3, 1], gap="small")
+            # محاذاة قائمة الصنف وزر حذف الصنف في نفس الصف تماماً
+            rm_c1, rm_c2 = st.columns([4.2, 1.0], gap="small")
             with rm_c1:
                 del_t_idx = st.selectbox(
                     "اختر صنفاً لحذفه من الطلبية قبل الإرسال (اختياري):",
                     range(len(draft_tr_list)),
                     format_func=lambda i: f"#{i+1}: {draft_tr_list[i]['item_name']} ({draft_tr_list[i]['kits_requested']} {draft_tr_list[i]['unit_name']}) — {draft_tr_list[i]['to_location_name']}",
+                    label_visibility="collapsed",
                     key="del_draft_tr_sel"
                 )
             with rm_c2:
-                st.markdown("<br>", unsafe_allow_html=True)
                 if st.button("➖ حذف الصنف", key="del_draft_tr_btn", use_container_width=True):
                     st.session_state.draft_transfer_items.pop(del_t_idx)
                     st.rerun()
 
             st.markdown("<br>", unsafe_allow_html=True)
-            _, acc_mid, clr_mid, _ = st.columns([0.8, 2.2, 1.3, 0.8], gap="small")
+            _, acc_mid, clr_mid, _ = st.columns([1.6, 1.3, 1.3, 1.6], gap="small")
             with acc_mid:
-                if st.button("✅ اعتماد وإرسال الطلبية بالكامل للموافقات", type="primary", key="commit_full_transfer_btn", use_container_width=True):
+                if st.button("اعتماد الطلبية", type="primary", key="commit_full_transfer_btn", use_container_width=True):
                     batch_ref_code = datetime.now().strftime("ORD-%Y%m%d-%H%M%S")
                     for t_item in draft_tr_list:
                         supabase.table("transfer_requests").insert({
@@ -3370,10 +3401,10 @@ elif selected_page == "🔄 أذونات الصرف":
                         )
                     sent_count = len(draft_tr_list)
                     st.session_state.draft_transfer_items = []
-                    st.success(f"🎉 تم اعتماد وإرسال الطلبية بالكامل ({sent_count} بند) إلى شاشة **✍️ الموافقات** ليتمكن المدير من مراجعتها والموافقة عليها!")
+                    st.success(f"🎉 تم اعتماد وإرسال الطلبية بالكامل ({sent_count} بند) إلى شاشة **✍️ الموافقات**!")
                     st.rerun()
             with clr_mid:
-                if st.button("🗑️ تفريغ الكل", key="clear_draft_tr_btn", use_container_width=True):
+                if st.button("تفريغ الكل", key="clear_draft_tr_btn", use_container_width=True):
                     st.session_state.draft_transfer_items = []
                     st.rerun()
 
