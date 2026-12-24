@@ -785,7 +785,7 @@ def issue_transfer_request_by_id(req_id: int, actor: dict):
 
 def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
     approved_res = supabase.table("transfer_requests").select(
-        "*, locations!transfer_requests_to_location_id_fkey(name), items(name, variant, unit_name, sub_unit_name), suppliers(name), batches(lot_number, expiry_date, tests_per_kit)"
+        "*, locations!transfer_requests_to_location_id_fkey(name), items(name, variant, unit_name, sub_unit_name), suppliers(name), batches(lot_number, expiry_date, tests_per_kit, manufacturer_name, device_code)"
     ).eq("status", "approved_ready_to_issue").execute()
     all_approved = approved_res.data or []
 
@@ -814,45 +814,31 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
     export_rows = []
     for req in filtered_approved:
         sub_u = "اختبار" if req["items"].get("sub_unit_name") == "تست" else (req["items"].get("sub_unit_name") or "اختبار")
+        b_obj = req.get("batches") or {}
         export_rows.append({
-            "الوحدة / الفرع": req["locations"]["name"],
+            "المخزن الفرعي": req["locations"]["name"],
             "الصنف": req["items"]["name"],
-            "الشركة": req["suppliers"]["name"],
+            "الشركة المصنعة": b_obj.get("manufacturer_name") or "-",
+            "كود الجهاز": b_obj.get("device_code") or "-",
             "الكمية المعتمدة": f"{req['kits_requested']} {req['items']['unit_name']} ({req['tests_requested']} {sub_u})",
-            "رقم التشغيلة": req["batches"]["lot_number"],
-            "الصلاحية": req["batches"]["expiry_date"]
+            "رقم التشغيلة (Lot Number)": b_obj.get("lot_number") or "-",
+            "الصلاحية": b_obj.get("expiry_date") or "-"
         })
     df_app_export = pd.DataFrame(export_rows)
 
     st.markdown("<br>", unsafe_allow_html=True)
-    dl_c1, dl_c2 = st.columns([1, 1])
-    with dl_c1:
-        st.download_button(
-            "📄 طباعة / تحميل أذونات الصرف المفلترة (PDF)",
-            data=generate_pdf_report(
-                df_app_export,
-                "أذونات الصرف المعتمدة للطباعة",
-                f"الجهة: {sel_loc} | الصنف: {sel_item} | التاريخ: {date.today()}"
-            ),
-            file_name=f"approved_transfers_{sel_loc}_{sel_item}_{date.today()}.pdf",
-            mime="application/pdf",
-            type="secondary",
-            key=f"{key_prefix}_pdf_btn"
-        )
-    with dl_c2:
-        st.download_button(
-            "📥 تحميل أذونات الصرف المفلترة (Excel / CSV)",
-            data=df_app_export.to_csv(index=False).encode("utf-8-sig"),
-            file_name=f"approved_transfers_{sel_loc}_{sel_item}_{date.today()}.csv",
-            mime="text/csv",
-            type="primary",
-            key=f"{key_prefix}_csv_btn"
-        )
 
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    app_widths = [1.5, 1.3, 1.1, 1.5, 1.1, 1.1, 1.4]
-    app_headers = ["صرف إلى", "الصنف", "الشركة", "الكمية المعتمدة", "رقم التشغيلة", "الصلاحية", "تنفيذ الصرف"]
+    app_widths = [1.3, 1.2, 1.1, 0.9, 1.4, 1.2, 1.0, 1.3]
+    app_headers = [
+        "المخزن الفرعي",
+        "الصنف",
+        "الشركة المصنعة",
+        "كود الجهاز",
+        "الكمية المعتمدة",
+        "رقم التشغيلة (Lot Number)",
+        "الصلاحية",
+        "تنفيذ الصرف"
+    ]
     a_hdr_cols = st.columns(app_widths)
     for idx, h_t in enumerate(app_headers):
         with a_hdr_cols[idx]:
@@ -861,6 +847,11 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
     for req in filtered_approved:
         sub_u = "اختبار" if req["items"].get("sub_unit_name") == "تست" else (req["items"].get("sub_unit_name") or "اختبار")
         qty_disp = f"{req['kits_requested']} {req['items']['unit_name']} ({req['tests_requested']} {sub_u})"
+        b_obj = req.get("batches") or {}
+        m_name = b_obj.get("manufacturer_name") or "-"
+        d_code = b_obj.get("device_code") or "-"
+        lot_n = b_obj.get("lot_number") or "-"
+        exp_d = b_obj.get("expiry_date") or "-"
 
         r_cols = st.columns(app_widths)
         with r_cols[0]:
@@ -868,26 +859,57 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
         with r_cols[1]:
             st.markdown(f"<div class='tbl-row-cell'>{req['items']['name']}</div>", unsafe_allow_html=True)
         with r_cols[2]:
-            st.markdown(f"<div class='tbl-row-cell'>{req['suppliers']['name']}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='tbl-row-cell'>{m_name}</div>", unsafe_allow_html=True)
         with r_cols[3]:
-            st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7;'>{qty_disp}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='tbl-row-cell'>{d_code}</div>", unsafe_allow_html=True)
         with r_cols[4]:
-            st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{req['batches']['lot_number']}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7;'>{qty_disp}</div>", unsafe_allow_html=True)
         with r_cols[5]:
-            st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{req['batches']['expiry_date']}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{lot_n}</div>", unsafe_allow_html=True)
         with r_cols[6]:
-            if st.button("✅ موافقة وصرف", key=f"{key_prefix}_iss_{req['id']}", type="primary"):
+            st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{exp_d}</div>", unsafe_allow_html=True)
+        with r_cols[7]:
+            if st.button("صرف من المخزن", key=f"{key_prefix}_iss_{req['id']}", type="primary", use_container_width=True):
                 if issue_transfer_request_by_id(int(req["id"]), user):
                     st.success("🎉 تم الصرف وخصم الكمية من المخزن الرئيسي وترحيلها بنجاح!")
                     st.rerun()
 
     if len(filtered_approved) > 1:
         st.markdown("<br>", unsafe_allow_html=True)
-        if st.button(f"✅ موافقة وصرف All ({len(filtered_approved)} طلب مفلتر)", type="primary", key=f"{key_prefix}_iss_all"):
-            for req in filtered_approved:
-                issue_transfer_request_by_id(int(req["id"]), user)
-            st.success(f"🎉 تم تنفيذ وصرف {len(filtered_approved)} طلب بنجاح!")
-            st.rerun()
+        _, all_mid, _ = st.columns([1.5, 1.5, 1.5])
+        with all_mid:
+            if st.button(f"صرف من المخزن ({len(filtered_approved)} طلب)", type="primary", key=f"{key_prefix}_iss_all", use_container_width=True):
+                for req in filtered_approved:
+                    issue_transfer_request_by_id(int(req["id"]), user)
+                st.success(f"🎉 تم تنفيذ وصرف {len(filtered_approved)} طلب بنجاح!")
+                st.rerun()
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    _, dl_c1, dl_c2, _ = st.columns([1.6, 1.3, 1.3, 1.6], gap="small")
+    with dl_c1:
+        st.download_button(
+            "إذن الصرف (PDF)",
+            data=generate_pdf_report(
+                df_app_export,
+                "أذونات الصرف المعتمدة للطباعة",
+                f"الجهة: {sel_loc} | الصنف: {sel_item} | التاريخ: {date.today()}"
+            ),
+            file_name=f"approved_transfers_{sel_loc}_{sel_item}_{date.today()}.pdf",
+            mime="application/pdf",
+            type="secondary",
+            key=f"{key_prefix}_pdf_btn",
+            use_container_width=True
+        )
+    with dl_c2:
+        st.download_button(
+            "إذن الصرف (Excel)",
+            data=df_app_export.to_csv(index=False).encode("utf-8-sig"),
+            file_name=f"approved_transfers_{sel_loc}_{sel_item}_{date.today()}.csv",
+            mime="text/csv",
+            type="primary",
+            key=f"{key_prefix}_csv_btn",
+            use_container_width=True
+        )
 
 # =========================================================================
 # نظام تسجيل الدخول
@@ -2996,7 +3018,6 @@ elif selected_page == "📦 صرف من المخزن الرئيسي":
     """, unsafe_allow_html=True)
     with st.container(border=True):
         st.markdown('<span class="mi-box-marker"></span>', unsafe_allow_html=True)
-        st.markdown('<div class="mi-main-badge-right"><span>📦 صرف من المخزن الرئيسي</span></div>', unsafe_allow_html=True)
         render_approved_requests_storekeeper_view(key_prefix="sk_main_app")
 
 # =========================================================================
