@@ -846,7 +846,7 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
 
     for req in filtered_approved:
         sub_u = "اختبار" if req["items"].get("sub_unit_name") == "تست" else (req["items"].get("sub_unit_name") or "اختبار")
-        qty_disp = f"{req['kits_requested']} {req['items']['unit_name']} ({req['tests_requested']} {sub_u})"
+        qty_disp = f"{fmt_num_exact(float(req['kits_requested'] or 0))} {req['items']['unit_name']} ({fmt_num_exact(float(req['tests_requested'] or 0))} {sub_u})"
         b_obj = req.get("batches") or {}
         m_name = b_obj.get("manufacturer_name") or "-"
         d_code = b_obj.get("device_code") or "-"
@@ -3329,7 +3329,7 @@ elif selected_page == "🔄 أذونات الصرف":
             rate_res = supabase.table("location_consumption_rates").select("monthly_tests_rate").eq("location_id", target_loc_id).eq("item_id", int(sel_item["id"])).execute()
             unit_monthly_rate = float(rate_res.data[0]["monthly_tests_rate"]) if rate_res.data else 0.0
 
-            avail_batches = supabase.table("inventory").select("*, batches!inner(*)").eq("location_id", 1).eq("batches.item_id", int(sel_item["id"])).eq("batches.supplier_id", int(sel_sup["id"])).gt("kits_available", 0).execute()
+            avail_batches = supabase.table("inventory").select("*, batches!inner(*)").eq("location_id", 1).eq("batches.item_id", int(sel_item["id"])).eq("batches.supplier_id", int(sel_sup["id"])).gt("tests_available", 0).execute()
             matching_batches = avail_batches.data or []
 
             if sel_manuf_clean:
@@ -3343,42 +3343,47 @@ elif selected_page == "🔄 أذونات الصرف":
 
             if matching_batches:
                 sorted_batches = sorted(matching_batches, key=lambda x: x["batches"]["expiry_date"])
-                avg_tpk = float(sorted_batches[0]["batches"].get("tests_per_kit") or 1)
-                if unit_monthly_rate > 0 and avg_tpk > 0:
-                    needed_kits_exact = max(1, int(round((unit_monthly_rate * float(months_needed)) / avg_tpk)))
+                if unit_monthly_rate > 0:
+                    needed_tests_exact = max(1.0, round(unit_monthly_rate * float(months_needed), 2))
                 else:
-                    needed_kits_exact = 1
+                    needed_tests_exact = 1.0
 
-                reserved_by_batch = {}
+                reserved_tests_by_batch = {}
                 for d_tr in st.session_state.draft_transfer_items:
                     bid_key = int(d_tr["batch_id"])
-                    reserved_by_batch[bid_key] = reserved_by_batch.get(bid_key, 0) + int(d_tr["kits_requested"])
+                    reserved_tests_by_batch[bid_key] = reserved_tests_by_batch.get(bid_key, 0.0) + float(d_tr["tests_requested"])
 
+                # عرض المطلوب بالاختبارات/القطع وما يعادله بالعلب
+                ref_tpk = float(sorted_batches[0]["batches"].get("tests_per_kit") or 1.0)
+                needed_kits_equiv = round(needed_tests_exact / ref_tpk, 4) if ref_tpk > 0 else 0.0
                 st.markdown(
-                    f'<div class="tr-need-pill">📦 المطلوب لتغطية {months_needed:g} شهر: {needed_kits_exact:,} {sel_item["unit_name"]}</div>',
+                    f'<div class="tr-need-pill">📦 المطلوب لتغطية {months_needed:g} شهر: {fmt_num_exact(needed_tests_exact)} {sub_u} ({fmt_num_exact(needed_kits_equiv)} {sel_item["unit_name"]})</div>',
                     unsafe_allow_html=True
                 )
 
-                remaining_to_fill = needed_kits_exact
+                remaining_tests_to_fill = needed_tests_exact
                 batch_alloc_rows = []
                 fefo_tbl_rows = []
-                total_auto_kits = 0
+                total_auto_tests = 0.0
+                total_auto_kits = 0.0
 
                 for b_row in sorted_batches:
-                    if remaining_to_fill <= 0:
+                    if remaining_tests_to_fill <= 0:
                         break
                     b_obj = b_row["batches"]
                     bid = int(b_obj["id"])
                     lot_n = str(b_obj["lot_number"])
                     exp_d = str(b_obj["expiry_date"])
-                    tpk_b = int(float(b_obj.get("tests_per_kit") or 1))
-                    avail_k = max(0, int(float(b_row.get("kits_available") or 0)) - reserved_by_batch.get(bid, 0))
-                    if avail_k <= 0:
+                    tpk_b = float(b_obj.get("tests_per_kit") or 1.0)
+                    avail_t = max(0.0, float(b_row.get("tests_available") or 0.0) - reserved_tests_by_batch.get(bid, 0.0))
+                    if avail_t <= 0:
                         continue
 
-                    take_k = min(avail_k, remaining_to_fill)
-                    remaining_to_fill = max(0, remaining_to_fill - take_k)
-                    total_auto_kits += int(take_k)
+                    take_t = min(avail_t, remaining_tests_to_fill)
+                    take_k = round(take_t / tpk_b, 4) if tpk_b > 0 else 0.0
+                    remaining_tests_to_fill = max(0.0, remaining_tests_to_fill - take_t)
+                    total_auto_tests += float(take_t)
+                    total_auto_kits += float(take_k)
 
                     batch_alloc_rows.append({
                         "to_location_id": int(target_loc_id),
@@ -3395,40 +3400,40 @@ elif selected_page == "🔄 أذونات الصرف":
                         "lot_number": lot_n,
                         "expiry_date": exp_d,
                         "months_requested": float(months_needed),
-                        "kits_requested": int(take_k),
-                        "tests_requested": int(take_k * tpk_b)
+                        "kits_requested": float(take_k),
+                        "tests_requested": float(take_t)
                     })
                     fefo_tbl_rows.append([
                         (lot_n, "font-weight:800; direction:ltr;"),
                         (exp_d, "font-weight:800; direction:ltr;"),
-                        (f"{int(take_k):,}", "color:#0e4d92; font-weight:900;")
+                        (f"{fmt_num_exact(take_k)} {sel_item['unit_name']} ({fmt_num_exact(take_t)} {sub_u})", "color:#0e4d92; font-weight:900;")
                     ])
 
                 if fefo_tbl_rows:
                     render_styled_table(
-                        ["رقم التشغيلة (Lot Number)", "الصلاحية", f"المطلوب ({sel_item['unit_name']})"],
+                        ["رقم التشغيلة (Lot Number)", "الصلاحية", f"المطلوب ({sel_item['unit_name']} / {sub_u})"],
                         fefo_tbl_rows
                     )
 
-                shortage_kits = max(0, needed_kits_exact - total_auto_kits)
-                if shortage_kits > 0:
+                shortage_tests = max(0.0, round(needed_tests_exact - total_auto_tests, 2))
+                if shortage_tests > 0:
                     st.markdown(
-                        f'<div class="tr-alert-box tr-alert-warn">⚠️ لم يكتمل المطلوب بعد: المتوفر لتغطية المدة {total_auto_kits:,} {sel_item["unit_name"]} ومتبقي {shortage_kits:,} {sel_item["unit_name"]}.</div>',
+                        f'<div class="tr-alert-box tr-alert-warn">⚠️ لم يكتمل المطلوب بعد: المتوفر لتغطية المدة {fmt_num_exact(total_auto_tests)} {sub_u} ({fmt_num_exact(total_auto_kits)} {sel_item["unit_name"]}) ومتبقي {fmt_num_exact(shortage_tests)} {sub_u}.</div>',
                         unsafe_allow_html=True
                     )
                 else:
                     st.markdown(
-                        f'<div class="tr-alert-box tr-alert-ok">✅ تم استيفاء كامل المطلوب ({total_auto_kits:,} {sel_item["unit_name"]}) لتغطية {months_needed:g} شهر.</div>',
+                        f'<div class="tr-alert-box tr-alert-ok">✅ تم استيفاء كامل المطلوب ({fmt_num_exact(total_auto_tests)} {sub_u} = {fmt_num_exact(total_auto_kits)} {sel_item["unit_name"]}) لتغطية {months_needed:g} شهر.</div>',
                         unsafe_allow_html=True
                     )
 
                 _, add_tr_mid, _ = st.columns([1.8, 1.2, 1.8], gap="small")
                 with add_tr_mid:
                     if st.button("➕ إضافة صنف إلى الطلبية", type="primary", key="push_tr_line_btn", use_container_width=True):
-                        if total_auto_kits <= 0 or not batch_alloc_rows:
+                        if total_auto_tests <= 0 or not batch_alloc_rows:
                             st.error("❌ لا توجد كميات متاحة لإضافتها إلى الطلبية.")
-                        elif total_auto_kits > needed_kits_exact:
-                            st.error(f"❌ لا يمكن إضافة زيادة عن الحاجة ({needed_kits_exact} {sel_item['unit_name']}).")
+                        elif total_auto_tests > needed_tests_exact + 1e-6:
+                            st.error(f"❌ لا يمكن إضافة زيادة عن الحاجة ({fmt_num_exact(needed_tests_exact)} {sub_u}).")
                         else:
                             st.session_state.draft_transfer_items.extend(batch_alloc_rows)
                             st.rerun()
@@ -3444,7 +3449,7 @@ elif selected_page == "🔄 أذونات الصرف":
 
             tr_tbl_rows = []
             for idx_t, t_row in enumerate(draft_tr_list, start=1):
-                qty_full = f"{t_row['kits_requested']} {t_row['unit_name']} ({t_row['tests_requested']} {t_row['sub_unit_name']})"
+                qty_full = f"{fmt_num_exact(t_row['kits_requested'])} {t_row['unit_name']} ({fmt_num_exact(t_row['tests_requested'])} {t_row['sub_unit_name']})"
                 tr_tbl_rows.append([
                     str(idx_t),
                     (t_row["to_location_name"], "color:#0e4d92; font-weight:800;"),
@@ -3468,7 +3473,7 @@ elif selected_page == "🔄 أذونات الصرف":
                 del_t_idx = st.selectbox(
                     "اختر صنفاً لحذفه من الطلبية قبل الإرسال (اختياري):",
                     range(len(draft_tr_list)),
-                    format_func=lambda i: f"#{i+1}: {draft_tr_list[i]['item_name']} ({draft_tr_list[i]['kits_requested']} {draft_tr_list[i]['unit_name']}) — {draft_tr_list[i]['to_location_name']}",
+                    format_func=lambda i: f"#{i+1}: {draft_tr_list[i]['item_name']} ({fmt_num_exact(draft_tr_list[i]['kits_requested'])} {draft_tr_list[i]['unit_name']} / {fmt_num_exact(draft_tr_list[i]['tests_requested'])} {draft_tr_list[i]['sub_unit_name']}) — {draft_tr_list[i]['to_location_name']}",
                     label_visibility="collapsed",
                     key="del_draft_tr_sel"
                 )
@@ -3483,6 +3488,10 @@ elif selected_page == "🔄 أذونات الصرف":
                 if st.button("اعتماد الطلبية", type="primary", key="commit_full_transfer_btn", use_container_width=True):
                     batch_ref_code = datetime.now().strftime("ORD-%Y%m%d-%H%M%S")
                     for t_item in draft_tr_list:
+                        def _safe_tr_num(val):
+                            fv = float(val)
+                            return int(round(fv)) if abs(fv - round(fv)) < 1e-9 else fv
+
                         supabase.table("transfer_requests").insert({
                             "from_location_id": 1,
                             "to_location_id": int(t_item["to_location_id"]),
@@ -3490,8 +3499,8 @@ elif selected_page == "🔄 أذونات الصرف":
                             "supplier_id": int(t_item["supplier_id"]),
                             "batch_id": int(t_item["batch_id"]),
                             "months_requested": float(t_item["months_requested"]),
-                            "kits_requested": int(t_item["kits_requested"]),
-                            "tests_requested": int(t_item["tests_requested"]),
+                            "kits_requested": _safe_tr_num(t_item["kits_requested"]),
+                            "tests_requested": _safe_tr_num(t_item["tests_requested"]),
                             "status": "pending_gm",
                             "requested_by": user["id"]
                         }).execute()
@@ -3596,7 +3605,7 @@ elif selected_page == "✍️ الموافقات":
                 cur_tests = int(cur_sub_stock["tests"])
                 cur_stock_txt = f"{cur_kits} {req['items']['unit_name']} ({cur_tests} {sub_u})" if cur_tests > 0 else "صفر"
 
-                qty_txt = f"{req['kits_requested']} {req['items']['unit_name']} ({int(req_tests)} {sub_u})"
+                qty_txt = f"{fmt_num_exact(float(req['kits_requested'] or 0))} {req['items']['unit_name']} ({fmt_num_exact(req_tests)} {sub_u})"
                 b_m = (req.get("batches") or {}).get("manufacturer_name") or "-"
                 b_d = (req.get("batches") or {}).get("device_code") or "-"
                 md_txt = f"{b_m} ({b_d})" if (b_m != "-" or b_d != "-") else "-"
