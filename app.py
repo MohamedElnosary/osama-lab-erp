@@ -2482,7 +2482,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
             with r2_c3:
                 lot_number = st.text_input("رقم التشغيلة (Lot Number)", key="add_inv_lot")
             with r2_c4:
-                expiry_date = st.date_input("تاريخ الصلاحية", min_value=date.today(), key="add_inv_exp")
+                expiry_date = st.date_input("تاريخ الصلاحية", value=date.today(), key="add_inv_exp")
 
             total_tests_line = int(kits_qty) * int(tests_per_kit)
             unit_price_line = (float(kit_price_before_tax) / float(tests_per_kit)) if int(tests_per_kit) > 0 else 0.0
