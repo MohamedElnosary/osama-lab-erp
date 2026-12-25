@@ -2454,7 +2454,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                 selected_item = items_df[items_df["name"] == item_choice].iloc[0]
                 sub_u = "اختبار" if selected_item["sub_unit_name"] == "تست" else selected_item["sub_unit_name"]
             with r1_c2:
-                kits_qty = st.number_input(f"الكمية الواردة (عدد الـ {selected_item['unit_name']})", min_value=1, step=1, key="add_inv_kits")
+                kits_qty = st.number_input(f"الكمية الواردة (عدد الـ {selected_item['unit_name']})", min_value=0.01, value=1.0, step=0.25, format="%.2f", key="add_inv_kits")
             with r1_c3:
                 item_allocs = alloc_df[alloc_df["item_id"] == int(selected_item["id"])] if not alloc_df.empty else pd.DataFrame()
                 m_suggestions = sorted(list({str(x) for x in item_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
@@ -2484,12 +2484,12 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
             with r2_c4:
                 expiry_date = st.date_input("تاريخ الصلاحية", value=date.today(), key="add_inv_exp")
 
-            total_tests_line = int(kits_qty) * int(tests_per_kit)
+            total_tests_line = round(float(kits_qty) * float(tests_per_kit), 2)
             unit_price_line = (float(kit_price_before_tax) / float(tests_per_kit)) if int(tests_per_kit) > 0 else 0.0
             line_subtotal = float(kits_qty) * float(kit_price_before_tax)
 
             st.caption(
-                f"إجمالي البنود في هذا السطر: **{total_tests_line:,}** {sub_u} | "
+                f"إجمالي البنود في هذا السطر: **{fmt_num_exact(total_tests_line)}** {sub_u} | "
                 f"سعر الـ ({sub_u}) التقديري: **{unit_price_line:,.2f} ج.م** | "
                 f"إجمالي البند (قبل الضريبة): **{line_subtotal:,.2f} ج.م**"
             )
@@ -2511,9 +2511,9 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                             "device_code": device_code.strip(),
                             "lot_number": lot_number.strip(),
                             "expiry_date": str(expiry_date),
-                            "kits_qty": int(kits_qty),
+                            "kits_qty": float(kits_qty),
                             "tests_per_kit": int(tests_per_kit),
-                            "total_tests": int(total_tests_line),
+                            "total_tests": float(total_tests_line),
                             "kit_price": float(kit_price_before_tax),
                             "unit_price_per_test": float(unit_price_line),
                             "line_subtotal": float(line_subtotal)
@@ -2542,7 +2542,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                         d_row["device_code"] or "-",
                         d_row["lot_number"],
                         d_row["expiry_date"],
-                        f"{d_row['kits_qty']} {d_row['unit_name']}",
+                        f"{fmt_num_exact(d_row['kits_qty'])} {d_row['unit_name']}",
                         f"{d_row['kit_price']:,.2f} ج.م",
                         (f"{d_row['line_subtotal']:,.2f} ج.م", "color:#0284c7; font-weight:800;")
                     ])
@@ -2554,7 +2554,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                 del_d_idx = st.selectbox(
                     "حذف بند من القائمة المؤقتة (اختياري):",
                     range(len(draft_list)),
-                    format_func=lambda i: f"بند #{i+1}: {draft_list[i]['item_name']} ({draft_list[i]['kits_qty']} {draft_list[i]['unit_name']})",
+                    format_func=lambda i: f"بند #{i+1}: {draft_list[i]['item_name']} ({fmt_num_exact(draft_list[i]['kits_qty'])} {draft_list[i]['unit_name']})",
                     key="del_draft_line_sel"
                 )
                 if st.button("➖ حذف البند المختار", key="del_draft_line_btn"):
@@ -2603,7 +2603,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                             "tests_per_kit": int(d_item["tests_per_kit"]),
                             "unit_price_per_test": float(d_item["unit_price_per_test"]),
                             "kit_price": float(d_item["kit_price"]),
-                            "initial_kits": int(d_item["kits_qty"]),
+                            "initial_kits": float(d_item["kits_qty"]),
                             "received_date": str(rec_date),
                             "created_by": int(user["id"])
                         }
