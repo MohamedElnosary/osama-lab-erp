@@ -783,6 +783,40 @@ def issue_transfer_request_by_id(req_id: int, actor: dict):
     )
     return True
 
+def reject_approved_request_by_id(req_id: int, actor: dict):
+    req_rows = (
+        supabase.table("transfer_requests")
+        .select("*, locations!transfer_requests_to_location_id_fkey(name), items(name, unit_name), batches(lot_number)")
+        .eq("id", int(req_id))
+        .execute()
+        .data
+        or []
+    )
+    if not req_rows:
+        return False
+    req = req_rows[0]
+    if req.get("status") != "approved_ready_to_issue":
+        return False
+
+    supabase.table("transfer_requests").update({
+        "status": "rejected",
+        "rejected_by": int(actor["id"]),
+        "rejected_at": datetime.now().isoformat()
+    }).eq("id", int(req_id)).execute()
+
+    to_loc_n = req["locations"]["name"] if req.get("locations") else str(req["to_location_id"])
+    it_n = req["items"]["name"] if req.get("items") else str(req["item_id"])
+    u_n = req["items"]["unit_name"] if req.get("items") else "علبة"
+    lot_n = req["batches"]["lot_number"] if req.get("batches") else "-"
+    log_user_action(
+        actor,
+        "Reject إذن صرف معتمد",
+        "صرف من المخزن الرئيسي",
+        f"رفض (Reject) إذن صرف معتمد #{req['id']} لصنف ({it_n}) تشغيلة ({lot_n}) كمية ({fmt_num_exact(float(req['kits_requested'] or 0))} {u_n}) وإعادته للمخزن دون صرف",
+        to_loc_n
+    )
+    return True
+
 def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
     approved_res = supabase.table("transfer_requests").select(
         "*, locations!transfer_requests_to_location_id_fkey(name), items(name, variant, unit_name, sub_unit_name), suppliers(name), batches(lot_number, expiry_date, tests_per_kit, manufacturer_name, device_code)"
@@ -811,6 +845,8 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
         st.warning("لا توجد طلبات مطابقة للفلاتر المختارة.")
         return
 
+    can_reject_approved = (user.get("role") == "general_manager")
+
     export_rows = []
     for req in filtered_approved:
         sub_u = "اختبار" if req["items"].get("sub_unit_name") == "تست" else (req["items"].get("sub_unit_name") or "اختبار")
@@ -828,7 +864,7 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    app_widths = [1.3, 1.2, 1.1, 0.9, 1.4, 1.2, 1.0, 1.3]
+    app_widths = [1.3, 1.2, 1.1, 0.9, 1.4, 1.2, 1.0, 1.8 if can_reject_approved else 1.3]
     app_headers = [
         "المخزن الفرعي",
         "الصنف",
@@ -869,10 +905,26 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
         with r_cols[6]:
             st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{exp_d}</div>", unsafe_allow_html=True)
         with r_cols[7]:
-            if st.button("صرف من المخزن", key=f"{key_prefix}_iss_{req['id']}", type="primary", use_container_width=True):
-                if issue_transfer_request_by_id(int(req["id"]), user):
-                    st.success("🎉 تم الصرف وخصم الكمية من المخزن الرئيسي وترحيلها بنجاح!")
-                    st.rerun()
+            if can_reject_approved:
+                b_iss, b_rej = st.columns([1.2, 1.0], gap="small")
+                with b_iss:
+                    if st.button("صرف من المخزن", key=f"{key_prefix}_iss_{req['id']}", type="primary", use_container_width=True):
+                        if issue_transfer_request_by_id(int(req["id"]), user):
+                            st.success("🎉 تم الصرف وخصم الكمية من المخزن الرئيسي وترحيلها بنجاح!")
+                            st.rerun()
+                with b_rej:
+                    if st.button("Reject", key=f"{key_prefix}_rej_{req['id']}", use_container_width=True):
+                        try:
+                            reject_approved_request_by_id(int(req["id"]), user)
+                        except Exception:
+                            supabase.table("transfer_requests").update({"status": "rejected"}).eq("id", int(req["id"])).execute()
+                        st.warning("↩️ تم Reject الإذن وإرجاعه للمخزن دون صرف.")
+                        st.rerun()
+            else:
+                if st.button("صرف من المخزن", key=f"{key_prefix}_iss_{req['id']}", type="primary", use_container_width=True):
+                    if issue_transfer_request_by_id(int(req["id"]), user):
+                        st.success("🎉 تم الصرف وخصم الكمية من المخزن الرئيسي وترحيلها بنجاح!")
+                        st.rerun()
 
     if len(filtered_approved) > 1:
         st.markdown("<br>", unsafe_allow_html=True)
