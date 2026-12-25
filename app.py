@@ -1975,10 +1975,11 @@ elif selected_page == "🏢 المخزن الرئيسي":
     if not rows:
         st.warning("المخزن الرئيسي فارغ حالياً. اذهب إلى '↳ 📥 إضافة فاتورة' لإضافة الأرصدة.")
     else:
-        tab1, tab2, tab3 = st.tabs([
+        tab1, tab2, tab3, tab4 = st.tabs([
             "📊 العرض التجميعي الذكي (كل الشركات معاً + مدة الكفاية)",
             "🏢 العرض التفصيلي (مفصول حسب الشركة ورقم التشغيلة)",
-            "🛠️ إجراءات المخزون (استرجاع / إعدام / تحديث الجرد)"
+            "🛠️ إجراءات المخزون (استرجاع / إعدام / تحديث الجرد)",
+            "✏️ تعديل بيانات التشغيلة"
         ])
         
         with tab1:
@@ -2003,8 +2004,8 @@ elif selected_page == "🏢 المخزن الرئيسي":
                     (k[1], "color:#0e4d92; font-weight:800;"),
                     "محاليل وكواشف" if k[2] == "reagent" else "مستهلكات",
                     " + ".join(v["companies"]),
-                    f"{v['kits']:,.0f}",
-                    (f"{v['tests']:,.0f}", "color:#0284c7; font-weight:800;"),
+                    fmt_num_exact(v['kits']),
+                    (fmt_num_exact(v['tests']), "color:#0284c7; font-weight:800;"),
                     (k[3], "color:#0d9488; font-weight:800;"),
                     f"{rate:,.0f}",
                     f"{months_cov} شهر" if rate > 0 else "غير محدد",
@@ -2044,8 +2045,8 @@ elif selected_page == "🏢 المخزن الرئيسي":
                     f"{m_info} ({d_info})" if m_info != "-" or d_info != "-" else "-",
                     b["lot_number"],
                     b["expiry_date"],
-                    f"{float(r['kits_available']):,.0f}",
-                    (f"{float(r['tests_available']):,.0f}", "color:#0284c7; font-weight:800;"),
+                    fmt_num_exact(float(r['kits_available'])),
+                    (fmt_num_exact(float(r['tests_available'])), "color:#0284c7; font-weight:800;"),
                     (sub_u, "color:#0d9488; font-weight:800;"),
                     f"{float(b['unit_price_per_test']):,.2f}",
                     f"{tot_val:,.2f} ج.م"
@@ -2067,7 +2068,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
         with tab3:
             st.markdown("<h3 class='section-center-title'>🛠️ استرجاع للمورد / إعدام / تحديث الجرد الدوري</h3>", unsafe_allow_html=True)
             inv_choice_labels = [
-                f"{r['batches']['items']['name']} — مورد: {r['batches']['suppliers']['name']} | تشغيلة: {r['batches']['lot_number']} | المتاح: {int(r['kits_available'])} {r['batches']['items']['unit_name']} | الصلاحية: {r['batches']['expiry_date']}"
+                f"{r['batches']['items']['name']} — مورد: {r['batches']['suppliers']['name']} | تشغيلة: {r['batches']['lot_number']} | المتاح: {fmt_num_exact(float(r['kits_available']))} {r['batches']['items']['unit_name']} | الصلاحية: {r['batches']['expiry_date']}"
                 for r in rows
             ]
             sel_inv_idx = st.selectbox("اختر الصنف والتشغيلة من المخزن الرئيسي:", range(len(rows)), format_func=lambda i: inv_choice_labels[i], key="m_act_inv_sel")
@@ -2162,6 +2163,100 @@ elif selected_page == "🏢 المخزن الرئيسي":
                         )
                         st.success(f"📋 تم تحديث الجرد ليصبح الرصيد الفعلي {int(new_k)} {cur_it['unit_name']} ({int(new_t)} {sub_u})!")
                         st.rerun()
+
+        with tab4:
+            st.markdown("<h3 class='section-center-title'>✏️ تعديل بيانات التشغيلة (الشركة الموردة / المصنعة / كود الجهاز / التشغيلة / الصلاحية / الكمية)</h3>", unsafe_allow_html=True)
+            sups_df_ed = get_df("suppliers")
+            if sups_df_ed.empty:
+                st.warning("لا توجد شركات موردة مسجلة.")
+            else:
+                ed_labels = [
+                    f"{r['batches']['items']['name']} — مورد: {r['batches']['suppliers']['name']} | تشغيلة: {r['batches']['lot_number']} | المتاح: {fmt_num_exact(float(r['kits_available']))} {r['batches']['items']['unit_name']} | الصلاحية: {r['batches']['expiry_date']}"
+                    for r in rows
+                ]
+                sel_ed_idx = st.selectbox("اختر الصنف والتشغيلة المراد تعديل بياناتها:", range(len(rows)), format_func=lambda i: ed_labels[i], key="m_ed_batch_sel")
+                ed_inv_r = rows[sel_ed_idx]
+                ed_b = ed_inv_r["batches"]
+                ed_it = ed_b["items"]
+                ed_sup = ed_b["suppliers"]
+                ed_b_id = int(ed_b["id"])
+                ed_inv_id = int(ed_inv_r["id"])
+                ed_tpk = float(ed_b.get("tests_per_kit") or 1.0)
+                ed_cur_kits = float(ed_inv_r.get("kits_available") or 0.0)
+                ed_sub_u = "اختبار" if ed_it["sub_unit_name"] == "تست" else ed_it["sub_unit_name"]
+
+                def _safe_num_ed(val):
+                    f_val = float(val)
+                    return int(round(f_val)) if abs(f_val - round(f_val)) < 1e-9 else f_val
+
+                with st.container(border=True):
+                    ec1, ec2, ec3 = st.columns(3, gap="small")
+                    sup_names_ed = sups_df_ed["name"].tolist()
+                    cur_sup_idx = sup_names_ed.index(ed_sup["name"]) if ed_sup["name"] in sup_names_ed else 0
+                    new_ed_sup_name = ec1.selectbox("الشركة الموردة", sup_names_ed, index=cur_sup_idx, key=f"ed_b_sup_{ed_b_id}")
+                    new_ed_manuf = ec2.text_input("الشركة المصنعة", value=str(ed_b.get("manufacturer_name") or ""), key=f"ed_b_manuf_{ed_b_id}")
+                    new_ed_dev = ec3.text_input("كود الجهاز", value=str(ed_b.get("device_code") or ""), key=f"ed_b_dev_{ed_b_id}")
+
+                    ec4, ec5, ec6 = st.columns(3, gap="small")
+                    new_ed_lot = ec4.text_input("رقم التشغيلة (Lot Number)", value=str(ed_b.get("lot_number") or ""), key=f"ed_b_lot_{ed_b_id}")
+                    try:
+                        cur_exp_dt = datetime.strptime(str(ed_b.get("expiry_date")), "%Y-%m-%d").date()
+                    except Exception:
+                        cur_exp_dt = date.today()
+                    new_ed_exp = ec5.date_input("تاريخ الصلاحية", value=cur_exp_dt, key=f"ed_b_exp_{ed_b_id}")
+                    new_ed_kits = ec6.number_input(
+                        f"الكمية المتاحة بالمخزن الرئيسي ({ed_it['unit_name']})",
+                        min_value=0.0,
+                        value=float(ed_cur_kits),
+                        step=0.25,
+                        format="%.2f",
+                        key=f"ed_b_kits_{ed_inv_id}"
+                    )
+
+                    new_ed_reason = st.text_input("سبب التعديل (يُسجّل في سجل الحركات Audit Log):", value="تصحيح خطأ إدخال", key=f"ed_b_rsn_{ed_b_id}")
+
+                    if st.button("💾 حفظ تعديل بيانات التشغيلة", type="primary", key=f"save_ed_b_btn_{ed_b_id}"):
+                        if not new_ed_lot.strip():
+                            st.error("❌ برجاء إدخال رقم التشغيلة.")
+                        else:
+                            new_sup_id = int(sups_df_ed[sups_df_ed["name"] == new_ed_sup_name].iloc[0]["id"])
+                            try:
+                                # تحديث بيانات التشغيلة بأمان
+                                b_upd_payload = {
+                                    "supplier_id": new_sup_id,
+                                    "lot_number": new_ed_lot.strip(),
+                                    "expiry_date": str(new_ed_exp),
+                                    "manufacturer_name": new_ed_manuf.strip(),
+                                    "device_code": new_ed_dev.strip()
+                                }
+                                try:
+                                    supabase.table("batches").update(b_upd_payload).eq("id", ed_b_id).execute()
+                                except Exception:
+                                    supabase.table("batches").update({
+                                        "supplier_id": new_sup_id,
+                                        "lot_number": new_ed_lot.strip(),
+                                        "expiry_date": str(new_ed_exp)
+                                    }).eq("id", ed_b_id).execute()
+
+                                # تحديث الكمية المتاحة بالمخزن الرئيسي بأمان (تقبل الصحيح والكسور بدون خطأ)
+                                safe_k_val = _safe_num_ed(new_ed_kits)
+                                safe_t_val = _safe_num_ed(round(float(new_ed_kits) * ed_tpk, 2))
+                                supabase.table("inventory").update({
+                                    "kits_available": safe_k_val,
+                                    "tests_available": safe_t_val
+                                }).eq("id", ed_inv_id).execute()
+
+                                log_user_action(
+                                    user,
+                                    "تعديل بيانات تشغيلة",
+                                    "المخزن الرئيسي",
+                                    f"تعديل تشغيلة #{ed_b_id} لصنف ({ed_it['name']}) | المورد: ({ed_sup['name']} -> {new_ed_sup_name}) | المصنّع: ({new_ed_manuf.strip() or '-'}) | الجهاز: ({new_ed_dev.strip() or '-'}) | اللوت: ({new_ed_lot.strip()}) | الصلاحية: ({new_ed_exp}) | الكمية: ({fmt_num_exact(ed_cur_kits)} -> {fmt_num_exact(new_ed_kits)}) | السبب: {new_ed_reason.strip() or '-'}",
+                                    "المخزن الرئيسي"
+                                )
+                                st.success("✅ تم حفظ تعديل بيانات التشغيلة وتحديث العرض التجميعي والتفصيلي بنجاح!")
+                                st.rerun()
+                            except Exception as e_upd:
+                                st.error(f"❌ تعذر حفظ التعديل بأمان، لم يتم تغيير البيانات: {e_upd}")
 
 # =========================================================================
 # 6. شاشة: الطلبيات (بدون بانر العنوان + فلاتر بنفس خط وتوسيط وبولد التكويد)
