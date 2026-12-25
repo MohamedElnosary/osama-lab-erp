@@ -2594,16 +2594,24 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                         st.error("⚠️ تأكد من إنشاء جدول supplier_invoices في Supabase أولاً.")
                         st.stop()
 
+                    def _safe_db_num(val):
+                        f_val = float(val)
+                        return int(round(f_val)) if abs(f_val - round(f_val)) < 1e-9 else f_val
+
                     for d_item in draft_list:
+                        kits_db_val = _safe_db_num(d_item["kits_qty"])
+                        tpk_db_val = _safe_db_num(d_item["tests_per_kit"])
+                        tests_db_val = _safe_db_num(d_item["total_tests"])
+
                         b_payload = {
                             "item_id": int(d_item["item_id"]),
                             "supplier_id": int(selected_sup["id"]),
                             "lot_number": d_item["lot_number"],
                             "expiry_date": d_item["expiry_date"],
-                            "tests_per_kit": int(d_item["tests_per_kit"]),
+                            "tests_per_kit": tpk_db_val,
                             "unit_price_per_test": float(d_item["unit_price_per_test"]),
                             "kit_price": float(d_item["kit_price"]),
-                            "initial_kits": float(d_item["kits_qty"]),
+                            "initial_kits": kits_db_val,
                             "received_date": str(rec_date),
                             "created_by": int(user["id"])
                         }
@@ -2621,8 +2629,8 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                         supabase.table("inventory").insert({
                             "location_id": 1,
                             "batch_id": new_b_id,
-                            "kits_available": float(d_item["kits_qty"]),
-                            "tests_available": float(d_item["total_tests"])
+                            "kits_available": kits_db_val,
+                            "tests_available": tests_db_val
                         }).execute()
 
                     log_user_action(
