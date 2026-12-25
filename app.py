@@ -3395,9 +3395,35 @@ elif selected_page == "🔄 أذونات الصرف":
 
             if matching_batches:
                 sorted_batches = sorted(matching_batches, key=lambda x: x["batches"]["expiry_date"])
+
+                # البحث عن نسبة التوزيع (order_percentage) للشركة المصنعة / كود الجهاز / المورد
+                alloc_pct = 100.0
+                alloc_matched = False
+                if not item_allocs.empty:
+                    cand_allocs = item_allocs.copy()
+                    if sel_manuf_clean:
+                        by_m_al = cand_allocs[cand_allocs["manufacturer_name"].fillna("").astype(str).str.strip() == sel_manuf_clean]
+                        if not by_m_al.empty:
+                            cand_allocs = by_m_al
+                    if sel_dev_clean:
+                        by_d_al = cand_allocs[cand_allocs["device_code"].fillna("").astype(str).str.strip() == sel_dev_clean]
+                        if not by_d_al.empty:
+                            cand_allocs = by_d_al
+                    if "supplier_id" in cand_allocs.columns:
+                        by_s_al = cand_allocs[cand_allocs["supplier_id"] == int(sel_sup["id"])]
+                        if not by_s_al.empty:
+                            cand_allocs = by_s_al
+                    if not cand_allocs.empty and "order_percentage" in cand_allocs.columns:
+                        p_raw = cand_allocs.iloc[0].get("order_percentage")
+                        if p_raw is not None and str(p_raw) != "nan" and float(p_raw) > 0:
+                            alloc_pct = float(p_raw)
+                            alloc_matched = True
+
                 if unit_monthly_rate > 0:
-                    needed_tests_exact = max(1.0, round(unit_monthly_rate * float(months_needed), 2))
+                    total_monthly_need = round(unit_monthly_rate * float(months_needed), 2)
+                    needed_tests_exact = max(1.0, round(total_monthly_need * (alloc_pct / 100.0), 2))
                 else:
+                    total_monthly_need = 0.0
                     needed_tests_exact = 1.0
 
                 reserved_tests_by_batch = {}
@@ -3405,11 +3431,12 @@ elif selected_page == "🔄 أذونات الصرف":
                     bid_key = int(d_tr["batch_id"])
                     reserved_tests_by_batch[bid_key] = reserved_tests_by_batch.get(bid_key, 0.0) + float(d_tr["tests_requested"])
 
-                # عرض المطلوب بالاختبارات/القطع وما يعادله بالعلب
+                # عرض المطلوب بالاختبارات/القطع وما يعادله بالعلب مع توضيح النسبة إن وُجدت
                 ref_tpk = float(sorted_batches[0]["batches"].get("tests_per_kit") or 1.0)
                 needed_kits_equiv = round(needed_tests_exact / ref_tpk, 4) if ref_tpk > 0 else 0.0
+                pct_badge_txt = f" — بنسبة {alloc_pct:g}% من إجمالي {fmt_num_exact(total_monthly_need)} {sub_u}" if (alloc_matched and unit_monthly_rate > 0 and alloc_pct < 100.0) else ""
                 st.markdown(
-                    f'<div class="tr-need-pill">📦 المطلوب لتغطية {months_needed:g} شهر: {fmt_num_exact(needed_tests_exact)} {sub_u} ({fmt_num_exact(needed_kits_equiv)} {sel_item["unit_name"]})</div>',
+                    f'<div class="tr-need-pill">📦 المطلوب لتغطية {months_needed:g} شهر{pct_badge_txt}: {fmt_num_exact(needed_tests_exact)} {sub_u} ({fmt_num_exact(needed_kits_equiv)} {sel_item["unit_name"]})</div>',
                     unsafe_allow_html=True
                 )
 
