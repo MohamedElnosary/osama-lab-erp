@@ -3433,7 +3433,8 @@ elif selected_page == "🔄 أذونات الصرف":
 
                 # تطبيق قاعدة طريقة الصرف (قابل للتقسيم / وحدة كاملة فقط) في المقترح فقط دون المساس برصيد المخزن الرئيسي
                 import math
-                item_disp_mode = str(sel_item.get("dispensing_mode") or "splittable")
+                raw_tr_dm = sel_item.get("dispensing_mode")
+                item_disp_mode = str(raw_tr_dm).strip() if (raw_tr_dm is not None and str(raw_tr_dm).strip() in ["whole_unit", "splittable"]) else "whole_unit"
                 is_whole_unit_only = (item_disp_mode == "whole_unit")
                 ref_tpk = float(sorted_batches[0]["batches"].get("tests_per_kit") or 1.0)
                 needed_kits_raw = (needed_tests_exact / ref_tpk) if ref_tpk > 0 else 0.0
@@ -4355,8 +4356,8 @@ elif selected_page == "⚙️ التكويد":
             with ac5:
                 i_disp_mode = st.selectbox(
                     "طريقة الصرف",
-                    ["splittable", "whole_unit"],
-                    format_func=lambda x: "قابل للتقسيم" if x == "splittable" else "وحدة كاملة فقط",
+                    ["whole_unit", "splittable"],
+                    format_func=lambda x: "وحدة كاملة فقط" if x == "whole_unit" else "قابل للتقسيم",
                     key="new_i_disp_mode"
                 )
 
@@ -4415,6 +4416,7 @@ elif selected_page == "⚙️ التكويد":
                                 ins_res = supabase.table("items").insert({**item_ins_payload, "dispensing_mode": i_disp_mode}).execute()
                             except Exception:
                                 ins_res = supabase.table("items").insert(item_ins_payload).execute()
+                                st.warning("⚠️ تمت إضافة الصنف، لكن لم يتم حفظ (طريقة الصرف) لأن عمود `dispensing_mode` غير موجود في جدول `items` على Supabase.")
                             new_item_id = ins_res.data[0]["id"]
 
                             rates_payload = []
@@ -4477,14 +4479,15 @@ elif selected_page == "⚙️ التكويد":
                     cur_sub_val = "اختبار" if cur_item["sub_unit_name"] == "تست" else str(cur_item["sub_unit_name"])
                     new_i_sub = st.text_input("وحدة القياس الصغرى", value=cur_sub_val, key=f"upd_i_sub_{cur_item_id}")
                 with ec5:
-                    cur_dm_val = str(cur_item.get("dispensing_mode") or "splittable")
-                    dm_opts = ["splittable", "whole_unit"]
-                    cur_dm_idx = dm_opts.index(cur_dm_val) if cur_dm_val in dm_opts else 0
+                    raw_dm = cur_item.get("dispensing_mode")
+                    cur_dm_val = str(raw_dm) if (raw_dm is not None and str(raw_dm).strip() in ["whole_unit", "splittable"]) else "whole_unit"
+                    dm_opts = ["whole_unit", "splittable"]
+                    cur_dm_idx = dm_opts.index(cur_dm_val)
                     new_i_disp_mode = st.selectbox(
                         "طريقة الصرف",
                         dm_opts,
                         index=cur_dm_idx,
-                        format_func=lambda x: "قابل للتقسيم" if x == "splittable" else "وحدة كاملة فقط",
+                        format_func=lambda x: "وحدة كاملة فقط" if x == "whole_unit" else "قابل للتقسيم",
                         key=f"upd_i_disp_mode_{cur_item_id}"
                     )
 
@@ -4542,8 +4545,9 @@ elif selected_page == "⚙️ التكويد":
                                 }
                                 try:
                                     supabase.table("items").update({**upd_item_payload, "dispensing_mode": new_i_disp_mode}).eq("id", cur_item_id).execute()
-                                except Exception:
+                                except Exception as e_dm:
                                     supabase.table("items").update(upd_item_payload).eq("id", cur_item_id).execute()
+                                    st.warning("⚠️ تم حفظ باقي البيانات، لكن لم يتم حفظ (طريقة الصرف) لأن عمود `dispensing_mode` غير موجود في جدول `items` على Supabase. نفّذ أمر SQL الخاص بإضافته في SQL Editor.")
 
                                 supabase.table("location_consumption_rates").delete().eq("item_id", cur_item_id).execute()
                                 new_rates_rows = []
@@ -4586,10 +4590,13 @@ elif selected_page == "⚙️ التكويد":
                         if not m_loc.empty:
                             linked_names.append(f"{m_loc.iloc[0]['name']} ({fmt_num_exact(rr['monthly_tests_rate'])})")
                 sub_u_lbl = "اختبار" if it_row["sub_unit_name"] == "تست" else it_row["sub_unit_name"]
+                raw_dm_row = it_row.get("dispensing_mode")
+                dm_lbl = "قابل للتقسيم" if (raw_dm_row is not None and str(raw_dm_row).strip() == "splittable") else "وحدة كاملة فقط"
                 summary_items_list.append({
                     "الكود": iid,
                     "اسم الصنف": it_row["name"],
                     "التصنيف": "محاليل وكواشف" if it_row["category"] == "reagent" else "مستهلكات",
+                    "طريقة الصرف": dm_lbl,
                     "الوحدة الكبرى": it_row["unit_name"],
                     "الوحدة الصغرى": sub_u_lbl,
                     "المخازن الفرعية والوحدات (المعدل الشهري)": " | ".join(linked_names) if linked_names else "غير مربوط",
