@@ -2346,9 +2346,20 @@ elif selected_page == "↳ 🛒 الطلبيات":
         color: #000000 !important;
         margin-bottom: 5px !important;
     }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] p,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] label,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] span {
+        font-size: 12.5px !important;
+        white-space: nowrap !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] > div {
+        min-height: 38px !important;
+        padding-top: 2px !important;
+        padding-bottom: 2px !important;
+    }
     div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] span,
     div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] div {
-        font-size: 13px !important;
+        font-size: 12px !important;
         font-weight: 800 !important;
         color: #000000 !important;
         text-align: center !important;
@@ -2357,18 +2368,33 @@ elif selected_page == "↳ 🛒 الطلبيات":
     </style>
     """, unsafe_allow_html=True)
 
+    # تجهيز خيارات الفلاتر الستة لصف واحد متناسق
+    sup_filter_opts = ["الكل"] + (sorted(sups_df["name"].dropna().astype(str).unique().tolist()) if not sups_df.empty else [])
+    manuf_filter_opts = ["الكل"] + (sorted(list({
+        str(x).strip() for x in alloc_df["manufacturer_name"].dropna().tolist() if str(x).strip()
+    })) if (not alloc_df.empty and "manufacturer_name" in alloc_df.columns) else [])
+    dev_filter_opts = ["الكل"] + (sorted(list({
+        str(x).strip() for x in alloc_df["device_code"].dropna().tolist() if str(x).strip()
+    })) if (not alloc_df.empty and "device_code" in alloc_df.columns) else [])
+
     with st.container():
         st.markdown('<span class="ord-flt-marker"></span>', unsafe_allow_html=True)
-        f1, f2, f3 = st.columns(3, gap="small")
+        f1, f2, f3, f4, f5, f6 = st.columns(6, gap="small")
         with f1:
             sub_locs = locs_df[locs_df["location_type"] != "main"] if not locs_df.empty else pd.DataFrame()
             loc_options = ["الكل (إجمالي المعمل)"] + (sub_locs["name"].tolist() if not sub_locs.empty else [])
-            sel_order_loc = st.selectbox("🏥 تصفية حسب الوحدة أو الفرع", loc_options)
+            sel_order_loc = st.selectbox("🏥 الوحدة أو الفرع", loc_options, key="ord_flt_loc")
         with f2:
-            cat_filter = st.selectbox("📂 تصفية حسب التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"])
+            cat_filter = st.selectbox("📂 التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="ord_flt_cat")
         with f3:
             item_names_list = ["الكل"] + (sorted(items_df["name"].unique().tolist()) if not items_df.empty else [])
-            sel_order_item = st.selectbox("🧪 تصفية حسب الصنف أو الاختبار", item_names_list)
+            sel_order_item = st.selectbox("🧪 الصنف أو الاختبار", item_names_list, key="ord_flt_item")
+        with f4:
+            sel_order_sup = st.selectbox("🏢 المورد", sup_filter_opts, key="ord_flt_sup")
+        with f5:
+            sel_order_manuf = st.selectbox("🏭 الشركة المصنعة", manuf_filter_opts, key="ord_flt_manuf")
+        with f6:
+            sel_order_dev = st.selectbox("🖥️ كود الجهاز", dev_filter_opts, key="ord_flt_dev")
 
         months_cover = st.slider("📅 حدد عدد الشهور المطلوب تغطيتها في الطلبية:", min_value=1, max_value=12, value=3)
 
@@ -2425,6 +2451,12 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         d_code = str(al.get("device_code") or "-")
                         sup_n = sup_name_map.get(int(al["supplier_id"]), "-") if pd.notna(al.get("supplier_id")) else "-"
                         share_qty = round(deficit * (pct_val / 100.0), 1)
+                        if sel_order_sup != "الكل" and sup_n != sel_order_sup:
+                            continue
+                        if sel_order_manuf != "الكل" and m_name.strip() != sel_order_manuf:
+                            continue
+                        if sel_order_dev != "الكل" and d_code.strip() != sel_order_dev:
+                            continue
                         order_rows.append({
                             "الصنف": str(it["name"]),
                             "التصنيف": str(it_cat_ar),
@@ -2436,16 +2468,17 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             "الوحدة": str(unit_label)
                         })
                 else:
-                    order_rows.append({
-                        "الصنف": str(it["name"]),
-                        "التصنيف": str(it_cat_ar),
-                        "المورد": "-",
-                        "الشركة المصنعة": "-",
-                        "كود الجهاز": "-",
-                        "النسبة %": "100%",
-                        "الكمية المطلوبة (حسب النسبة)": float(deficit),
-                        "الوحدة": str(unit_label)
-                    })
+                    if sel_order_sup == "الكل" and sel_order_manuf == "الكل" and sel_order_dev == "الكل":
+                        order_rows.append({
+                            "الصنف": str(it["name"]),
+                            "التصنيف": str(it_cat_ar),
+                            "المورد": "-",
+                            "الشركة المصنعة": "-",
+                            "كود الجهاز": "-",
+                            "النسبة %": "100%",
+                            "الكمية المطلوبة (حسب النسبة)": float(deficit),
+                            "الوحدة": str(unit_label)
+                        })
     
     if order_rows:
         st.markdown("<br>", unsafe_allow_html=True)
