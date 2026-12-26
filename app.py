@@ -3971,7 +3971,11 @@ elif selected_page == "✍️ الموافقات":
                 cur_sub_stock = sub_stock_lookup.get((to_loc_id, it_id), {"kits": 0.0, "tests": 0.0})
                 cur_kits = int(cur_sub_stock["kits"])
                 cur_tests = int(cur_sub_stock["tests"])
-                cur_stock_txt = f"{cur_kits} {req['items']['unit_name']} ({cur_tests} {sub_u})" if cur_tests > 0 else "صفر"
+                if cur_tests > 0:
+                    cur_cov_txt = format_coverage_duration(cur_tests, unit_rate)
+                    cur_stock_txt = f"{cur_kits} {req['items']['unit_name']} ({cur_tests} {sub_u}) — يكفي {cur_cov_txt}"
+                else:
+                    cur_stock_txt = "صفر"
 
                 maj_req, min_req, _, _ = fmt_major_minor_units(req['kits_requested'], req_tests, req['items']['unit_name'], sub_u, (req.get("batches") or {}).get("tests_per_kit"))
                 b_m = (req.get("batches") or {}).get("manufacturer_name") or "-"
