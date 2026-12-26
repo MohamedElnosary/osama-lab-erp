@@ -4321,6 +4321,10 @@ elif selected_page == "⚙️ التكويد":
     .ctab-sups button::before { content: "🏢" !important; background: linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%) !important; }
     .ctab-locs button { background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%) !important; }
     .ctab-locs button::before { content: "🏥" !important; background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%) !important; }
+    .ctab-items-list button { background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%) !important; }
+    .ctab-items-list button::before { content: "📋" !important; background: linear-gradient(135deg, #dbeafe 0%, #93c5fd 100%) !important; }
+    .ctab-manuf-list button { background: linear-gradient(135deg, #ffffff 0%, #faf5ff 100%) !important; }
+    .ctab-manuf-list button::before { content: "📊" !important; background: linear-gradient(135deg, #f3e8ff 0%, #d8b4fe 100%) !important; }
     .ctab-active button {
         border-color: #0284c7 !important;
         border-bottom-color: #0e4d92 !important;
@@ -4329,9 +4333,9 @@ elif selected_page == "⚙️ التكويد":
     </style>
     """, unsafe_allow_html=True)
 
-    # أزرار التكويد الأربعة في الأعلى بنفس شكل كروت الشاشة الرئيسية
-    ct1, ct2, ct3, ct4 = st.columns(4, gap="small")
+    # أزرار التكويد (4 تبويبات للإدخال + 2 تبويب مستقل للجداول والفلاتر)
     cur_ctab = st.session_state.coding_active_tab
+    ct1, ct2, ct3, ct4 = st.columns(4, gap="small")
     with ct1:
         with st.container():
             st.markdown(f'<span class="coding-tab-marker ctab-items {"ctab-active" if cur_ctab == "items" else ""}"></span>', unsafe_allow_html=True)
@@ -4355,6 +4359,20 @@ elif selected_page == "⚙️ التكويد":
             st.markdown(f'<span class="coding-tab-marker ctab-locs {"ctab-active" if cur_ctab == "locs" else ""}"></span>', unsafe_allow_html=True)
             if st.button("المخازن الفرعية والوحدات", key="ctab_btn_locs", use_container_width=True):
                 st.session_state.coding_active_tab = "locs"
+                st.rerun()
+
+    ct5, ct6, _ct_sp1, _ct_sp2 = st.columns(4, gap="small")
+    with ct5:
+        with st.container():
+            st.markdown(f'<span class="coding-tab-marker ctab-items-list {"ctab-active" if cur_ctab == "items_list" else ""}"></span>', unsafe_allow_html=True)
+            if st.button("جدول الأصناف المكوّدة", key="ctab_btn_items_list", use_container_width=True):
+                st.session_state.coding_active_tab = "items_list"
+                st.rerun()
+    with ct6:
+        with st.container():
+            st.markdown(f'<span class="coding-tab-marker ctab-manuf-list {"ctab-active" if cur_ctab == "manuf_list" else ""}"></span>', unsafe_allow_html=True)
+            if st.button("جدول الشركات المصنعة والنسب", key="ctab_btn_manuf_list", use_container_width=True):
+                st.session_state.coding_active_tab = "manuf_list"
                 st.rerun()
 
     # =====================================================================
@@ -4605,31 +4623,7 @@ elif selected_page == "⚙️ التكويد":
                             st.success("🗑️ تم حذف الصنف بنجاح!")
                             st.rerun()
 
-            st.markdown("#### 📋 قائمة الأصناف والمخازن المرتبطة بها حالياً")
-            summary_items_list = []
-            for _, it_row in items_df.iterrows():
-                iid = int(it_row["id"])
-                linked_names = []
-                if not rates_df.empty and not sub_locs_df.empty:
-                    sub_r = rates_df[rates_df["item_id"] == iid]
-                    for _, rr in sub_r.iterrows():
-                        m_loc = sub_locs_df[sub_locs_df["id"] == rr["location_id"]]
-                        if not m_loc.empty:
-                            linked_names.append(f"{m_loc.iloc[0]['name']} ({fmt_num_exact(rr['monthly_tests_rate'])})")
-                sub_u_lbl = "اختبار" if it_row["sub_unit_name"] == "تست" else it_row["sub_unit_name"]
-                raw_dm_row = it_row.get("dispensing_mode")
-                dm_lbl = "قابل للتقسيم" if (raw_dm_row is not None and str(raw_dm_row).strip() == "splittable") else "وحدة كاملة فقط"
-                summary_items_list.append({
-                    "الكود": iid,
-                    "اسم الصنف": it_row["name"],
-                    "التصنيف": "محاليل وكواشف" if it_row["category"] == "reagent" else "مستهلكات",
-                    "طريقة الصرف": dm_lbl,
-                    "الوحدة الكبرى": it_row["unit_name"],
-                    "الوحدة الصغرى": sub_u_lbl,
-                    "المخازن الفرعية والوحدات (المعدل الشهري)": " | ".join(linked_names) if linked_names else "غير مربوط",
-                    "الإجمالي الشهري الكلي": float(it_row["monthly_consumption_rate"] or 0)
-                })
-            df_to_styled_table(pd.DataFrame(summary_items_list))
+            st.info("📋 يمكنك استعراض وتصفية جدول كل الأصناف المكوّدة من تبويب **جدول الأصناف المكوّدة** بالأعلى.")
 
     # =====================================================================
     # 13B. تبويب: الشركات المصنعة وكود الجهاز والنسب
@@ -4908,6 +4902,137 @@ elif selected_page == "⚙️ التكويد":
         disp_locs["location_type"] = disp_locs["location_type"].map(LOC_TYPE_LABELS)
         disp_locs.columns = ["الكود", "اسم المخزن / الوحدة", "النوع"]
         df_to_styled_table(disp_locs)
+
+    # =====================================================================
+    # 13E. تبويب مستقل: جدول الأصناف المكوّدة (3 فلاتر: الوحدة / التصنيف / طريقة الصرف)
+    # =====================================================================
+    elif cur_ctab == "items_list":
+        items_df_il = get_df("items")
+        locs_df_il = get_df("locations")
+        rates_df_il = get_df("location_consumption_rates")
+        sub_locs_il = locs_df_il[locs_df_il["location_type"] != "main"] if not locs_df_il.empty else pd.DataFrame()
+        sub_loc_names_il = sub_locs_il["name"].tolist() if not sub_locs_il.empty else []
+
+        with st.container(border=True):
+            st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
+            st.markdown('<div class="coding-main-badge-right"><span>📋 جدول الأصناف المكوّدة</span></div>', unsafe_allow_html=True)
+
+            if items_df_il.empty:
+                st.info("لا توجد أصناف مكوّدة بعد.")
+            else:
+                il_f1, il_f2, il_f3 = st.columns(3, gap="small")
+                with il_f1:
+                    sel_il_loc = st.selectbox("🏥 فلتر الوحدة / الفرع", ["الكل"] + sub_loc_names_il, key="il_flt_loc")
+                with il_f2:
+                    sel_il_cat = st.selectbox("🧪 فلتر التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="il_flt_cat")
+                with il_f3:
+                    sel_il_dm = st.selectbox("📦 فلتر طريقة الصرف", ["الكل", "وحدة كاملة فقط", "قابل للتقسيم"], key="il_flt_dm")
+
+                filtered_items_list = []
+                for _, it_row in items_df_il.iterrows():
+                    iid = int(it_row["id"])
+                    cat_lbl = "محاليل وكواشف" if it_row["category"] == "reagent" else "مستهلكات"
+                    raw_dm_row = it_row.get("dispensing_mode")
+                    dm_lbl = "قابل للتقسيم" if (raw_dm_row is not None and str(raw_dm_row).strip() == "splittable") else "وحدة كاملة فقط"
+
+                    if sel_il_cat != "الكل" and cat_lbl != sel_il_cat:
+                        continue
+                    if sel_il_dm != "الكل" and dm_lbl != sel_il_dm:
+                        continue
+
+                    linked_names = []
+                    linked_loc_set = set()
+                    if not rates_df_il.empty and not sub_locs_il.empty:
+                        sub_r = rates_df_il[rates_df_il["item_id"] == iid]
+                        for _, rr in sub_r.iterrows():
+                            m_loc = sub_locs_il[sub_locs_il["id"] == rr["location_id"]]
+                            if not m_loc.empty:
+                                l_n = m_loc.iloc[0]["name"]
+                                linked_loc_set.add(l_n)
+                                linked_names.append(f"{l_n} ({fmt_num_exact(rr['monthly_tests_rate'])})")
+
+                    if sel_il_loc != "الكل" and sel_il_loc not in linked_loc_set:
+                        continue
+
+                    sub_u_lbl = "اختبار" if it_row["sub_unit_name"] == "تست" else it_row["sub_unit_name"]
+                    filtered_items_list.append({
+                        "الكود": iid,
+                        "اسم الصنف": it_row["name"],
+                        "التصنيف": cat_lbl,
+                        "طريقة الصرف": dm_lbl,
+                        "الوحدة الكبرى": it_row["unit_name"],
+                        "الوحدة الصغرى": sub_u_lbl,
+                        "المخازن الفرعية والوحدات (المعدل الشهري)": " | ".join(linked_names) if linked_names else "غير مربوط",
+                        "الإجمالي الشهري الكلي": float(it_row["monthly_consumption_rate"] or 0)
+                    })
+
+                if filtered_items_list:
+                    st.caption(f"عدد الأصناف المعروضة: **{len(filtered_items_list)}** صنف")
+                    df_to_styled_table(pd.DataFrame(filtered_items_list))
+                else:
+                    st.warning("لا توجد أصناف مطابقة للفلاتر المختارة.")
+
+    # =====================================================================
+    # 13F. تبويب مستقل: جدول الشركات المصنعة وكود الجهاز والنسب
+    # =====================================================================
+    elif cur_ctab == "manuf_list":
+        items_df_ml = get_df("items")
+        sups_df_ml = get_df("suppliers")
+        alloc_df_ml = get_df("item_manufacturer_allocations")
+
+        with st.container(border=True):
+            st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
+            st.markdown('<div class="coding-main-badge-right"><span>📊 جدول الشركات المصنعة وكود الجهاز والنسب</span></div>', unsafe_allow_html=True)
+
+            if alloc_df_ml.empty:
+                st.info("لا توجد نسب أو شركات مصنعة مسجلة بعد.")
+            else:
+                item_map_ml = {int(r["id"]): str(r["name"]) for _, r in items_df_ml.iterrows()} if not items_df_ml.empty else {}
+                sup_map_ml = {int(r["id"]): str(r["name"]) for _, r in sups_df_ml.iterrows()} if not sups_df_ml.empty else {}
+
+                manuf_opts_ml = ["الكل"] + sorted(list({
+                    str(x).strip() for x in alloc_df_ml["manufacturer_name"].dropna().tolist() if str(x).strip()
+                }))
+                dev_opts_ml = ["الكل"] + sorted(list({
+                    str(x).strip() for x in alloc_df_ml["device_code"].dropna().tolist() if str(x).strip()
+                }))
+
+                ml_f1, ml_f2 = st.columns(2, gap="small")
+                with ml_f1:
+                    sel_ml_manuf = st.selectbox("🏭 فلتر الشركة المصنعة", manuf_opts_ml, key="ml_flt_manuf")
+                with ml_f2:
+                    sel_ml_dev = st.selectbox("🖥️ فلتر كود الجهاز", dev_opts_ml, key="ml_flt_dev")
+
+                ml_rows = []
+                for _, ar in alloc_df_ml.iterrows():
+                    m_n = str(ar.get("manufacturer_name") or "").strip() or "-"
+                    d_c = str(ar.get("device_code") or "").strip() or "-"
+
+                    if sel_ml_manuf != "الكل" and m_n != sel_ml_manuf:
+                        continue
+                    if sel_ml_dev != "الكل" and d_c != sel_ml_dev:
+                        continue
+
+                    it_n = item_map_ml.get(int(ar["item_id"]), "-") if pd.notna(ar.get("item_id")) else "-"
+                    sup_n = sup_map_ml.get(int(ar["supplier_id"]), "-") if pd.notna(ar.get("supplier_id")) else "-"
+                    pct_v = float(ar.get("order_percentage") or 0)
+
+                    ml_rows.append([
+                        (it_n, "color:#0e4d92; font-weight:800;"),
+                        m_n,
+                        d_c,
+                        sup_n,
+                        (f"{pct_v:g}%", "color:#0284c7; font-weight:800;")
+                    ])
+
+                if ml_rows:
+                    st.caption(f"عدد السجلات المعروضة: **{len(ml_rows)}** سجل")
+                    render_styled_table(
+                        ["الصنف", "الشركة المصنعة", "كود الجهاز", "الشركة الموردة", "النسبة %"],
+                        ml_rows
+                    )
+                else:
+                    st.warning("لا توجد سجلات مطابقة للفلاتر المختارة.")
 
 # =========================================================================
 # 14. إدارة المستخدمين والصلاحيات
