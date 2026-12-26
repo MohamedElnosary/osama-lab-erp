@@ -2877,6 +2877,9 @@ elif selected_page == "💳 فواتير الشركات":
     sups_df_f = get_df("suppliers")
     sup_map_f = {int(r["id"]): str(r["name"]) for _, r in sups_df_f.iterrows()} if not sups_df_f.empty else {}
 
+    if "inv_payment_methods_cache" not in st.session_state:
+        st.session_state.inv_payment_methods_cache = {}
+
     try:
         inv_list_res = supabase.table("supplier_invoices").select("*").order("id", desc=True).execute()
         inv_records = inv_list_res.data or []
@@ -2954,10 +2957,15 @@ elif selected_page == "💳 فواتير الشركات":
                         "payment_status": new_status_key,
                         "last_payment_date": str(pay_date_input)
                     }
+                    db_method_saved = False
                     try:
                         supabase.table("supplier_invoices").update({**upd_pay_payload, "payment_method": pay_method_input}).eq("id", target_f_id).execute()
+                        db_method_saved = True
                     except Exception:
                         supabase.table("supplier_invoices").update(upd_pay_payload).eq("id", target_f_id).execute()
+                    st.session_state.inv_payment_methods_cache[str(target_f_id)] = pay_method_input
+                    if not db_method_saved:
+                        st.toast("تم إظهار طريقة السداد في الجدول؛ أضف عمود payment_method في Supabase لحفظها دائماً.", icon="⚠️")
 
                     log_user_action(
                         user,
@@ -2996,6 +3004,21 @@ elif selected_page == "💳 فواتير الشركات":
             st.warning("لا توجد فواتير مطابقة للفلاتر المختارة.")
         else:
             # 3. جدول الفواتير
+            # استرجاع آخر طريقة سداد مسجلة من سجل الحركات كاحتياطي إذا لم يكن عمود payment_method موجوداً
+            audit_method_map = {}
+            try:
+                aud_rows = supabase.table("audit_logs").select("details, created_at").eq("action_type", "تسجيل سداد فاتورة شركة").order("id", desc=True).limit(300).execute().data or []
+                for ar in aud_rows:
+                    det = str(ar.get("details") or "")
+                    m_id = re.search(r"فاتورة\s*#(\d+)", det)
+                    m_tp = re.search(r"\((كاش|أونلاين)\)", det)
+                    if m_id and m_tp:
+                        fid_s = m_id.group(1)
+                        if fid_s not in audit_method_map:
+                            audit_method_map[fid_s] = m_tp.group(1)
+            except Exception:
+                pass
+
             f_tbl_rows = []
             f_tbl_colors = []
             for fr in filtered_f_invs:
@@ -3013,7 +3036,17 @@ elif selected_page == "💳 فواتير الشركات":
 
                 pay_dt_disp = str(fr.get("last_payment_date") or "-")
                 inv_label_code = fr.get("invoice_number") or f"#{fr['id']}"
-                pay_m_disp = str(fr.get("payment_method") or "-")
+                fid_str = str(fr.get("id") or "")
+                raw_pm = fr.get("payment_method")
+                pay_m_disp = (
+                    str(raw_pm).strip()
+                    if (raw_pm is not None and str(raw_pm).strip() and str(raw_pm).strip() != "None")
+                    else (
+                        st.session_state.inv_payment_methods_cache.get(fid_str)
+                        or audit_method_map.get(fid_str)
+                        or "-"
+                    )
+                )
 
                 f_tbl_rows.append([
                     (fr["_sup_name"], "color:#0e4d92; font-weight:800;"),
