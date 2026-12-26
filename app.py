@@ -2264,7 +2264,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
                     new_ed_manuf = ec2.text_input("الشركة المصنعة", value=str(ed_b.get("manufacturer_name") or ""), key=f"ed_b_manuf_{ed_b_id}")
                     new_ed_dev = ec3.text_input("كود الجهاز", value=str(ed_b.get("device_code") or ""), key=f"ed_b_dev_{ed_b_id}")
 
-                    ec4, ec5, ec6 = st.columns(3, gap="small")
+                    ec4, ec5, ec6, ec7 = st.columns(4, gap="small")
                     new_ed_lot = ec4.text_input("رقم التشغيلة (Lot Number)", value=str(ed_b.get("lot_number") or ""), key=f"ed_b_lot_{ed_b_id}")
                     try:
                         cur_exp_dt = datetime.strptime(str(ed_b.get("expiry_date")), "%Y-%m-%d").date()
@@ -2279,6 +2279,14 @@ elif selected_page == "🏢 المخزن الرئيسي":
                         format="%.2f",
                         key=f"ed_b_kits_{ed_inv_id}"
                     )
+                    new_ed_tpk = ec7.number_input(
+                        f"عدد الـ ({ed_sub_u}) داخل كل {ed_it['unit_name']}",
+                        min_value=1.0,
+                        value=float(ed_tpk),
+                        step=1.0,
+                        format="%.0f",
+                        key=f"ed_b_tpk_{ed_b_id}"
+                    )
 
                     new_ed_reason = st.text_input("سبب التعديل (يُسجّل في سجل الحركات Audit Log):", value="تصحيح خطأ إدخال", key=f"ed_b_rsn_{ed_b_id}")
 
@@ -2288,11 +2296,17 @@ elif selected_page == "🏢 المخزن الرئيسي":
                         else:
                             new_sup_id = int(sups_df_ed[sups_df_ed["name"] == new_ed_sup_name].iloc[0]["id"])
                             try:
-                                # تحديث بيانات التشغيلة بأمان
+                                # تحديث بيانات التشغيلة بأمان مع إعادة حساب سعر الوحدة الصغرى
+                                safe_tpk_val = _safe_num_ed(new_ed_tpk)
+                                cur_kit_price = float(ed_b.get("kit_price") or 0.0)
+                                new_unit_price = round(cur_kit_price / float(new_ed_tpk), 4) if float(new_ed_tpk) > 0 else float(ed_b.get("unit_price_per_test") or 0.0)
+
                                 b_upd_payload = {
                                     "supplier_id": new_sup_id,
                                     "lot_number": new_ed_lot.strip(),
                                     "expiry_date": str(new_ed_exp),
+                                    "tests_per_kit": safe_tpk_val,
+                                    "unit_price_per_test": new_unit_price,
                                     "manufacturer_name": new_ed_manuf.strip(),
                                     "device_code": new_ed_dev.strip()
                                 }
@@ -2302,12 +2316,14 @@ elif selected_page == "🏢 المخزن الرئيسي":
                                     supabase.table("batches").update({
                                         "supplier_id": new_sup_id,
                                         "lot_number": new_ed_lot.strip(),
-                                        "expiry_date": str(new_ed_exp)
+                                        "expiry_date": str(new_ed_exp),
+                                        "tests_per_kit": safe_tpk_val,
+                                        "unit_price_per_test": new_unit_price
                                     }).eq("id", ed_b_id).execute()
 
                                 # تحديث الكمية المتاحة بالمخزن الرئيسي بأمان (تقبل الصحيح والكسور بدون خطأ)
                                 safe_k_val = _safe_num_ed(new_ed_kits)
-                                safe_t_val = _safe_num_ed(round(float(new_ed_kits) * ed_tpk, 2))
+                                safe_t_val = _safe_num_ed(round(float(new_ed_kits) * float(new_ed_tpk), 2))
                                 supabase.table("inventory").update({
                                     "kits_available": safe_k_val,
                                     "tests_available": safe_t_val
@@ -2317,7 +2333,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
                                     user,
                                     "تعديل بيانات تشغيلة",
                                     "المخزن الرئيسي",
-                                    f"تعديل تشغيلة #{ed_b_id} لصنف ({ed_it['name']}) | المورد: ({ed_sup['name']} -> {new_ed_sup_name}) | المصنّع: ({new_ed_manuf.strip() or '-'}) | الجهاز: ({new_ed_dev.strip() or '-'}) | اللوت: ({new_ed_lot.strip()}) | الصلاحية: ({new_ed_exp}) | الكمية: ({fmt_num_exact(ed_cur_kits)} -> {fmt_num_exact(new_ed_kits)}) | السبب: {new_ed_reason.strip() or '-'}",
+                                    f"تعديل تشغيلة #{ed_b_id} لصنف ({ed_it['name']}) | المورد: ({ed_sup['name']} -> {new_ed_sup_name}) | المصنّع: ({new_ed_manuf.strip() or '-'}) | الجهاز: ({new_ed_dev.strip() or '-'}) | اللوت: ({new_ed_lot.strip()}) | الصلاحية: ({new_ed_exp}) | الكمية: ({fmt_num_exact(ed_cur_kits)} -> {fmt_num_exact(new_ed_kits)}) | داخل العلبة: ({fmt_num_exact(ed_tpk)} -> {fmt_num_exact(new_ed_tpk)}) | السبب: {new_ed_reason.strip() or '-'}",
                                     "المخزن الرئيسي"
                                 )
                                 st.success("✅ تم حفظ تعديل بيانات التشغيلة وتحديث العرض التجميعي والتفصيلي بنجاح!")
