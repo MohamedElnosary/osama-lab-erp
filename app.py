@@ -4457,18 +4457,25 @@ elif selected_page == "⚙️ التكويد":
                         if not match_loc.empty:
                             cur_rates_map[match_loc.iloc[0]["name"]] = float(rr["monthly_tests_rate"] or 0)
 
-                # 5 بوكسات متساوية في نفس الصف
+                # 5 بوكسات متساوية في نفس الصف (مرتبطة بـ cur_item_id حتى تتحدث فوراً عند تغيير الصنف)
                 ec1, ec2, ec3, ec4, ec5 = st.columns(5, gap="small")
                 with ec1:
-                    new_i_name = st.text_input("اسم الصنف / التحليل", value=cur_item["name"], key="upd_i_name")
+                    new_i_name = st.text_input("اسم الصنف / التحليل", value=str(cur_item["name"]), key=f"upd_i_name_{cur_item_id}")
                 with ec2:
                     cat_opts = ["reagent", "consumable"]
-                    new_i_cat = st.selectbox("التصنيف", cat_opts, index=cat_opts.index(cur_item["category"]), format_func=lambda x: "محاليل وكواشف (Reagent)" if x == "reagent" else "مستهلكات طبية (Consumable)", key="upd_i_cat")
+                    cur_cat_val = cur_item["category"] if cur_item["category"] in cat_opts else "reagent"
+                    new_i_cat = st.selectbox(
+                        "التصنيف",
+                        cat_opts,
+                        index=cat_opts.index(cur_cat_val),
+                        format_func=lambda x: "محاليل وكواشف (Reagent)" if x == "reagent" else "مستهلكات طبية (Consumable)",
+                        key=f"upd_i_cat_{cur_item_id}"
+                    )
                 with ec3:
-                    new_i_unit = st.text_input("وحدة التوريد الكبرى", value=cur_item["unit_name"], key="upd_i_unit")
+                    new_i_unit = st.text_input("وحدة التوريد الكبرى", value=str(cur_item["unit_name"]), key=f"upd_i_unit_{cur_item_id}")
                 with ec4:
-                    cur_sub_val = "اختبار" if cur_item["sub_unit_name"] == "تست" else cur_item["sub_unit_name"]
-                    new_i_sub = st.text_input("وحدة القياس الصغرى", value=cur_sub_val, key="upd_i_sub")
+                    cur_sub_val = "اختبار" if cur_item["sub_unit_name"] == "تست" else str(cur_item["sub_unit_name"])
+                    new_i_sub = st.text_input("وحدة القياس الصغرى", value=cur_sub_val, key=f"upd_i_sub_{cur_item_id}")
                 with ec5:
                     cur_dm_val = str(cur_item.get("dispensing_mode") or "splittable")
                     dm_opts = ["splittable", "whole_unit"]
