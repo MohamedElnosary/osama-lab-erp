@@ -3231,7 +3231,7 @@ elif selected_page == "🧪 المخازن الفرعية":
             d_code_row = str(b.get("device_code") or "").strip() or "-"
             sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
             cat_badge = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
-            avail_txt = f"{int(row['kits_available'])} {it['unit_name']} ({int(row['tests_available'])} {sub_u})"
+            avail_txt = f"{fmt_num_exact(float(row['kits_available'] or 0))} {it['unit_name']} ({fmt_num_exact(float(row['tests_available'] or 0))} {sub_u})"
 
             s_row_cols = st.columns(sub_col_widths)
             with s_row_cols[0]:
@@ -3251,15 +3251,30 @@ elif selected_page == "🧪 المخازن الفرعية":
             with s_row_cols[7]:
                 st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['expiry_date']}</div>", unsafe_allow_html=True)
 
+            kits_avail_float = float(row.get("kits_available") or 0.0)
+            max_kits_pull = int(kits_avail_float)
             with s_row_cols[8]:
-                kits_pull = st.number_input(
-                    f"كمية السحب ({it['unit_name']})",
-                    min_value=1,
-                    max_value=int(row["kits_available"]),
-                    value=1,
-                    label_visibility="collapsed",
-                    key=f"pull_qty_{row['id']}"
-                )
+                if max_kits_pull >= 1:
+                    kits_pull = st.number_input(
+                        f"كمية السحب ({it['unit_name']})",
+                        min_value=1,
+                        max_value=max_kits_pull,
+                        value=1,
+                        label_visibility="collapsed",
+                        key=f"pull_qty_{row['id']}"
+                    )
+                else:
+                    kits_pull = st.number_input(
+                        f"كمية السحب ({it['unit_name']})",
+                        min_value=0.0,
+                        max_value=max(0.01, kits_avail_float),
+                        value=round(kits_avail_float, 2),
+                        step=0.01,
+                        format="%.2f",
+                        disabled=True,
+                        label_visibility="collapsed",
+                        key=f"pull_qty_{row['id']}"
+                    )
 
             with s_row_cols[9]:
                 if st.button("🧪 سحب للجهاز", key=f"pull_btn_{row['id']}", type="primary"):
