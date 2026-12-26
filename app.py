@@ -856,7 +856,8 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
             "الصنف": req["items"]["name"],
             "الشركة المصنعة": b_obj.get("manufacturer_name") or "-",
             "كود الجهاز": b_obj.get("device_code") or "-",
-            "الكمية المعتمدة": f"{req['kits_requested']} {req['items']['unit_name']} ({req['tests_requested']} {sub_u})",
+            "الوحدة الكبرى": fmt_major_minor_units(req['kits_requested'], req['tests_requested'], req['items']['unit_name'], sub_u)[0],
+            "الوحدة الصغرى": fmt_major_minor_units(req['kits_requested'], req['tests_requested'], req['items']['unit_name'], sub_u)[1],
             "رقم التشغيلة (Lot Number)": b_obj.get("lot_number") or "-",
             "الصلاحية": b_obj.get("expiry_date") or "-"
         })
@@ -864,13 +865,14 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    app_widths = [1.3, 1.2, 1.1, 0.9, 1.4, 1.2, 1.0, 1.8 if can_reject_approved else 1.3]
+    app_widths = [1.2, 1.1, 1.0, 0.85, 0.9, 1.0, 1.15, 0.95, 1.75 if can_reject_approved else 1.25]
     app_headers = [
         "المخزن الفرعي",
         "الصنف",
         "الشركة المصنعة",
         "كود الجهاز",
-        "الكمية المعتمدة",
+        "الوحدة الكبرى",
+        "الوحدة الصغرى",
         "رقم التشغيلة (Lot Number)",
         "الصلاحية",
         "تنفيذ الصرف"
@@ -882,7 +884,7 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
 
     for req in filtered_approved:
         sub_u = "اختبار" if req["items"].get("sub_unit_name") == "تست" else (req["items"].get("sub_unit_name") or "اختبار")
-        qty_disp = f"{fmt_num_exact(float(req['kits_requested'] or 0))} {req['items']['unit_name']} ({fmt_num_exact(float(req['tests_requested'] or 0))} {sub_u})"
+        maj_sk, min_sk, _, _ = fmt_major_minor_units(req['kits_requested'], req['tests_requested'], req['items']['unit_name'], sub_u)
         b_obj = req.get("batches") or {}
         m_name = b_obj.get("manufacturer_name") or "-"
         d_code = b_obj.get("device_code") or "-"
@@ -899,12 +901,14 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
         with r_cols[3]:
             st.markdown(f"<div class='tbl-row-cell'>{d_code}</div>", unsafe_allow_html=True)
         with r_cols[4]:
-            st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7;'>{qty_disp}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{maj_sk}</div>", unsafe_allow_html=True)
         with r_cols[5]:
-            st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{lot_n}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{min_sk}</div>", unsafe_allow_html=True)
         with r_cols[6]:
-            st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{exp_d}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{lot_n}</div>", unsafe_allow_html=True)
         with r_cols[7]:
+            st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{exp_d}</div>", unsafe_allow_html=True)
+        with r_cols[8]:
             if can_reject_approved:
                 b_iss, b_rej = st.columns([1.2, 1.0], gap="small")
                 with b_iss:
@@ -1451,6 +1455,17 @@ def fmt_num_exact(val: float) -> str:
     if abs(f_val - round(f_val)) < 1e-9:
         return f"{int(round(f_val)):,}"
     return f"{f_val:g}"
+
+def fmt_major_minor_units(kits_val, tests_val, unit_name: str, sub_unit_name: str):
+    """عرض موحّد للوحدة الكبرى (عدد صحيح فقط، و'-' لو أقل من 1) والوحدة الصغرى دائماً."""
+    k_f = float(kits_val or 0.0)
+    t_f = float(tests_val or 0.0)
+    k_int = int(k_f) if k_f >= 1.0 else 0
+    u_lbl = str(unit_name or "علبة")
+    su_lbl = "اختبار" if str(sub_unit_name or "") == "تست" else str(sub_unit_name or "اختبار")
+    major_txt = f"{k_int:,} {u_lbl}" if k_int >= 1 else "-"
+    minor_txt = f"{fmt_num_exact(t_f)} {su_lbl}"
+    return major_txt, minor_txt, k_int, t_f
 
 def get_df(table_name, select_query="*"):
     try:
@@ -3205,17 +3220,18 @@ elif selected_page == "🧪 المخازن الفرعية":
     else:
         st.markdown("<br>", unsafe_allow_html=True)
 
-        sub_col_widths = [1.3, 0.95, 1.1, 1.0, 0.85, 1.4, 0.95, 0.95, 0.85, 1.05]
+        sub_col_widths = [1.15, 0.85, 1.0, 0.9, 0.8, 0.85, 0.95, 0.9, 0.9, 1.35, 1.0]
         sub_headers = [
             "الصنف",
             "التصنيف",
             "الشركة الموردة",
             "الشركة المصنعة",
             "كود الجهاز",
-            "الرصيد المتاح",
+            "الوحدة الكبرى",
+            "الوحدة الصغرى",
             "رقم التشغيلة",
             "الصلاحية",
-            "الكمية",
+            "الكمية / نوع السحب",
             "الإجراء"
         ]
         s_hdr_cols = st.columns(sub_col_widths)
@@ -3231,7 +3247,8 @@ elif selected_page == "🧪 المخازن الفرعية":
             d_code_row = str(b.get("device_code") or "").strip() or "-"
             sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
             cat_badge = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
-            avail_txt = f"{fmt_num_exact(float(row['kits_available'] or 0))} {it['unit_name']} ({fmt_num_exact(float(row['tests_available'] or 0))} {sub_u})"
+            maj_sub, min_sub, k_int_sub, t_flt_sub = fmt_major_minor_units(row.get('kits_available'), row.get('tests_available'), it['unit_name'], sub_u)
+            tpk_row = float(b.get("tests_per_kit") or 1.0)
 
             s_row_cols = st.columns(sub_col_widths)
             with s_row_cols[0]:
@@ -3245,54 +3262,88 @@ elif selected_page == "🧪 المخازن الفرعية":
             with s_row_cols[4]:
                 st.markdown(f"<div class='tbl-row-cell'>{d_code_row}</div>", unsafe_allow_html=True)
             with s_row_cols[5]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488;'>{avail_txt}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{maj_sub}</div>", unsafe_allow_html=True)
             with s_row_cols[6]:
-                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['lot_number']}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{min_sub}</div>", unsafe_allow_html=True)
             with s_row_cols[7]:
+                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['lot_number']}</div>", unsafe_allow_html=True)
+            with s_row_cols[8]:
                 st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['expiry_date']}</div>", unsafe_allow_html=True)
 
-            kits_avail_float = float(row.get("kits_available") or 0.0)
-            max_kits_pull = int(kits_avail_float)
-            with s_row_cols[8]:
-                if max_kits_pull >= 1:
-                    kits_pull = st.number_input(
-                        f"كمية السحب ({it['unit_name']})",
-                        min_value=1,
-                        max_value=max_kits_pull,
-                        value=1,
-                        label_visibility="collapsed",
-                        key=f"pull_qty_{row['id']}"
-                    )
+            with s_row_cols[9]:
+                if k_int_sub >= 1:
+                    pm_c1, pm_c2 = st.columns([1.0, 1.0], gap="small")
+                    with pm_c1:
+                        pull_mode = st.selectbox(
+                            "وحدة السحب",
+                            [it['unit_name'], sub_u],
+                            label_visibility="collapsed",
+                            key=f"pull_mode_{row['id']}"
+                        )
+                    with pm_c2:
+                        if pull_mode == it['unit_name']:
+                            pull_qty = st.number_input(
+                                f"كمية ({it['unit_name']})",
+                                min_value=1,
+                                max_value=k_int_sub,
+                                value=1,
+                                step=1,
+                                label_visibility="collapsed",
+                                key=f"pull_qty_maj_{row['id']}"
+                            )
+                        else:
+                            safe_t_max = max(0.01, round(t_flt_sub, 2))
+                            pull_qty = st.number_input(
+                                f"كمية ({sub_u})",
+                                min_value=0.01,
+                                max_value=safe_t_max,
+                                value=min(1.0, safe_t_max),
+                                step=1.0,
+                                format="%.2f",
+                                label_visibility="collapsed",
+                                key=f"pull_qty_min_{row['id']}"
+                            )
                 else:
-                    safe_max = max(0.0001, kits_avail_float)
-                    safe_val = min(kits_avail_float, safe_max)
-                    kits_pull = st.number_input(
-                        f"كمية السحب ({it['unit_name']})",
-                        min_value=0.0,
-                        max_value=safe_max,
-                        value=safe_val,
-                        step=0.0001,
-                        format="%.4f",
+                    pull_mode = sub_u
+                    safe_t_max = max(0.01, round(t_flt_sub, 2))
+                    pull_qty = st.number_input(
+                        f"كمية ({sub_u})",
+                        min_value=0.01,
+                        max_value=safe_t_max,
+                        value=safe_t_max,
+                        step=0.01,
+                        format="%.2f",
                         label_visibility="collapsed",
-                        key=f"pull_qty_{row['id']}"
+                        key=f"pull_qty_min_only_{row['id']}"
                     )
 
-            with s_row_cols[9]:
+            with s_row_cols[10]:
                 if st.button("🧪 سحب للجهاز", key=f"pull_btn_{row['id']}", type="primary"):
-                    tests_pulled = kits_pull * b["tests_per_kit"]
+                    if pull_mode == it['unit_name']:
+                        kits_pulled = float(pull_qty)
+                        tests_pulled = kits_pulled * tpk_row
+                    else:
+                        tests_pulled = float(pull_qty)
+                        kits_pulled = (tests_pulled / tpk_row) if tpk_row > 0 else 0.0
+
                     cost_pulled = tests_pulled * float(b["unit_price_per_test"])
-                    
+                    new_k_avail = max(0.0, float(row.get("kits_available") or 0.0) - kits_pulled)
+                    new_t_avail = max(0.0, float(row.get("tests_available") or 0.0) - tests_pulled)
+                    if new_t_avail <= 1e-6:
+                        new_k_avail = 0.0
+                        new_t_avail = 0.0
+
                     supabase.table("inventory").update({
-                        "kits_available": float(row["kits_available"]) - kits_pull,
-                        "tests_available": float(row["tests_available"]) - tests_pulled
+                        "kits_available": new_k_avail,
+                        "tests_available": new_t_avail
                     }).eq("id", row["id"]).execute()
-                    
+
                     supabase.table("consumption_logs").insert({
                         "location_id": sel_loc_id,
                         "batch_id": b["id"],
                         "item_id": it["id"],
                         "supplier_id": sup["id"],
-                        "kits_consumed": float(kits_pull),
+                        "kits_consumed": float(kits_pulled),
                         "tests_consumed": float(tests_pulled),
                         "cost_incurred": float(cost_pulled),
                         "logged_by": user["id"]
@@ -3302,10 +3353,10 @@ elif selected_page == "🧪 المخازن الفرعية":
                         user,
                         "سحب للجهاز",
                         "المخازن الفرعية",
-                        f"سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) من صنف ({it['name']}) شركة ({sup['name']}) مصنّع ({m_name_row}) جهاز ({d_code_row}) تشغيلة ({b['lot_number']})",
+                        f"سحب {fmt_num_exact(tests_pulled)} {sub_u} ({fmt_num_exact(kits_pulled)} {it['unit_name']}) من صنف ({it['name']}) شركة ({sup['name']}) مصنّع ({m_name_row}) جهاز ({d_code_row}) تشغيلة ({b['lot_number']})",
                         loc_name
                     )
-                    st.success(f"تم سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) وخصمها من رصيد الوحدة.")
+                    st.success(f"تم سحب {fmt_num_exact(tests_pulled)} {sub_u} وخصمها من رصيد الوحدة.")
                     st.rerun()
 
 # =========================================================================
@@ -3679,15 +3730,17 @@ elif selected_page == "🔄 أذونات الصرف":
                         "kits_requested": float(take_k),
                         "tests_requested": float(take_t)
                     })
+                    maj_t, min_t, _, _ = fmt_major_minor_units(take_k, take_t, sel_item['unit_name'], sub_u)
                     fefo_tbl_rows.append([
                         (lot_n, "font-weight:800; direction:ltr;"),
                         (exp_d, "font-weight:800; direction:ltr;"),
-                        (f"{fmt_num_exact(take_k)} {sel_item['unit_name']} ({fmt_num_exact(take_t)} {sub_u})", "color:#0e4d92; font-weight:900;")
+                        (maj_t, "color:#0e4d92; font-weight:900;"),
+                        (min_t, "color:#0284c7; font-weight:900;")
                     ])
 
                 if fefo_tbl_rows:
                     render_styled_table(
-                        ["رقم التشغيلة (Lot Number)", "الصلاحية", f"المطلوب ({sel_item['unit_name']} / {sub_u})"],
+                        ["رقم التشغيلة (Lot Number)", "الصلاحية", f"الوحدة الكبرى ({sel_item['unit_name']})", f"الوحدة الصغرى ({sub_u})"],
                         fefo_tbl_rows
                     )
 
@@ -3725,7 +3778,7 @@ elif selected_page == "🔄 أذونات الصرف":
 
             tr_tbl_rows = []
             for idx_t, t_row in enumerate(draft_tr_list, start=1):
-                qty_full = f"{fmt_num_exact(t_row['kits_requested'])} {t_row['unit_name']} ({fmt_num_exact(t_row['tests_requested'])} {t_row['sub_unit_name']})"
+                maj_t, min_t, _, _ = fmt_major_minor_units(t_row['kits_requested'], t_row['tests_requested'], t_row['unit_name'], t_row['sub_unit_name'])
                 tr_tbl_rows.append([
                     str(idx_t),
                     (t_row["to_location_name"], "color:#0e4d92; font-weight:800;"),
@@ -3733,13 +3786,14 @@ elif selected_page == "🔄 أذونات الصرف":
                     t_row["supplier_name"],
                     t_row["manufacturer_name"] or "-",
                     t_row["device_code"] or "-",
-                    (qty_full, "color:#0284c7; font-weight:800;"),
+                    (maj_t, "color:#0e4d92; font-weight:800;"),
+                    (min_t, "color:#0284c7; font-weight:800;"),
                     t_row["lot_number"],
                     t_row["expiry_date"]
                 ])
 
             render_styled_table(
-                ["#", "الوحدة / الفرع", "الصنف", "المورد", "الشركة المصنعة", "كود الجهاز", "الكمية المطلوبة", "التشغيلة", "الصلاحية"],
+                ["#", "الوحدة / الفرع", "الصنف", "المورد", "الشركة المصنعة", "كود الجهاز", "الوحدة الكبرى", "الوحدة الصغرى", "التشغيلة", "الصلاحية"],
                 tr_tbl_rows
             )
 
@@ -3849,13 +3903,14 @@ elif selected_page == "✍️ الموافقات":
         else:
             st.markdown("<br>", unsafe_allow_html=True)
 
-            col_widths = [1.4, 1.3, 1.2, 1.0, 1.4, 1.1, 1.3, 1.0, 1.0, 1.3]
+            col_widths = [1.3, 1.2, 1.1, 0.9, 0.85, 0.95, 1.0, 1.2, 0.95, 0.95, 1.2]
             headers = [
                 "الصنف المطلوب",
                 "الجهة الطالبة",
                 "المصنّع / الجهاز",
                 "الشركة",
-                "الكمية المطلوبة",
+                "الوحدة الكبرى",
+                "الوحدة الصغرى",
                 "تكفي لمدة",
                 "الرصيد الحالي",
                 "رقم التشغيلة",
@@ -3881,7 +3936,7 @@ elif selected_page == "✍️ الموافقات":
                 cur_tests = int(cur_sub_stock["tests"])
                 cur_stock_txt = f"{cur_kits} {req['items']['unit_name']} ({cur_tests} {sub_u})" if cur_tests > 0 else "صفر"
 
-                qty_txt = f"{fmt_num_exact(float(req['kits_requested'] or 0))} {req['items']['unit_name']} ({fmt_num_exact(req_tests)} {sub_u})"
+                maj_req, min_req, _, _ = fmt_major_minor_units(req['kits_requested'], req_tests, req['items']['unit_name'], sub_u)
                 b_m = (req.get("batches") or {}).get("manufacturer_name") or "-"
                 b_d = (req.get("batches") or {}).get("device_code") or "-"
                 md_txt = f"{b_m} ({b_d})" if (b_m != "-" or b_d != "-") else "-"
@@ -3896,17 +3951,19 @@ elif selected_page == "✍️ الموافقات":
                 with row_cols[3]:
                     st.markdown(f"<div class='tbl-row-cell'>{req['suppliers']['name']}</div>", unsafe_allow_html=True)
                 with row_cols[4]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7;'>{qty_txt}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{maj_req}</div>", unsafe_allow_html=True)
                 with row_cols[5]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488;'>{req_coverage_txt}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{min_req}</div>", unsafe_allow_html=True)
                 with row_cols[6]:
-                    st.markdown(f"<div class='tbl-row-cell'>{cur_stock_txt}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488;'>{req_coverage_txt}</div>", unsafe_allow_html=True)
                 with row_cols[7]:
-                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{req['batches']['lot_number']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell'>{cur_stock_txt}</div>", unsafe_allow_html=True)
                 with row_cols[8]:
+                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{req['batches']['lot_number']}</div>", unsafe_allow_html=True)
+                with row_cols[9]:
                     st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{req['batches']['expiry_date']}</div>", unsafe_allow_html=True)
                 
-                with row_cols[9]:
+                with row_cols[10]:
                     btn_a, btn_r = st.columns(2)
                     with btn_a:
                         if st.button("✅", key=f"app_{req['id']}", type="primary", help="موافقة واعتماد"):
