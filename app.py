@@ -3431,14 +3431,33 @@ elif selected_page == "🔄 أذونات الصرف":
                     bid_key = int(d_tr["batch_id"])
                     reserved_tests_by_batch[bid_key] = reserved_tests_by_batch.get(bid_key, 0.0) + float(d_tr["tests_requested"])
 
-                # عرض المطلوب بالاختبارات/القطع وما يعادله بالعلب مع توضيح النسبة إن وُجدت
+                # تطبيق قاعدة طريقة الصرف (قابل للتقسيم / وحدة كاملة فقط) في المقترح فقط دون المساس برصيد المخزن الرئيسي
+                import math
+                item_disp_mode = str(sel_item.get("dispensing_mode") or "splittable")
+                is_whole_unit_only = (item_disp_mode == "whole_unit")
                 ref_tpk = float(sorted_batches[0]["batches"].get("tests_per_kit") or 1.0)
-                needed_kits_equiv = round(needed_tests_exact / ref_tpk, 4) if ref_tpk > 0 else 0.0
+                needed_kits_raw = (needed_tests_exact / ref_tpk) if ref_tpk > 0 else 0.0
                 pct_badge_txt = f" — بنسبة {alloc_pct:g}% من إجمالي {fmt_num_exact(total_monthly_need)} {sub_u}" if (alloc_matched and unit_monthly_rate > 0 and alloc_pct < 100.0) else ""
-                st.markdown(
-                    f'<div class="tr-need-pill">📦 المطلوب لتغطية {months_needed:g} شهر{pct_badge_txt}: {fmt_num_exact(needed_tests_exact)} {sub_u} ({fmt_num_exact(needed_kits_equiv)} {sel_item["unit_name"]})</div>',
-                    unsafe_allow_html=True
-                )
+
+                if is_whole_unit_only and ref_tpk > 0:
+                    suggested_kits_whole = max(1, int(math.ceil(needed_kits_raw - 1e-9)))
+                    suggested_tests_whole = round(suggested_kits_whole * ref_tpk, 2)
+                    eff_rate_share = (unit_monthly_rate * (alloc_pct / 100.0)) if (unit_monthly_rate > 0 and alloc_pct > 0) else unit_monthly_rate
+                    cov_months_txt = f"{(suggested_tests_whole / eff_rate_share):.1f} شهر" if eff_rate_share > 0 else "غير محدد"
+                    st.markdown(
+                        f'<div class="tr-need-pill">📦 المطلوب نظرياً لتغطية {months_needed:g} شهر{pct_badge_txt}: {fmt_num_exact(needed_tests_exact)} {sub_u} ({fmt_num_exact(round(needed_kits_raw, 4))} {sel_item["unit_name"]})</div>',
+                        unsafe_allow_html=True
+                    )
+                    st.markdown(
+                        f'<div class="tr-alert-box tr-alert-warn">🔒 هذا الصنف (وحدة كاملة فقط): المقترح للصرف <b>{suggested_kits_whole} {sel_item["unit_name"]}</b> ({fmt_num_exact(suggested_tests_whole)} {sub_u}) — يكفي لمدة تغطية فعلية تقريباً: <b>{cov_months_txt}</b></div>',
+                        unsafe_allow_html=True
+                    )
+                    needed_tests_exact = suggested_tests_whole
+                else:
+                    st.markdown(
+                        f'<div class="tr-need-pill">📦 المطلوب لتغطية {months_needed:g} شهر{pct_badge_txt}: {fmt_num_exact(needed_tests_exact)} {sub_u} ({fmt_num_exact(round(needed_kits_raw, 4))} {sel_item["unit_name"]})</div>',
+                        unsafe_allow_html=True
+                    )
 
                 remaining_tests_to_fill = needed_tests_exact
                 batch_alloc_rows = []
@@ -4323,8 +4342,8 @@ elif selected_page == "⚙️ التكويد":
             st.markdown('<span class="inv-box-marker"></span>', unsafe_allow_html=True)
             st.markdown('<div class="coding-main-badge-right"><span>➕ إضافة صنف جديد</span></div>', unsafe_allow_html=True)
 
-            # 4 بوكسات متساوية المسافة في صف واحد
-            ac1, ac2, ac3, ac4 = st.columns(4, gap="small")
+            # 5 بوكسات متساوية المسافة في صف واحد
+            ac1, ac2, ac3, ac4, ac5 = st.columns(5, gap="small")
             with ac1:
                 i_name = st.text_input("اسم الصنف / التحليل (مثال: ALT أو H. Pylori)", key="new_i_name")
             with ac2:
@@ -4333,6 +4352,13 @@ elif selected_page == "⚙️ التكويد":
                 i_unit = st.text_input("وحدة التوريد الكبرى (مثال: علبة، باكيت، راك)", value="علبة", key="new_i_unit")
             with ac4:
                 i_sub = st.text_input("وحدة القياس الصغرى (مثال: اختبار، سرنجة، جوانتي)", value="اختبار", key="new_i_sub")
+            with ac5:
+                i_disp_mode = st.selectbox(
+                    "طريقة الصرف",
+                    ["splittable", "whole_unit"],
+                    format_func=lambda x: "قابل للتقسيم" if x == "splittable" else "وحدة كاملة فقط",
+                    key="new_i_disp_mode"
+                )
 
             # المخازن الفرعية والوحدات في سطر كامل بعرض الصفحة
             selected_targets = st.multiselect(
@@ -4377,14 +4403,18 @@ elif selected_page == "⚙️ التكويد":
                         st.error("برجاء اختيار مخزن فرعي أو وحدة واحدة على الأقل.")
                     else:
                         try:
-                            ins_res = supabase.table("items").insert({
+                            item_ins_payload = {
                                 "name": i_name.strip(),
                                 "variant": "عام",
                                 "category": i_cat,
                                 "unit_name": i_unit.strip(),
                                 "sub_unit_name": i_sub.strip(),
                                 "monthly_consumption_rate": float(total_monthly_rate)
-                            }).execute()
+                            }
+                            try:
+                                ins_res = supabase.table("items").insert({**item_ins_payload, "dispensing_mode": i_disp_mode}).execute()
+                            except Exception:
+                                ins_res = supabase.table("items").insert(item_ins_payload).execute()
                             new_item_id = ins_res.data[0]["id"]
 
                             rates_payload = []
@@ -4427,8 +4457,8 @@ elif selected_page == "⚙️ التكويد":
                         if not match_loc.empty:
                             cur_rates_map[match_loc.iloc[0]["name"]] = float(rr["monthly_tests_rate"] or 0)
 
-                # 4 بوكسات متساوية في نفس الصف
-                ec1, ec2, ec3, ec4 = st.columns(4, gap="small")
+                # 5 بوكسات متساوية في نفس الصف
+                ec1, ec2, ec3, ec4, ec5 = st.columns(5, gap="small")
                 with ec1:
                     new_i_name = st.text_input("اسم الصنف / التحليل", value=cur_item["name"], key="upd_i_name")
                 with ec2:
@@ -4439,6 +4469,17 @@ elif selected_page == "⚙️ التكويد":
                 with ec4:
                     cur_sub_val = "اختبار" if cur_item["sub_unit_name"] == "تست" else cur_item["sub_unit_name"]
                     new_i_sub = st.text_input("وحدة القياس الصغرى", value=cur_sub_val, key="upd_i_sub")
+                with ec5:
+                    cur_dm_val = str(cur_item.get("dispensing_mode") or "splittable")
+                    dm_opts = ["splittable", "whole_unit"]
+                    cur_dm_idx = dm_opts.index(cur_dm_val) if cur_dm_val in dm_opts else 0
+                    new_i_disp_mode = st.selectbox(
+                        "طريقة الصرف",
+                        dm_opts,
+                        index=cur_dm_idx,
+                        format_func=lambda x: "قابل للتقسيم" if x == "splittable" else "وحدة كاملة فقط",
+                        key=f"upd_i_disp_mode_{cur_item_id}"
+                    )
 
                 # سطر جديد بعرض الصفحة للمخازن الفرعية والوحدات المربوطة بهذا الصنف
                 default_locs = list(cur_rates_map.keys()) if cur_rates_map else []
@@ -4485,13 +4526,17 @@ elif selected_page == "⚙️ التكويد":
                             st.error("برجاء اختيار مخزن فرعي أو وحدة واحدة على الأقل.")
                         else:
                             try:
-                                supabase.table("items").update({
+                                upd_item_payload = {
                                     "name": new_i_name.strip(),
                                     "category": new_i_cat,
                                     "unit_name": new_i_unit.strip(),
                                     "sub_unit_name": new_i_sub.strip(),
                                     "monthly_consumption_rate": float(upd_total_rate)
-                                }).eq("id", cur_item_id).execute()
+                                }
+                                try:
+                                    supabase.table("items").update({**upd_item_payload, "dispensing_mode": new_i_disp_mode}).eq("id", cur_item_id).execute()
+                                except Exception:
+                                    supabase.table("items").update(upd_item_payload).eq("id", cur_item_id).execute()
 
                                 supabase.table("location_consumption_rates").delete().eq("item_id", cur_item_id).execute()
                                 new_rates_rows = []
