@@ -4292,19 +4292,19 @@ elif selected_page == "⚙️ التكويد":
     }
     div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button {
         width: 100% !important;
-        height: 60px !important;
-        min-height: 60px !important;
-        max-height: 60px !important;
-        border-radius: 15px !important;
+        height: 48px !important;
+        min-height: 48px !important;
+        max-height: 48px !important;
+        border-radius: 12px !important;
         border: 1.5px solid #cbd5e1 !important;
-        border-bottom: 4px solid #94a3b8 !important;
-        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff !important;
-        padding: 8px 12px !important;
+        border-bottom: 3px solid #94a3b8 !important;
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.07), inset 0 1px 0 #ffffff !important;
+        padding: 4px 8px !important;
         display: flex !important;
         flex-direction: row !important;
         align-items: center !important;
         justify-content: center !important;
-        gap: 9px !important;
+        gap: 6px !important;
         direction: rtl !important;
         transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease !important;
     }
@@ -4314,16 +4314,16 @@ elif selected_page == "⚙️ التكويد":
         border-bottom-color: #0284c7 !important;
     }
     div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button::before {
-        width: 34px !important;
-        height: 34px !important;
-        min-width: 34px !important;
-        border-radius: 10px !important;
+        width: 26px !important;
+        height: 26px !important;
+        min-width: 26px !important;
+        border-radius: 8px !important;
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
-        font-size: 18px !important;
+        font-size: 14px !important;
         line-height: 1 !important;
-        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 2px 6px rgba(15, 23, 42, 0.1) !important;
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 2px 5px rgba(15, 23, 42, 0.1) !important;
         flex-shrink: 0 !important;
     }
     div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button > div,
@@ -4339,10 +4339,10 @@ elif selected_page == "⚙️ التكويد":
     div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button p,
     div[data-testid="stVerticalBlock"]:has(> div.element-container .coding-tab-marker) div.stButton > button span {
         font-family: 'Cairo', sans-serif !important;
-        font-size: 15px !important;
+        font-size: 12px !important;
         font-weight: 900 !important;
         color: #0f172a !important;
-        line-height: 1.2 !important;
+        line-height: 1.15 !important;
         margin: 0 !important;
         white-space: nowrap !important;
     }
@@ -4366,19 +4366,19 @@ elif selected_page == "⚙️ التكويد":
     </style>
     """, unsafe_allow_html=True)
 
-    # أزرار التكويد (4 تبويبات للإدخال + 2 تبويب مستقل للجداول والفلاتر)
+    # أزرار التكويد الستة في صف واحد مدمج
     cur_ctab = st.session_state.coding_active_tab
-    ct1, ct2, ct3, ct4 = st.columns(4, gap="small")
+    ct1, ct2, ct3, ct4, ct5, ct6 = st.columns([1.25, 1.45, 0.95, 1.25, 1.15, 1.35], gap="small")
     with ct1:
         with st.container():
             st.markdown(f'<span class="coding-tab-marker ctab-items {"ctab-active" if cur_ctab == "items" else ""}"></span>', unsafe_allow_html=True)
-            if st.button("الأصناف ومعدلات استهلاكها", key="ctab_btn_items", use_container_width=True):
+            if st.button("الأصناف والمعدلات", key="ctab_btn_items", use_container_width=True):
                 st.session_state.coding_active_tab = "items"
                 st.rerun()
     with ct2:
         with st.container():
             st.markdown(f'<span class="coding-tab-marker ctab-manuf {"ctab-active" if cur_ctab == "manuf" else ""}"></span>', unsafe_allow_html=True)
-            if st.button("الشركات المصنعة وكود الجهاز والنسب", key="ctab_btn_manuf", use_container_width=True):
+            if st.button("المصنّعون والأجهزة والنسب", key="ctab_btn_manuf", use_container_width=True):
                 st.session_state.coding_active_tab = "manuf"
                 st.rerun()
     with ct3:
@@ -4390,21 +4390,19 @@ elif selected_page == "⚙️ التكويد":
     with ct4:
         with st.container():
             st.markdown(f'<span class="coding-tab-marker ctab-locs {"ctab-active" if cur_ctab == "locs" else ""}"></span>', unsafe_allow_html=True)
-            if st.button("المخازن الفرعية والوحدات", key="ctab_btn_locs", use_container_width=True):
+            if st.button("المخازن والوحدات", key="ctab_btn_locs", use_container_width=True):
                 st.session_state.coding_active_tab = "locs"
                 st.rerun()
-
-    ct5, ct6, _ct_sp1, _ct_sp2 = st.columns(4, gap="small")
     with ct5:
         with st.container():
             st.markdown(f'<span class="coding-tab-marker ctab-items-list {"ctab-active" if cur_ctab == "items_list" else ""}"></span>', unsafe_allow_html=True)
-            if st.button("جدول الأصناف المكوّدة", key="ctab_btn_items_list", use_container_width=True):
+            if st.button("جدول الأصناف", key="ctab_btn_items_list", use_container_width=True):
                 st.session_state.coding_active_tab = "items_list"
                 st.rerun()
     with ct6:
         with st.container():
             st.markdown(f'<span class="coding-tab-marker ctab-manuf-list {"ctab-active" if cur_ctab == "manuf_list" else ""}"></span>', unsafe_allow_html=True)
-            if st.button("جدول الشركات المصنعة والنسب", key="ctab_btn_manuf_list", use_container_width=True):
+            if st.button("جدول الشركات والنسب", key="ctab_btn_manuf_list", use_container_width=True):
                 st.session_state.coding_active_tab = "manuf_list"
                 st.rerun()
 
@@ -4953,13 +4951,16 @@ elif selected_page == "⚙️ التكويد":
             if items_df_il.empty:
                 st.info("لا توجد أصناف مكوّدة بعد.")
             else:
-                il_f1, il_f2, il_f3 = st.columns(3, gap="small")
+                item_opts_il = ["الكل"] + sorted(items_df_il["name"].dropna().astype(str).unique().tolist())
+                il_f1, il_f2, il_f3, il_f4 = st.columns(4, gap="small")
                 with il_f1:
-                    sel_il_loc = st.selectbox("🏥 فلتر الوحدة / الفرع", ["الكل"] + sub_loc_names_il, key="il_flt_loc")
+                    sel_il_item = st.selectbox("اسم الصنف", item_opts_il, key="il_flt_item")
                 with il_f2:
-                    sel_il_cat = st.selectbox("🧪 فلتر التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="il_flt_cat")
+                    sel_il_loc = st.selectbox("الوحدة", ["الكل"] + sub_loc_names_il, key="il_flt_loc")
                 with il_f3:
-                    sel_il_dm = st.selectbox("📦 فلتر طريقة الصرف", ["الكل", "وحدة كاملة فقط", "قابل للتقسيم"], key="il_flt_dm")
+                    sel_il_cat = st.selectbox("التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="il_flt_cat")
+                with il_f4:
+                    sel_il_dm = st.selectbox("طريقة الصرف", ["الكل", "وحدة كاملة فقط", "قابل للتقسيم"], key="il_flt_dm")
 
                 filtered_items_list = []
                 for _, it_row in items_df_il.iterrows():
@@ -4968,6 +4969,8 @@ elif selected_page == "⚙️ التكويد":
                     raw_dm_row = it_row.get("dispensing_mode")
                     dm_lbl = "قابل للتقسيم" if (raw_dm_row is not None and str(raw_dm_row).strip() == "splittable") else "وحدة كاملة فقط"
 
+                    if sel_il_item != "الكل" and str(it_row["name"]) != sel_il_item:
+                        continue
                     if sel_il_cat != "الكل" and cat_lbl != sel_il_cat:
                         continue
                     if sel_il_dm != "الكل" and dm_lbl != sel_il_dm:
