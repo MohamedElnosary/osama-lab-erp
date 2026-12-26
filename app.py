@@ -3264,14 +3264,15 @@ elif selected_page == "🧪 المخازن الفرعية":
                         key=f"pull_qty_{row['id']}"
                     )
                 else:
+                    safe_max = max(0.0001, kits_avail_float)
+                    safe_val = min(kits_avail_float, safe_max)
                     kits_pull = st.number_input(
                         f"كمية السحب ({it['unit_name']})",
                         min_value=0.0,
-                        max_value=max(0.01, kits_avail_float),
-                        value=round(kits_avail_float, 2),
-                        step=0.01,
-                        format="%.2f",
-                        disabled=True,
+                        max_value=safe_max,
+                        value=safe_val,
+                        step=0.0001,
+                        format="%.4f",
                         label_visibility="collapsed",
                         key=f"pull_qty_{row['id']}"
                     )
