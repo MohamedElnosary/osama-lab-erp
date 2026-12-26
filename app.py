@@ -3224,234 +3224,237 @@ elif selected_page == "💳 فواتير الشركات":
 # 8. المخازن الفرعية (الـ 6 فلاتر في سطر واحد مضغوط + أعمدة الجدول)
 # =========================================================================
 elif selected_page == "🧪 المخازن الفرعية":
-    locs_df = get_df("locations")
-    sub_locs = locs_df[locs_df["location_type"] != "main"]
+    try:
+        locs_df = get_df("locations")
+        sub_locs = locs_df[locs_df["location_type"] != "main"]
 
-    st.markdown("""
-    <style>
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) > div.element-container:has(.subinv-flt-marker) {
-        display: none !important;
-        height: 0 !important;
-        margin: 0 !important;
-        padding: 0 !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] {
-        display: flex !important;
-        justify-content: center !important;
-        align-items: center !important;
-        width: 100% !important;
-        text-align: center !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] p,
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] label,
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] span {
-        text-align: center !important;
-        width: 100% !important;
-        font-family: 'Cairo', sans-serif !important;
-        font-size: 12.5px !important;
-        font-weight: 900 !important;
-        color: #000000 !important;
-        margin-bottom: 4px !important;
-        white-space: nowrap !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] > div {
-        min-height: 38px !important;
-        padding-top: 2px !important;
-        padding-bottom: 2px !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] span,
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] div {
-        font-size: 12px !important;
-        font-weight: 800 !important;
-        color: #000000 !important;
-        text-align: center !important;
-        justify-content: center !important;
-    }
-    </style>
-    """, unsafe_allow_html=True)
+        st.markdown("""
+        <style>
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) > div.element-container:has(.subinv-flt-marker) {
+            display: none !important;
+            height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] {
+            display: flex !important;
+            justify-content: center !important;
+            align-items: center !important;
+            width: 100% !important;
+            text-align: center !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] p,
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] label,
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] span {
+            text-align: center !important;
+            width: 100% !important;
+            font-family: 'Cairo', sans-serif !important;
+            font-size: 12.5px !important;
+            font-weight: 900 !important;
+            color: #000000 !important;
+            margin-bottom: 4px !important;
+            white-space: nowrap !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] > div {
+            min-height: 38px !important;
+            padding-top: 2px !important;
+            padding-bottom: 2px !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] span,
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] div {
+            font-size: 12px !important;
+            font-weight: 800 !important;
+            color: #000000 !important;
+            text-align: center !important;
+            justify-content: center !important;
+        }
+        </style>
+        """, unsafe_allow_html=True)
 
-    with st.container():
-        st.markdown('<span class="subinv-flt-marker"></span>', unsafe_allow_html=True)
-        is_mgr_sub = role in ["chairman", "general_manager"]
-        if is_mgr_sub:
-            fc1, fc2, fc3, fc4, fc5, fc6 = st.columns(6, gap="small")
-            with fc1:
-                loc_name = st.selectbox("الوحدة / الفرع", sub_locs["name"].tolist(), key="sub_loc_gm")
-                sel_loc_id = int(sub_locs[sub_locs["name"] == loc_name].iloc[0]["id"])
+        with st.container():
+            st.markdown('<span class="subinv-flt-marker"></span>', unsafe_allow_html=True)
+            is_mgr_sub = role in ["chairman", "general_manager"]
+            if is_mgr_sub:
+                fc1, fc2, fc3, fc4, fc5, fc6 = st.columns(6, gap="small")
+                with fc1:
+                    loc_name = st.selectbox("الوحدة / الفرع", sub_locs["name"].tolist(), key="sub_loc_gm")
+                    sel_loc_id = int(sub_locs[sub_locs["name"] == loc_name].iloc[0]["id"])
+            else:
+                sel_loc_id = user_loc_id
+                loc_name = user_loc_name
+                st.markdown(f"<h3 class='section-center-title'>🏥 مخزن: {user_loc_name}</h3>", unsafe_allow_html=True)
+                fc2, fc3, fc4, fc5, fc6 = st.columns(5, gap="small")
+
+            with fc2:
+                sub_cat_filter = st.selectbox("التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="sub_cat_gm" if is_mgr_sub else "sub_cat_sup")
+
+            sub_inv = supabase.table("inventory").select(
+                "*, batches(*, items(id, name, category, unit_name, sub_unit_name), suppliers(id, name))"
+            ).eq("location_id", sel_loc_id).gt("tests_available", 0).execute()
+            raw_rows = sub_inv.data or []
+
+            cat_filtered_rows = []
+            for r in raw_rows:
+                it_cat = "محاليل وكواشف" if r["batches"]["items"]["category"] == "reagent" else "مستهلكات"
+                if sub_cat_filter == "الكل" or it_cat == sub_cat_filter:
+                    cat_filtered_rows.append(r)
+
+            available_item_names = sorted(list({r["batches"]["items"]["name"] for r in cat_filtered_rows}))
+            with fc3:
+                item_label_title = "اسم المحلول" if sub_cat_filter == "محاليل وكواشف" else ("اسم المستهلك" if sub_cat_filter == "مستهلكات" else "الصنف")
+                sel_sub_item = st.selectbox(item_label_title, ["الكل"] + available_item_names, key="sub_item_filter")
+
+            item_filtered_rows = [
+                r for r in cat_filtered_rows
+                if sel_sub_item == "الكل" or r["batches"]["items"]["name"] == sel_sub_item
+            ]
+
+            available_sup_names = sorted(list({r["batches"]["suppliers"]["name"] for r in item_filtered_rows if r.get("batches") and r["batches"].get("suppliers")}))
+            with fc4:
+                sel_sub_sup = st.selectbox("الشركة الموردة", ["الكل"] + available_sup_names, key="sub_sup_filter")
+
+            sup_filtered_rows = [
+                r for r in item_filtered_rows
+                if sel_sub_sup == "الكل" or (r.get("batches") and r["batches"].get("suppliers") and r["batches"]["suppliers"]["name"] == sel_sub_sup)
+            ]
+
+            available_manuf_names = sorted(list({
+                str(r["batches"].get("manufacturer_name") or "").strip()
+                for r in sup_filtered_rows
+                if r.get("batches") and str(r["batches"].get("manufacturer_name") or "").strip()
+            }))
+            with fc5:
+                sel_sub_manuf = st.selectbox("الشركة المصنعة", ["الكل"] + available_manuf_names, key="sub_manuf_filter")
+
+            manuf_filtered_rows = [
+                r for r in sup_filtered_rows
+                if sel_sub_manuf == "الكل" or str((r.get("batches") or {}).get("manufacturer_name") or "").strip() == sel_sub_manuf
+            ]
+
+            available_dev_codes = sorted(list({
+                str(r["batches"].get("device_code") or "").strip()
+                for r in manuf_filtered_rows
+                if r.get("batches") and str(r["batches"].get("device_code") or "").strip()
+            }))
+            with fc6:
+                sel_sub_dev = st.selectbox("كود الجهاز", ["الكل"] + available_dev_codes, key="sub_dev_filter")
+
+        final_sub_rows = [
+            r for r in manuf_filtered_rows
+            if sel_sub_dev == "الكل" or str((r.get("batches") or {}).get("device_code") or "").strip() == sel_sub_dev
+        ]
+
+        if not final_sub_rows:
+            st.info("لا توجد أرصدة مطابقة للفلاتر المختارة في هذه الوحدة حالياً.")
         else:
-            sel_loc_id = user_loc_id
-            loc_name = user_loc_name
-            st.markdown(f"<h3 class='section-center-title'>🏥 مخزن: {user_loc_name}</h3>", unsafe_allow_html=True)
-            fc2, fc3, fc4, fc5, fc6 = st.columns(5, gap="small")
+            st.markdown("<br>", unsafe_allow_html=True)
 
-        with fc2:
-            sub_cat_filter = st.selectbox("التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="sub_cat_gm" if is_mgr_sub else "sub_cat_sup")
+            sub_col_widths = [1.3, 0.95, 1.1, 1.0, 0.85, 1.4, 0.95, 0.95, 0.85, 1.05]
+            sub_headers = [
+                "الصنف",
+                "التصنيف",
+                "الشركة الموردة",
+                "الشركة المصنعة",
+                "كود الجهاز",
+                "الرصيد المتاح",
+                "رقم التشغيلة",
+                "الصلاحية",
+                "الكمية",
+                "الإجراء"
+            ]
+            s_hdr_cols = st.columns(sub_col_widths)
+            for idx, h_title in enumerate(sub_headers):
+                with s_hdr_cols[idx]:
+                    st.markdown(f"<div class='tbl-hdr-cell'>{h_title}</div>", unsafe_allow_html=True)
 
-        sub_inv = supabase.table("inventory").select(
-            "*, batches(*, items(id, name, category, unit_name, sub_unit_name), suppliers(id, name))"
-        ).eq("location_id", sel_loc_id).gt("tests_available", 0).execute()
-        raw_rows = sub_inv.data or []
+            for row in final_sub_rows:
+                b = row["batches"]
+                it = b["items"]
+                sup = b["suppliers"]
+                m_name_row = str(b.get("manufacturer_name") or "").strip() or "-"
+                d_code_row = str(b.get("device_code") or "").strip() or "-"
+                sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
+                cat_badge = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
+                avail_txt = f"{fmt_num_exact(float(row['kits_available'] or 0))} {it['unit_name']} ({fmt_num_exact(float(row['tests_available'] or 0))} {sub_u})"
 
-        cat_filtered_rows = []
-        for r in raw_rows:
-            it_cat = "محاليل وكواشف" if r["batches"]["items"]["category"] == "reagent" else "مستهلكات"
-            if sub_cat_filter == "الكل" or it_cat == sub_cat_filter:
-                cat_filtered_rows.append(r)
+                s_row_cols = st.columns(sub_col_widths)
+                with s_row_cols[0]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92;'>{it['name']}</div>", unsafe_allow_html=True)
+                with s_row_cols[1]:
+                    st.markdown(f"<div class='tbl-row-cell'>{cat_badge}</div>", unsafe_allow_html=True)
+                with s_row_cols[2]:
+                    st.markdown(f"<div class='tbl-row-cell'>{sup['name']}</div>", unsafe_allow_html=True)
+                with s_row_cols[3]:
+                    st.markdown(f"<div class='tbl-row-cell'>{m_name_row}</div>", unsafe_allow_html=True)
+                with s_row_cols[4]:
+                    st.markdown(f"<div class='tbl-row-cell'>{d_code_row}</div>", unsafe_allow_html=True)
+                with s_row_cols[5]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488;'>{avail_txt}</div>", unsafe_allow_html=True)
+                with s_row_cols[6]:
+                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['lot_number']}</div>", unsafe_allow_html=True)
+                with s_row_cols[7]:
+                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['expiry_date']}</div>", unsafe_allow_html=True)
 
-        available_item_names = sorted(list({r["batches"]["items"]["name"] for r in cat_filtered_rows}))
-        with fc3:
-            item_label_title = "اسم المحلول" if sub_cat_filter == "محاليل وكواشف" else ("اسم المستهلك" if sub_cat_filter == "مستهلكات" else "الصنف")
-            sel_sub_item = st.selectbox(item_label_title, ["الكل"] + available_item_names, key="sub_item_filter")
+                kits_avail_float = float(row["kits_available"] or 0)
+                max_kits_pull = int(kits_avail_float)
+                with s_row_cols[8]:
+                    if max_kits_pull >= 1:
+                        kits_pull = st.number_input(
+                            f"كمية السحب ({it['unit_name']})",
+                            min_value=1,
+                            max_value=max_kits_pull,
+                            value=1,
+                            label_visibility="collapsed",
+                            key=f"pull_qty_{row['id']}"
+                        )
+                    else:
+                        kits_pull = st.number_input(
+                            f"كمية السحب ({it['unit_name']})",
+                            min_value=0.0,
+                            max_value=max(0.01, kits_avail_float),
+                            value=round(kits_avail_float, 2),
+                            step=0.01,
+                            format="%.2f",
+                            disabled=True,
+                            label_visibility="collapsed",
+                            key=f"pull_qty_{row['id']}"
+                        )
 
-        item_filtered_rows = [
-            r for r in cat_filtered_rows
-            if sel_sub_item == "الكل" or r["batches"]["items"]["name"] == sel_sub_item
-        ]
+                with s_row_cols[9]:
+                    if st.button("🧪 سحب للجهاز", key=f"pull_btn_{row['id']}", type="primary"):
+                        tests_pulled = float(kits_pull) * float(b["tests_per_kit"])
+                        cost_pulled = tests_pulled * float(b["unit_price_per_test"])
+                        new_k_val = max(0.0, float(row["kits_available"] or 0) - float(kits_pull))
+                        new_t_val = max(0.0, float(row["tests_available"] or 0) - tests_pulled)
 
-        available_sup_names = sorted(list({r["batches"]["suppliers"]["name"] for r in item_filtered_rows if r.get("batches") and r["batches"].get("suppliers")}))
-        with fc4:
-            sel_sub_sup = st.selectbox("الشركة الموردة", ["الكل"] + available_sup_names, key="sub_sup_filter")
+                        supabase.table("inventory").update({
+                            "kits_available": new_k_val,
+                            "tests_available": new_t_val
+                        }).eq("id", row["id"]).execute()
 
-        sup_filtered_rows = [
-            r for r in item_filtered_rows
-            if sel_sub_sup == "الكل" or (r.get("batches") and r["batches"].get("suppliers") and r["batches"]["suppliers"]["name"] == sel_sub_sup)
-        ]
+                        supabase.table("consumption_logs").insert({
+                            "location_id": sel_loc_id,
+                            "batch_id": b["id"],
+                            "item_id": it["id"],
+                            "supplier_id": sup["id"],
+                            "kits_consumed": float(kits_pull),
+                            "tests_consumed": float(tests_pulled),
+                            "cost_incurred": float(cost_pulled),
+                            "logged_by": user["id"]
+                        }).execute()
 
-        available_manuf_names = sorted(list({
-            str(r["batches"].get("manufacturer_name") or "").strip()
-            for r in sup_filtered_rows
-            if r.get("batches") and str(r["batches"].get("manufacturer_name") or "").strip()
-        }))
-        with fc5:
-            sel_sub_manuf = st.selectbox("الشركة المصنعة", ["الكل"] + available_manuf_names, key="sub_manuf_filter")
+                        log_user_action(
+                            user,
+                            "سحب للجهاز",
+                            "المخازن الفرعية",
+                            f"سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) من صنف ({it['name']}) شركة ({sup['name']}) مصنّع ({m_name_row}) جهاز ({d_code_row}) تشغيلة ({b['lot_number']})",
+                            loc_name
+                        )
+                        st.success(f"تم سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) وخصمها من رصيد الوحدة.")
+                        st.rerun()
 
-        manuf_filtered_rows = [
-            r for r in sup_filtered_rows
-            if sel_sub_manuf == "الكل" or str((r.get("batches") or {}).get("manufacturer_name") or "").strip() == sel_sub_manuf
-        ]
-
-        available_dev_codes = sorted(list({
-            str(r["batches"].get("device_code") or "").strip()
-            for r in manuf_filtered_rows
-            if r.get("batches") and str(r["batches"].get("device_code") or "").strip()
-        }))
-        with fc6:
-            sel_sub_dev = st.selectbox("كود الجهاز", ["الكل"] + available_dev_codes, key="sub_dev_filter")
-
-    final_sub_rows = [
-        r for r in manuf_filtered_rows
-        if sel_sub_dev == "الكل" or str((r.get("batches") or {}).get("device_code") or "").strip() == sel_sub_dev
-    ]
-
-    if not final_sub_rows:
-        st.info("لا توجد أرصدة مطابقة للفلاتر المختارة في هذه الوحدة حالياً.")
-    else:
-        st.markdown("<br>", unsafe_allow_html=True)
-
-        sub_col_widths = [1.3, 0.95, 1.1, 1.0, 0.85, 1.4, 0.95, 0.95, 0.85, 1.05]
-        sub_headers = [
-            "الصنف",
-            "التصنيف",
-            "الشركة الموردة",
-            "الشركة المصنعة",
-            "كود الجهاز",
-            "الرصيد المتاح",
-            "رقم التشغيلة",
-            "الصلاحية",
-            "الكمية",
-            "الإجراء"
-        ]
-        s_hdr_cols = st.columns(sub_col_widths)
-        for idx, h_title in enumerate(sub_headers):
-            with s_hdr_cols[idx]:
-                st.markdown(f"<div class='tbl-hdr-cell'>{h_title}</div>", unsafe_allow_html=True)
-
-        for row in final_sub_rows:
-            b = row["batches"]
-            it = b["items"]
-            sup = b["suppliers"]
-            m_name_row = str(b.get("manufacturer_name") or "").strip() or "-"
-            d_code_row = str(b.get("device_code") or "").strip() or "-"
-            sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
-            cat_badge = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
-            avail_txt = f"{fmt_num_exact(float(row['kits_available'] or 0))} {it['unit_name']} ({fmt_num_exact(float(row['tests_available'] or 0))} {sub_u})"
-
-            s_row_cols = st.columns(sub_col_widths)
-            with s_row_cols[0]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92;'>{it['name']}</div>", unsafe_allow_html=True)
-            with s_row_cols[1]:
-                st.markdown(f"<div class='tbl-row-cell'>{cat_badge}</div>", unsafe_allow_html=True)
-            with s_row_cols[2]:
-                st.markdown(f"<div class='tbl-row-cell'>{sup['name']}</div>", unsafe_allow_html=True)
-            with s_row_cols[3]:
-                st.markdown(f"<div class='tbl-row-cell'>{m_name_row}</div>", unsafe_allow_html=True)
-            with s_row_cols[4]:
-                st.markdown(f"<div class='tbl-row-cell'>{d_code_row}</div>", unsafe_allow_html=True)
-            with s_row_cols[5]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488;'>{avail_txt}</div>", unsafe_allow_html=True)
-            with s_row_cols[6]:
-                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['lot_number']}</div>", unsafe_allow_html=True)
-            with s_row_cols[7]:
-                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['expiry_date']}</div>", unsafe_allow_html=True)
-
-            kits_avail_float = float(row["kits_available"] or 0)
-            max_kits_pull = int(kits_avail_float)
-            with s_row_cols[8]:
-                if max_kits_pull >= 1:
-                    kits_pull = st.number_input(
-                        f"كمية السحب ({it['unit_name']})",
-                        min_value=1,
-                        max_value=max_kits_pull,
-                        value=1,
-                        label_visibility="collapsed",
-                        key=f"pull_qty_{row['id']}"
-                    )
-                else:
-                    kits_pull = st.number_input(
-                        f"كمية السحب ({it['unit_name']})",
-                        min_value=0.0,
-                        max_value=max(0.01, kits_avail_float),
-                        value=round(kits_avail_float, 2),
-                        step=0.01,
-                        format="%.2f",
-                        disabled=True,
-                        label_visibility="collapsed",
-                        key=f"pull_qty_{row['id']}"
-                    )
-
-            with s_row_cols[9]:
-                if st.button("🧪 سحب للجهاز", key=f"pull_btn_{row['id']}", type="primary"):
-                    tests_pulled = float(kits_pull) * float(b["tests_per_kit"])
-                    cost_pulled = tests_pulled * float(b["unit_price_per_test"])
-                    new_k_val = max(0.0, float(row["kits_available"] or 0) - float(kits_pull))
-                    new_t_val = max(0.0, float(row["tests_available"] or 0) - tests_pulled)
-                    
-                    supabase.table("inventory").update({
-                        "kits_available": new_k_val,
-                        "tests_available": new_t_val
-                    }).eq("id", row["id"]).execute()
-                    
-                    supabase.table("consumption_logs").insert({
-                        "location_id": sel_loc_id,
-                        "batch_id": b["id"],
-                        "item_id": it["id"],
-                        "supplier_id": sup["id"],
-                        "kits_consumed": float(kits_pull),
-                        "tests_consumed": float(tests_pulled),
-                        "cost_incurred": float(cost_pulled),
-                        "logged_by": user["id"]
-                    }).execute()
-
-                    log_user_action(
-                        user,
-                        "سحب للجهاز",
-                        "المخازن الفرعية",
-                        f"سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) من صنف ({it['name']}) شركة ({sup['name']}) مصنّع ({m_name_row}) جهاز ({d_code_row}) تشغيلة ({b['lot_number']})",
-                        loc_name
-                    )
-                    st.success(f"تم سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) وخصمها من رصيد الوحدة.")
-                    st.rerun()
-
+    except Exception as _e_sub:
+        st.error(f'⚠️ حدث خطأ في شاشة المخازن الفرعية: {_e_sub}')
 # =========================================================================
 # 9. صرف من المخزن الرئيسي (مستقلة في الشاشة الرئيسية بكامل شكلها وطباعة PDF والصرف)
 # =========================================================================
@@ -5511,3 +5514,10 @@ elif selected_page == "👥 إدارة المستخدمين والصلاحيات
             ["الكود", "الاسم الكامل", "اسم الدخول", "الصلاحية", "الوحدة / الفرع", "الحالة", "الشاشات المسموحة"],
             disp_u_rows
         )
+
+else:
+    st.warning(f"⚠️ لم يتم العثور على شاشة مطابقة للاسم: {selected_page}")
+    if st.button("🏠 العودة للصفحة الرئيسية", type="primary", key="fallback_home_btn"):
+        set_active_page("🏠 الصفحة الرئيسية")
+        st.rerun()
+
