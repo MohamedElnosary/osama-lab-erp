@@ -2094,7 +2094,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
                     fmt_num_exact(v['kits']),
                     (fmt_num_exact(v['tests']), "color:#0284c7; font-weight:800;"),
                     (k[3], "color:#0d9488; font-weight:800;"),
-                    f"{rate:,.0f}",
+                    f"{rate:,.2f}",
                     f"{months_cov} شهر" if rate > 0 else "غير محدد",
                     f"{v['value']:,.2f} ج.م"
                 ])
