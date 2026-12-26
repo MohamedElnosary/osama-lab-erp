@@ -3356,26 +3356,53 @@ elif selected_page == "🔄 أذونات الصرف":
             with r1_c:
                 months_needed = st.number_input("المدة المطلوب تغطيتها (بالشهور)", min_value=0.5, max_value=12.0, value=1.0, step=0.5, key="tr_months_inp")
 
-            # السطر الثاني: اختر الشركة الموردة + اختر الشركة المصنعة + كود الجهاز
+            # السطر الثاني: اختر الشركة الموردة + اختر الشركة المصنعة + كود الجهاز (مفلترة حسب ربط الصنف)
+            item_allocs = alloc_df[alloc_df["item_id"] == int(sel_item["id"])] if not alloc_df.empty else pd.DataFrame()
+
+            linked_sup_ids = []
+            if not item_allocs.empty and "supplier_id" in item_allocs.columns:
+                linked_sup_ids = [
+                    int(x) for x in item_allocs["supplier_id"].dropna().tolist()
+                    if str(x).strip() != ""
+                ]
+
+            if linked_sup_ids:
+                linked_sups_df = suppliers_df[suppliers_df["id"].isin(linked_sup_ids)]
+                sup_options = linked_sups_df["name"].tolist() if not linked_sups_df.empty else suppliers_df["name"].tolist()
+            else:
+                # fallback: لو لم توجد روابط في جدول التخصيص، نعرض الشركات التي لها تشغيلات لنفس الصنف في المخزن الرئيسي فقط
+                try:
+                    b_sup_res = supabase.table("batches").select("supplier_id").eq("item_id", int(sel_item["id"])).execute().data or []
+                    b_sup_ids = sorted(list({int(r["supplier_id"]) for r in b_sup_res if r.get("supplier_id") is not None}))
+                    b_sups_df = suppliers_df[suppliers_df["id"].isin(b_sup_ids)] if b_sup_ids else pd.DataFrame()
+                    sup_options = b_sups_df["name"].tolist() if not b_sups_df.empty else suppliers_df["name"].tolist()
+                except Exception:
+                    sup_options = suppliers_df["name"].tolist()
+
             r2_a, r2_b, r2_c = st.columns(3, gap="small")
             with r2_a:
-                sup_choice = st.selectbox("اختر الشركة الموردة", suppliers_df["name"].tolist(), key="req_sup")
+                sup_choice = st.selectbox("اختر الشركة الموردة", sup_options, key=f"req_sup_{int(sel_item['id'])}")
                 sel_sup = suppliers_df[suppliers_df["name"] == sup_choice].iloc[0]
 
-            item_allocs = alloc_df[alloc_df["item_id"] == int(sel_item["id"])] if not alloc_df.empty else pd.DataFrame()
-            m_suggestions = sorted(list({str(x) for x in item_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()})) if not item_allocs.empty else []
+            sup_allocs = item_allocs
+            if not item_allocs.empty and "supplier_id" in item_allocs.columns:
+                by_s = item_allocs[item_allocs["supplier_id"] == int(sel_sup["id"])]
+                if not by_s.empty:
+                    sup_allocs = by_s
+
+            m_suggestions = sorted(list({str(x) for x in sup_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()})) if not sup_allocs.empty else []
             m_options = m_suggestions if m_suggestions else ["-"]
 
             with r2_b:
-                manuf_choice = st.selectbox("اختر الشركة المصنعة", m_options, key="req_manuf_sel")
+                manuf_choice = st.selectbox("اختر الشركة المصنعة", m_options, key=f"req_manuf_sel_{int(sel_item['id'])}_{int(sel_sup['id'])}")
                 sel_manuf_clean = "" if manuf_choice == "-" else manuf_choice
 
-            d_sub_allocs = item_allocs[item_allocs["manufacturer_name"] == manuf_choice] if (sel_manuf_clean and not item_allocs.empty) else item_allocs
+            d_sub_allocs = sup_allocs[sup_allocs["manufacturer_name"] == manuf_choice] if (sel_manuf_clean and not sup_allocs.empty) else sup_allocs
             d_suggestions = sorted(list({str(x) for x in d_sub_allocs["device_code"].dropna().tolist() if str(x).strip()})) if not d_sub_allocs.empty else []
             d_options = d_suggestions if d_suggestions else ["-"]
 
             with r2_c:
-                dev_choice = st.selectbox("كود الجهاز", d_options, key="req_dev_sel")
+                dev_choice = st.selectbox("كود الجهاز", d_options, key=f"req_dev_sel_{int(sel_item['id'])}_{int(sel_sup['id'])}")
                 sel_dev_clean = "" if dev_choice == "-" else dev_choice
 
             rate_res = supabase.table("location_consumption_rates").select("monthly_tests_rate").eq("location_id", target_loc_id).eq("item_id", int(sel_item["id"])).execute()
