@@ -7,7 +7,6 @@ from datetime import datetime, date, timedelta
 import os
 import urllib.request
 import json
-import re
 
 try:
     from fpdf import FPDF
@@ -2825,636 +2824,474 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                     st.success(f"🎉 تم حفظ الفاتورة بالكامل ({len(draft_list)} صنف) بإجمالي **{net_total_inv:,.2f} ج.م** وترحيلها للمخزن وشاشة **💳 فواتير الشركات**!")
                     st.rerun()
 
-def _build_invoice_preview_df(inv_row: dict, batches_rows: list, items_map: dict) -> pd.DataFrame:
-    rows = []
-    inv_id = inv_row.get("id")
-    inv_batches = [b for b in batches_rows if b.get("invoice_id") == inv_id]
-    if not inv_batches:
-        # fallback: match by supplier_id and received_date if invoice_id wasn't linked on older batches
-        inv_batches = [
-            b for b in batches_rows
-            if b.get("supplier_id") == inv_row.get("supplier_id")
-            and str(b.get("received_date") or "") == str(inv_row.get("invoice_date") or "")
-        ]
-    for idx_b, b in enumerate(inv_batches, start=1):
-        iid = b.get("item_id")
-        it_info = items_map.get(int(iid), {}) if iid is not None else {}
-        it_name = it_info.get("name") or f"صنف #{iid}"
-        unit_lbl = it_info.get("unit_name") or "علبة"
-        kits_q = float(b.get("initial_kits") or 0.0)
-        kit_p = float(b.get("kit_price") or 0.0)
-        line_tot = round(kits_q * kit_p, 2)
-        rows.append({
-            "#": idx_b,
-            "الصنف": it_name,
-            "الوحدة": unit_lbl,
-            "عدد العلب": fmt_num_exact(kits_q),
-            "سعر العلبة (ج.م)": round(kit_p, 2),
-            "الإجمالي (ج.م)": line_tot
-        })
-    if not rows:
-        sub_amt = float(inv_row.get("subtotal_amount") or inv_row.get("total_amount") or 0.0)
-        rows.append({
-            "#": 1,
-            "الصنف": "إجمالي بنود الفاتورة",
-            "الوحدة": "-",
-            "عدد العلب": "-",
-            "سعر العلبة (ج.م)": "-",
-            "الإجمالي (ج.م)": round(sub_amt, 2)
-        })
-    return pd.DataFrame(rows)
-
-if hasattr(st, "dialog"):
-    @st.dialog("🧾 معاينة الفاتورة وطباعتها")
-    def open_invoice_preview_dialog(inv_row: dict, sup_name: str, batches_rows: list, items_map: dict):
-        inv_code = inv_row.get("invoice_number") or f"#{inv_row.get('id')}"
-        inv_dt = str(inv_row.get("invoice_date") or "-")
-        has_tax = bool(inv_row.get("has_tax"))
-        tax_rate = float(inv_row.get("tax_rate") or 0.0)
-        subtotal_v = float(inv_row.get("subtotal_amount") or 0.0)
-        tax_v = float(inv_row.get("tax_amount") or 0.0)
-        total_v = float(inv_row.get("total_amount") or 0.0)
-        paid_v = float(inv_row.get("paid_amount") or 0.0)
-        rem_v = float(inv_row.get("remaining_amount") or max(0.0, total_v - paid_v))
-
-        st.markdown(f"""
-        <div style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:14px; padding:14px 18px; margin-bottom:12px; direction:rtl; text-align:right;">
-            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-weight:800; color:#0e4d92; font-size:15px;">
-                <span>🏢 الشركة الموردة: {sup_name}</span>
-                <span>📄 رقم الفاتورة: {inv_code}</span>
-                <span>📅 التاريخ: {inv_dt}</span>
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-        df_prev = _build_invoice_preview_df(inv_row, batches_rows, items_map)
-        if subtotal_v <= 0 and not df_prev.empty:
-            try:
-                subtotal_v = float(pd.to_numeric(df_prev["الإجمالي (ج.م)"], errors="coerce").fillna(0.0).sum())
-            except Exception:
-                subtotal_v = 0.0
-        if total_v <= 0:
-            total_v = subtotal_v + tax_v
-
-        df_to_styled_table(df_prev)
-
-        s1, s2, s3 = st.columns(3)
-        s1.metric("💵 المجموع الفرعي", f"{subtotal_v:,.2f} ج.م")
-        s2.metric(f"🧾 الضريبة ({tax_rate:g}%)" if has_tax else "🧾 الضريبة", f"{tax_v:,.2f} ج.م")
-        s3.metric("💳 إجمالي الفاتورة", f"{total_v:,.2f} ج.م")
-
-        p1, p2 = st.columns(2)
-        p1.caption(f"✅ المسدد: **{paid_v:,.2f} ج.م**")
-        p2.caption(f"⏳ المتبقي: **{rem_v:,.2f} ج.م**")
-
-        st.markdown("<br>", unsafe_allow_html=True)
-        dl1, dl2, dl3 = st.columns(3)
-        pdf_bytes = generate_pdf_report(
-            df_prev,
-            f"فاتورة {inv_code}",
-            f"المورد: {sup_name} | التاريخ: {inv_dt} | الضريبة: {tax_v:,.2f} ج.م | الإجمالي: {total_v:,.2f} ج.م"
-        )
-        with dl1:
-            st.download_button(
-                "📄 تحميل وطباعة (PDF)",
-                data=pdf_bytes,
-                file_name=f"invoice_{inv_code}_{inv_dt}.pdf",
-                mime="application/pdf",
-                type="secondary",
-                use_container_width=True,
-                key=f"dlg_inv_pdf_{inv_row.get('id')}"
-            )
-        with dl2:
-            st.download_button(
-                "📥 تصدير (CSV)",
-                data=df_prev.to_csv(index=False).encode("utf-8-sig"),
-                file_name=f"invoice_{inv_code}_{inv_dt}.csv",
-                mime="text/csv",
-                type="primary",
-                use_container_width=True,
-                key=f"dlg_inv_csv_{inv_row.get('id')}"
-            )
-        with dl3:
-            if st.button("إغلاق المعاينة", use_container_width=True, key=f"dlg_inv_close_{inv_row.get('id')}"):
-                st.rerun()
-
 # =========================================================================
 # 7B. شاشة مستقلة: فواتير الشركات (متابعة الفواتير والسداد الجزئي والكلي)
 # =========================================================================
 elif selected_page == "💳 فواتير الشركات":
+    st.markdown("""
+    <style>
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) > div.element-container:has(.finv-box-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-testid="stWidgetLabel"] {
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        width: 100% !important;
+        text-align: center !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-testid="stWidgetLabel"] p,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-testid="stWidgetLabel"] label,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-testid="stWidgetLabel"] span {
+        text-align: center !important;
+        width: 100% !important;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 14px !important;
+        font-weight: 900 !important;
+        color: #000000 !important;
+        margin-bottom: 5px !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) .stNumberInput input,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) .stDateInput input,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-baseweb="select"] span,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-baseweb="select"] div {
+        font-size: 13px !important;
+        font-weight: 800 !important;
+        color: #000000 !important;
+        text-align: center !important;
+        justify-content: center !important;
+    }
+    .finv-center-title {
+        text-align: center !important;
+        color: #0e4d92 !important;
+        font-size: 18px !important;
+        font-weight: 900 !important;
+        margin: 0 0 12px 0 !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    sups_df_f = get_df("suppliers")
+    sup_map_f = {int(r["id"]): str(r["name"]) for _, r in sups_df_f.iterrows()} if not sups_df_f.empty else {}
+
+    if "inv_payment_methods_cache" not in st.session_state:
+        st.session_state.inv_payment_methods_cache = {}
+
     try:
-        st.markdown("""
-        <style>
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) > div.element-container:has(.finv-box-marker) {
-            display: none !important;
-            height: 0 !important;
-            margin: 0 !important;
-            padding: 0 !important;
+        inv_list_res = supabase.table("supplier_invoices").select("*").order("id", desc=True).execute()
+        inv_records = inv_list_res.data or []
+    except Exception:
+        inv_records = []
+
+    if not inv_records:
+        st.info("ℹ️ لا توجد فواتير مسجلة للشركات حتى الآن. يمكنك إضافة فاتورة من شاشة **↳ 📥 إضافة فاتورة**.")
+    else:
+        status_ar_map = {
+            "unpaid": "غير مسددة",
+            "partial": "تم سداد جزئي",
+            "paid": "تم سداد الفاتورة"
         }
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-testid="stWidgetLabel"] {
-            display: flex !important;
-            justify-content: center !important;
-            align-items: center !important;
-            width: 100% !important;
-            text-align: center !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-testid="stWidgetLabel"] p,
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-testid="stWidgetLabel"] label,
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-testid="stWidgetLabel"] span {
-            text-align: center !important;
-            width: 100% !important;
-            font-family: 'Cairo', sans-serif !important;
-            font-size: 14px !important;
-            font-weight: 900 !important;
-            color: #000000 !important;
-            margin-bottom: 5px !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) .stNumberInput input,
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) .stDateInput input,
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-baseweb="select"] span,
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .finv-box-marker) [data-baseweb="select"] div {
-            font-size: 13px !important;
-            font-weight: 800 !important;
-            color: #000000 !important;
-            text-align: center !important;
-            justify-content: center !important;
-        }
-        .finv-center-title {
-            text-align: center !important;
-            color: #0e4d92 !important;
-            font-size: 18px !important;
-            font-weight: 900 !important;
-            margin: 0 0 12px 0 !important;
-        }
-        </style>
-        """, unsafe_allow_html=True)
 
-        sups_df_f = get_df("suppliers")
-        sup_map_f = {int(r["id"]): str(r["name"]) for _, r in sups_df_f.iterrows()} if not sups_df_f.empty else {}
+        # 1. قسم (دفع الفاتورة) في الأعلى أولاً (صف واحد مضغوط)
+        with st.container(border=True):
+            st.markdown('<span class="finv-box-marker"></span>', unsafe_allow_html=True)
+            st.markdown('<div class="finv-center-title">دفع الفاتورة</div>', unsafe_allow_html=True)
 
-        if "inv_payment_methods_cache" not in st.session_state:
-            st.session_state.inv_payment_methods_cache = {}
+            inv_sel_opts = [
+                f"{x.get('invoice_number') or ('#' + str(x['id']))} — {sup_map_f.get(int(x['supplier_id']), '-')} ({x.get('invoice_date')}) [{status_ar_map.get(str(x.get('payment_status') or 'unpaid'), 'غير مسددة')}]"
+                for x in inv_records
+            ]
+            pc_inv, pc_amt, pc_dt, pc_pay, pc_btn = st.columns([1.5, 1.15, 1.05, 1.0, 1.05], gap="small")
 
-        try:
-            inv_list_res = supabase.table("supplier_invoices").select("*").order("id", desc=True).execute()
-            inv_records = inv_list_res.data or []
-        except Exception:
-            inv_records = []
+            with pc_inv:
+                chosen_f_idx = st.selectbox("الفاتورة", range(len(inv_sel_opts)), format_func=lambda i: inv_sel_opts[i], key="pay_inv_selector")
+            target_f_inv = inv_records[chosen_f_idx]
+            target_f_id = int(target_f_inv["id"])
+            cur_tot_f = float(target_f_inv.get("total_amount") or 0)
+            cur_paid_f = float(target_f_inv.get("paid_amount") or 0)
+            cur_rem_f = max(0.0, float(target_f_inv.get("remaining_amount") or (cur_tot_f - cur_paid_f)))
+            target_sup_name = sup_map_f.get(int(target_f_inv["supplier_id"]), "-")
 
-        if not inv_records:
-            st.info("ℹ️ لا توجد فواتير مسجلة للشركات حتى الآن. يمكنك إضافة فاتورة من شاشة **↳ 📥 إضافة فاتورة**.")
-        else:
-            status_ar_map = {
-                "unpaid": "غير مسددة",
-                "partial": "تم سداد جزئي",
-                "paid": "تم سداد الفاتورة"
-            }
-
-            # 1. قسم (دفع الفاتورة) في الأعلى أولاً (صف واحد مضغوط)
-            with st.container(border=True):
-                st.markdown('<span class="finv-box-marker"></span>', unsafe_allow_html=True)
-                st.markdown('<div class="finv-center-title">دفع الفاتورة</div>', unsafe_allow_html=True)
-
-                inv_sel_opts = [
-                    f"{x.get('invoice_number') or ('#' + str(x['id']))} — {sup_map_f.get(int(x['supplier_id']), '-')} ({x.get('invoice_date')}) [{status_ar_map.get(str(x.get('payment_status') or 'unpaid'), 'غير مسددة')}]"
-                    for x in inv_records
-                ]
-                pc_inv, pc_amt, pc_dt, pc_pay, pc_btn = st.columns([1.5, 1.15, 1.05, 1.0, 1.05], gap="small")
-
-                with pc_inv:
-                    chosen_f_idx = st.selectbox("الفاتورة", range(len(inv_sel_opts)), format_func=lambda i: inv_sel_opts[i], key="pay_inv_selector")
-                target_f_inv = inv_records[chosen_f_idx]
-                target_f_id = int(target_f_inv["id"])
-                cur_tot_f = float(target_f_inv.get("total_amount") or 0)
-                cur_paid_f = float(target_f_inv.get("paid_amount") or 0)
-                cur_rem_f = max(0.0, float(target_f_inv.get("remaining_amount") or (cur_tot_f - cur_paid_f)))
-                target_sup_name = sup_map_f.get(int(target_f_inv["supplier_id"]), "-")
-
-                with pc_amt:
-                    if cur_rem_f <= 0:
-                        pay_amount_input = st.number_input("المبلغ المراد سداده", min_value=0.0, value=0.0, disabled=True, format="%.2f", key=f"pay_amt_done_{target_f_id}")
-                    else:
-                        pay_amount_input = st.number_input(
-                            "المبلغ المراد سداده",
-                            min_value=0.0,
-                            max_value=float(round(cur_rem_f, 2)),
-                            value=float(round(cur_rem_f, 2)),
-                            step=100.0,
-                            format="%.2f",
-                            key=f"pay_amt_inp_{target_f_id}"
-                        )
-                with pc_dt:
-                    pay_date_input = st.date_input("تاريخ السداد", value=date.today(), key=f"pay_dt_inp_{target_f_id}")
-                with pc_pay:
-                    pay_method_input = st.selectbox("طريقة السداد", ["كاش", "أونلاين"], key=f"pay_method_inp_{target_f_id}")
-                with pc_btn:
-                    st.markdown("<div style='height:26px;'></div>", unsafe_allow_html=True)
-                    btn_pay_clicked = st.button("💾 تأكيد السداد", type="primary", use_container_width=True, key=f"confirm_pay_btn_{target_f_id}")
-
-                if btn_pay_clicked:
-                    if cur_rem_f <= 0:
-                        st.info("✅ هذه الفاتورة مسددة بالكامل بالفعل.")
-                    elif pay_amount_input <= 0:
-                        st.error("❌ برجاء إدخال مبلغ سداد أكبر من صفر.")
-                    else:
-                        new_paid_val = round(cur_paid_f + float(pay_amount_input), 2)
-                        new_rem_val = round(max(0.0, cur_tot_f - new_paid_val), 2)
-                        if new_rem_val <= 0:
-                            new_status_key = "paid"
-                            status_msg = "تم سداد الفاتورة"
-                        else:
-                            new_status_key = "partial"
-                            status_msg = "تم سداد جزئي"
-
-                        upd_pay_payload = {
-                            "paid_amount": new_paid_val,
-                            "remaining_amount": new_rem_val,
-                            "payment_status": new_status_key,
-                            "last_payment_date": str(pay_date_input)
-                        }
-                        db_method_saved = False
-                        try:
-                            supabase.table("supplier_invoices").update({**upd_pay_payload, "payment_method": pay_method_input}).eq("id", target_f_id).execute()
-                            db_method_saved = True
-                        except Exception:
-                            supabase.table("supplier_invoices").update(upd_pay_payload).eq("id", target_f_id).execute()
-                        st.session_state.inv_payment_methods_cache[str(target_f_id)] = pay_method_input
-                        if not db_method_saved:
-                            st.toast("تم إظهار طريقة السداد في الجدول؛ أضف عمود payment_method في Supabase لحفظها دائماً.", icon="⚠️")
-
-                        log_user_action(
-                            user,
-                            "تسجيل سداد فاتورة شركة",
-                            "فواتير الشركات",
-                            f"سداد {float(pay_amount_input):,.2f} ج.م ({pay_method_input}) على فاتورة #{target_f_id} لشركة ({target_sup_name}) | المتبقي: {new_rem_val:,.2f} ج.م ({status_msg})",
-                            target_sup_name
-                        )
-                        st.success(f"✅ تم تسجيل السداد ({pay_method_input} - {status_msg}) بنجاح! المبلغ المتبقي: **{new_rem_val:,.2f} ج.م**.")
-                        st.rerun()
-
-            # 2. الفلاتر فوق الجدول مباشرة (الشركة الموردة + حالة السداد)
-            st.markdown("<br>", unsafe_allow_html=True)
-            with st.container(border=True):
-                st.markdown('<span class="finv-box-marker"></span>', unsafe_allow_html=True)
-                ff1, ff2 = st.columns(2, gap="small")
-                with ff1:
-                    sup_flt_opts = ["الكل"] + sorted(list({sup_map_f.get(int(r["supplier_id"]), "-") for r in inv_records}))
-                    sel_f_sup = st.selectbox("الشركة الموردة", sup_flt_opts, key="f_inv_sup_flt")
-                with ff2:
-                    st_flt_opts = ["الكل", "غير مسددة", "تم سداد جزئي", "تم سداد الفاتورة"]
-                    sel_f_st = st.selectbox("حالة السداد", st_flt_opts, key="f_inv_st_flt")
-
-            filtered_f_invs = []
-            for r in inv_records:
-                s_name = sup_map_f.get(int(r["supplier_id"]), "-")
-                st_key = str(r.get("payment_status") or "unpaid")
-                st_lbl = status_ar_map.get(st_key, "غير مسددة")
-                if sel_f_sup != "الكل" and s_name != sel_f_sup:
-                    continue
-                if sel_f_st != "الكل" and st_lbl != sel_f_st:
-                    continue
-                filtered_f_invs.append({**r, "_sup_name": s_name, "_st_lbl": st_lbl})
-
-            if not filtered_f_invs:
-                st.warning("لا توجد فواتير مطابقة للفلاتر المختارة.")
-            else:
-                # معاينة الفاتورة في نافذة منبثقة كبيرة (بدون مغادرة الشاشة)
-                items_df_prev = get_df("items")
-                items_map_prev = {
-                    int(r["id"]): {"name": str(r["name"]), "unit_name": str(r.get("unit_name") or "علبة")}
-                    for _, r in items_df_prev.iterrows()
-                } if not items_df_prev.empty else {}
-                batches_rows_prev = get_df("batches").to_dict("records") if not get_df("batches").empty else []
-
-                pv_c1, pv_c2 = st.columns([3.8, 1.2], gap="small")
-                with pv_c1:
-                    prev_opts = [
-                        f"فاتورة {x.get('invoice_number') or ('#' + str(x['id']))} — {x['_sup_name']} ({x.get('invoice_date')}) — الإجمالي: {float(x.get('total_amount') or 0):,.2f} ج.م"
-                        for x in filtered_f_invs
-                    ]
-                    sel_prev_idx = st.selectbox("معاينة فاتورة", range(len(prev_opts)), format_func=lambda i: prev_opts[i], key="prev_inv_selector")
-                with pv_c2:
-                    st.markdown("<div style='height:26px;'></div>", unsafe_allow_html=True)
-                    if st.button("🧾 عرض الفاتورة", type="primary", use_container_width=True, key="open_inv_preview_btn"):
-                        target_prev_inv = filtered_f_invs[sel_prev_idx]
-                        if hasattr(st, "dialog"):
-                            open_invoice_preview_dialog(target_prev_inv, target_prev_inv["_sup_name"], batches_rows_prev, items_map_prev)
-                        else:
-                            with st.expander("🧾 معاينة الفاتورة", expanded=True):
-                                df_p_fb = _build_invoice_preview_df(target_prev_inv, batches_rows_prev, items_map_prev)
-                                df_to_styled_table(df_p_fb)
-
-                # 3. جدول الفواتير
-                # استرجاع آخر طريقة سداد مسجلة من سجل الحركات كاحتياطي إذا لم يكن عمود payment_method موجوداً
-                audit_method_map = {}
-                try:
-                    aud_rows = supabase.table("audit_logs").select("details, created_at").eq("action_type", "تسجيل سداد فاتورة شركة").order("id", desc=True).limit(300).execute().data or []
-                    for ar in aud_rows:
-                        det = str(ar.get("details") or "")
-                        m_id = re.search(r"فاتورة\s*#(\d+)", det)
-                        m_tp = re.search(r"\((كاش|أونلاين)\)", det)
-                        if m_id and m_tp:
-                            fid_s = m_id.group(1)
-                            if fid_s not in audit_method_map:
-                                audit_method_map[fid_s] = m_tp.group(1)
-                except Exception:
-                    pass
-
-                f_tbl_rows = []
-                f_tbl_colors = []
-                for fr in filtered_f_invs:
-                    st_lbl = fr["_st_lbl"]
-                    rem_v = float(fr.get("remaining_amount") or 0)
-                    if st_lbl == "تم سداد الفاتورة" or rem_v <= 0:
-                        bg_c = "#dcfce7"
-                        st_disp = "تم سداد الفاتورة"
-                    elif st_lbl == "تم سداد جزئي":
-                        bg_c = "#fef9c3"
-                        st_disp = "تم سداد جزئي"
-                    else:
-                        bg_c = "#fee2e2"
-                        st_disp = "غير مسددة"
-
-                    pay_dt_disp = str(fr.get("last_payment_date") or "-")
-                    inv_label_code = fr.get("invoice_number") or f"#{fr['id']}"
-                    fid_str = str(fr.get("id") or "")
-                    raw_pm = fr.get("payment_method")
-                    pay_m_disp = (
-                        str(raw_pm).strip()
-                        if (raw_pm is not None and str(raw_pm).strip() and str(raw_pm).strip() != "None")
-                        else (
-                            st.session_state.inv_payment_methods_cache.get(fid_str)
-                            or audit_method_map.get(fid_str)
-                            or "-"
-                        )
+            with pc_amt:
+                if cur_rem_f <= 0:
+                    pay_amount_input = st.number_input("المبلغ المراد سداده", min_value=0.0, value=0.0, disabled=True, format="%.2f", key=f"pay_amt_done_{target_f_id}")
+                else:
+                    pay_amount_input = st.number_input(
+                        "المبلغ المراد سداده",
+                        min_value=0.0,
+                        max_value=float(round(cur_rem_f, 2)),
+                        value=float(round(cur_rem_f, 2)),
+                        step=100.0,
+                        format="%.2f",
+                        key=f"pay_amt_inp_{target_f_id}"
                     )
+            with pc_dt:
+                pay_date_input = st.date_input("تاريخ السداد", value=date.today(), key=f"pay_dt_inp_{target_f_id}")
+            with pc_pay:
+                pay_method_input = st.selectbox("طريقة السداد", ["كاش", "أونلاين"], key=f"pay_method_inp_{target_f_id}")
+            with pc_btn:
+                st.markdown("<div style='height:26px;'></div>", unsafe_allow_html=True)
+                btn_pay_clicked = st.button("💾 تأكيد السداد", type="primary", use_container_width=True, key=f"confirm_pay_btn_{target_f_id}")
 
-                    f_tbl_rows.append([
-                        (fr["_sup_name"], "color:#0e4d92; font-weight:800;"),
-                        str(inv_label_code),
-                        str(fr.get("invoice_date") or "-"),
-                        f"{float(fr.get('total_amount') or 0):,.2f} ج.م",
-                        (f"{float(fr.get('paid_amount') or 0):,.2f} ج.م", "color:#0d9488; font-weight:800;"),
-                        (f"{rem_v:,.2f} ج.م", "color:#dc2626; font-weight:800;"),
-                        (st_disp, "font-weight:800;"),
-                        pay_m_disp,
-                        pay_dt_disp
-                    ])
-                    f_tbl_colors.append(bg_c)
+            if btn_pay_clicked:
+                if cur_rem_f <= 0:
+                    st.info("✅ هذه الفاتورة مسددة بالكامل بالفعل.")
+                elif pay_amount_input <= 0:
+                    st.error("❌ برجاء إدخال مبلغ سداد أكبر من صفر.")
+                else:
+                    new_paid_val = round(cur_paid_f + float(pay_amount_input), 2)
+                    new_rem_val = round(max(0.0, cur_tot_f - new_paid_val), 2)
+                    if new_rem_val <= 0:
+                        new_status_key = "paid"
+                        status_msg = "تم سداد الفاتورة"
+                    else:
+                        new_status_key = "partial"
+                        status_msg = "تم سداد جزئي"
 
-                render_styled_table(
-                    ["الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "المبلغ المتبقي", "الحالة", "طريقة السداد", "تاريخ السداد"],
-                    f_tbl_rows,
-                    row_bg_colors=f_tbl_colors
+                    upd_pay_payload = {
+                        "paid_amount": new_paid_val,
+                        "remaining_amount": new_rem_val,
+                        "payment_status": new_status_key,
+                        "last_payment_date": str(pay_date_input)
+                    }
+                    db_method_saved = False
+                    try:
+                        supabase.table("supplier_invoices").update({**upd_pay_payload, "payment_method": pay_method_input}).eq("id", target_f_id).execute()
+                        db_method_saved = True
+                    except Exception:
+                        supabase.table("supplier_invoices").update(upd_pay_payload).eq("id", target_f_id).execute()
+                    st.session_state.inv_payment_methods_cache[str(target_f_id)] = pay_method_input
+                    if not db_method_saved:
+                        st.toast("تم إظهار طريقة السداد في الجدول؛ أضف عمود payment_method في Supabase لحفظها دائماً.", icon="⚠️")
+
+                    log_user_action(
+                        user,
+                        "تسجيل سداد فاتورة شركة",
+                        "فواتير الشركات",
+                        f"سداد {float(pay_amount_input):,.2f} ج.م ({pay_method_input}) على فاتورة #{target_f_id} لشركة ({target_sup_name}) | المتبقي: {new_rem_val:,.2f} ج.م ({status_msg})",
+                        target_sup_name
+                    )
+                    st.success(f"✅ تم تسجيل السداد ({pay_method_input} - {status_msg}) بنجاح! المبلغ المتبقي: **{new_rem_val:,.2f} ج.م**.")
+                    st.rerun()
+
+        # 2. الفلاتر فوق الجدول مباشرة (الشركة الموردة + حالة السداد)
+        st.markdown("<br>", unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown('<span class="finv-box-marker"></span>', unsafe_allow_html=True)
+            ff1, ff2 = st.columns(2, gap="small")
+            with ff1:
+                sup_flt_opts = ["الكل"] + sorted(list({sup_map_f.get(int(r["supplier_id"]), "-") for r in inv_records}))
+                sel_f_sup = st.selectbox("الشركة الموردة", sup_flt_opts, key="f_inv_sup_flt")
+            with ff2:
+                st_flt_opts = ["الكل", "غير مسددة", "تم سداد جزئي", "تم سداد الفاتورة"]
+                sel_f_st = st.selectbox("حالة السداد", st_flt_opts, key="f_inv_st_flt")
+
+        filtered_f_invs = []
+        for r in inv_records:
+            s_name = sup_map_f.get(int(r["supplier_id"]), "-")
+            st_key = str(r.get("payment_status") or "unpaid")
+            st_lbl = status_ar_map.get(st_key, "غير مسددة")
+            if sel_f_sup != "الكل" and s_name != sel_f_sup:
+                continue
+            if sel_f_st != "الكل" and st_lbl != sel_f_st:
+                continue
+            filtered_f_invs.append({**r, "_sup_name": s_name, "_st_lbl": st_lbl})
+
+        if not filtered_f_invs:
+            st.warning("لا توجد فواتير مطابقة للفلاتر المختارة.")
+        else:
+            # 3. جدول الفواتير
+            # استرجاع آخر طريقة سداد مسجلة من سجل الحركات كاحتياطي إذا لم يكن عمود payment_method موجوداً
+            audit_method_map = {}
+            try:
+                aud_rows = supabase.table("audit_logs").select("details, created_at").eq("action_type", "تسجيل سداد فاتورة شركة").order("id", desc=True).limit(300).execute().data or []
+                for ar in aud_rows:
+                    det = str(ar.get("details") or "")
+                    m_id = re.search(r"فاتورة\s*#(\d+)", det)
+                    m_tp = re.search(r"\((كاش|أونلاين)\)", det)
+                    if m_id and m_tp:
+                        fid_s = m_id.group(1)
+                        if fid_s not in audit_method_map:
+                            audit_method_map[fid_s] = m_tp.group(1)
+            except Exception:
+                pass
+
+            f_tbl_rows = []
+            f_tbl_colors = []
+            for fr in filtered_f_invs:
+                st_lbl = fr["_st_lbl"]
+                rem_v = float(fr.get("remaining_amount") or 0)
+                if st_lbl == "تم سداد الفاتورة" or rem_v <= 0:
+                    bg_c = "#dcfce7"
+                    st_disp = "تم سداد الفاتورة"
+                elif st_lbl == "تم سداد جزئي":
+                    bg_c = "#fef9c3"
+                    st_disp = "تم سداد جزئي"
+                else:
+                    bg_c = "#fee2e2"
+                    st_disp = "غير مسددة"
+
+                pay_dt_disp = str(fr.get("last_payment_date") or "-")
+                inv_label_code = fr.get("invoice_number") or f"#{fr['id']}"
+                fid_str = str(fr.get("id") or "")
+                raw_pm = fr.get("payment_method")
+                pay_m_disp = (
+                    str(raw_pm).strip()
+                    if (raw_pm is not None and str(raw_pm).strip() and str(raw_pm).strip() != "None")
+                    else (
+                        st.session_state.inv_payment_methods_cache.get(fid_str)
+                        or audit_method_map.get(fid_str)
+                        or "-"
+                    )
                 )
 
-                # 4. الإجماليات في نهاية الصفحة بعد الجدول
-                tot_inv_sum = sum(float(x.get("total_amount") or 0) for x in filtered_f_invs)
-                tot_paid_sum = sum(float(x.get("paid_amount") or 0) for x in filtered_f_invs)
-                tot_rem_sum = sum(float(x.get("remaining_amount") or 0) for x in filtered_f_invs)
+                f_tbl_rows.append([
+                    (fr["_sup_name"], "color:#0e4d92; font-weight:800;"),
+                    str(inv_label_code),
+                    str(fr.get("invoice_date") or "-"),
+                    f"{float(fr.get('total_amount') or 0):,.2f} ج.م",
+                    (f"{float(fr.get('paid_amount') or 0):,.2f} ج.م", "color:#0d9488; font-weight:800;"),
+                    (f"{rem_v:,.2f} ج.م", "color:#dc2626; font-weight:800;"),
+                    (st_disp, "font-weight:800;"),
+                    pay_m_disp,
+                    pay_dt_disp
+                ])
+                f_tbl_colors.append(bg_c)
 
-                m_c1, m_c2, m_c3 = st.columns(3)
-                m_c1.metric("🧾 إجمالي الفواتير", f"{tot_inv_sum:,.2f} ج.م")
-                m_c2.metric("✅ إجمالي المسدد", f"{tot_paid_sum:,.2f} ج.م")
-                m_c3.metric("⏳ إجمالي المتبقي", f"{tot_rem_sum:,.2f} ج.م")
+            render_styled_table(
+                ["الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "المبلغ المتبقي", "الحالة", "طريقة السداد", "تاريخ السداد"],
+                f_tbl_rows,
+                row_bg_colors=f_tbl_colors
+            )
 
-    except Exception as _e_7b:
-        st.error(f'⚠️ حدث خطأ في شاشة فواتير الشركات: {_e_7b}')
+            # 4. الإجماليات في نهاية الصفحة بعد الجدول
+            tot_inv_sum = sum(float(x.get("total_amount") or 0) for x in filtered_f_invs)
+            tot_paid_sum = sum(float(x.get("paid_amount") or 0) for x in filtered_f_invs)
+            tot_rem_sum = sum(float(x.get("remaining_amount") or 0) for x in filtered_f_invs)
+
+            m_c1, m_c2, m_c3 = st.columns(3)
+            m_c1.metric("🧾 إجمالي الفواتير", f"{tot_inv_sum:,.2f} ج.م")
+            m_c2.metric("✅ إجمالي المسدد", f"{tot_paid_sum:,.2f} ج.م")
+            m_c3.metric("⏳ إجمالي المتبقي", f"{tot_rem_sum:,.2f} ج.م")
+
 # =========================================================================
 # 8. المخازن الفرعية (الـ 6 فلاتر في سطر واحد مضغوط + أعمدة الجدول)
 # =========================================================================
 elif selected_page == "🧪 المخازن الفرعية":
-    try:
-        locs_df = get_df("locations")
-        sub_locs = locs_df[locs_df["location_type"] != "main"]
+    locs_df = get_df("locations")
+    sub_locs = locs_df[locs_df["location_type"] != "main"]
 
-        st.markdown("""
-        <style>
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) > div.element-container:has(.subinv-flt-marker) {
-            display: none !important;
-            height: 0 !important;
-            margin: 0 !important;
-            padding: 0 !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] {
-            display: flex !important;
-            justify-content: center !important;
-            align-items: center !important;
-            width: 100% !important;
-            text-align: center !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] p,
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] label,
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] span {
-            text-align: center !important;
-            width: 100% !important;
-            font-family: 'Cairo', sans-serif !important;
-            font-size: 12.5px !important;
-            font-weight: 900 !important;
-            color: #000000 !important;
-            margin-bottom: 4px !important;
-            white-space: nowrap !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] > div {
-            min-height: 38px !important;
-            padding-top: 2px !important;
-            padding-bottom: 2px !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] span,
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] div {
-            font-size: 12px !important;
-            font-weight: 800 !important;
-            color: #000000 !important;
-            text-align: center !important;
-            justify-content: center !important;
-        }
-        </style>
-        """, unsafe_allow_html=True)
+    st.markdown("""
+    <style>
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) > div.element-container:has(.subinv-flt-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] {
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        width: 100% !important;
+        text-align: center !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] p,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] label,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-testid="stWidgetLabel"] span {
+        text-align: center !important;
+        width: 100% !important;
+        font-family: 'Cairo', sans-serif !important;
+        font-size: 12.5px !important;
+        font-weight: 900 !important;
+        color: #000000 !important;
+        margin-bottom: 4px !important;
+        white-space: nowrap !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] > div {
+        min-height: 38px !important;
+        padding-top: 2px !important;
+        padding-bottom: 2px !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] span,
+    div[data-testid="stVerticalBlock"]:has(> div.element-container .subinv-flt-marker) [data-baseweb="select"] div {
+        font-size: 12px !important;
+        font-weight: 800 !important;
+        color: #000000 !important;
+        text-align: center !important;
+        justify-content: center !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
 
-        with st.container():
-            st.markdown('<span class="subinv-flt-marker"></span>', unsafe_allow_html=True)
-            is_mgr_sub = role in ["chairman", "general_manager"]
-            if is_mgr_sub:
-                fc1, fc2, fc3, fc4, fc5, fc6 = st.columns(6, gap="small")
-                with fc1:
-                    loc_name = st.selectbox("الوحدة / الفرع", sub_locs["name"].tolist(), key="sub_loc_gm")
-                    sel_loc_id = int(sub_locs[sub_locs["name"] == loc_name].iloc[0]["id"])
-            else:
-                sel_loc_id = user_loc_id
-                loc_name = user_loc_name
-                st.markdown(f"<h3 class='section-center-title'>🏥 مخزن: {user_loc_name}</h3>", unsafe_allow_html=True)
-                fc2, fc3, fc4, fc5, fc6 = st.columns(5, gap="small")
+    with st.container():
+        st.markdown('<span class="subinv-flt-marker"></span>', unsafe_allow_html=True)
+        is_mgr_sub = role in ["chairman", "general_manager"]
+        if is_mgr_sub:
+            fc1, fc2, fc3, fc4, fc5, fc6 = st.columns(6, gap="small")
+            with fc1:
+                loc_name = st.selectbox("الوحدة / الفرع", sub_locs["name"].tolist(), key="sub_loc_gm")
+                sel_loc_id = int(sub_locs[sub_locs["name"] == loc_name].iloc[0]["id"])
+        else:
+            sel_loc_id = user_loc_id
+            loc_name = user_loc_name
+            st.markdown(f"<h3 class='section-center-title'>🏥 مخزن: {user_loc_name}</h3>", unsafe_allow_html=True)
+            fc2, fc3, fc4, fc5, fc6 = st.columns(5, gap="small")
 
-            with fc2:
-                sub_cat_filter = st.selectbox("التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="sub_cat_gm" if is_mgr_sub else "sub_cat_sup")
+        with fc2:
+            sub_cat_filter = st.selectbox("التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="sub_cat_gm" if is_mgr_sub else "sub_cat_sup")
 
-            sub_inv = supabase.table("inventory").select(
-                "*, batches(*, items(id, name, category, unit_name, sub_unit_name), suppliers(id, name))"
-            ).eq("location_id", sel_loc_id).gt("tests_available", 0).execute()
-            raw_rows = sub_inv.data or []
+        sub_inv = supabase.table("inventory").select(
+            "*, batches(*, items(id, name, category, unit_name, sub_unit_name), suppliers(id, name))"
+        ).eq("location_id", sel_loc_id).gt("kits_available", 0).execute()
+        raw_rows = sub_inv.data or []
 
-            cat_filtered_rows = []
-            for r in raw_rows:
-                it_cat = "محاليل وكواشف" if r["batches"]["items"]["category"] == "reagent" else "مستهلكات"
-                if sub_cat_filter == "الكل" or it_cat == sub_cat_filter:
-                    cat_filtered_rows.append(r)
+        cat_filtered_rows = []
+        for r in raw_rows:
+            it_cat = "محاليل وكواشف" if r["batches"]["items"]["category"] == "reagent" else "مستهلكات"
+            if sub_cat_filter == "الكل" or it_cat == sub_cat_filter:
+                cat_filtered_rows.append(r)
 
-            available_item_names = sorted(list({r["batches"]["items"]["name"] for r in cat_filtered_rows}))
-            with fc3:
-                item_label_title = "اسم المحلول" if sub_cat_filter == "محاليل وكواشف" else ("اسم المستهلك" if sub_cat_filter == "مستهلكات" else "الصنف")
-                sel_sub_item = st.selectbox(item_label_title, ["الكل"] + available_item_names, key="sub_item_filter")
+        available_item_names = sorted(list({r["batches"]["items"]["name"] for r in cat_filtered_rows}))
+        with fc3:
+            item_label_title = "اسم المحلول" if sub_cat_filter == "محاليل وكواشف" else ("اسم المستهلك" if sub_cat_filter == "مستهلكات" else "الصنف")
+            sel_sub_item = st.selectbox(item_label_title, ["الكل"] + available_item_names, key="sub_item_filter")
 
-            item_filtered_rows = [
-                r for r in cat_filtered_rows
-                if sel_sub_item == "الكل" or r["batches"]["items"]["name"] == sel_sub_item
-            ]
-
-            available_sup_names = sorted(list({r["batches"]["suppliers"]["name"] for r in item_filtered_rows if r.get("batches") and r["batches"].get("suppliers")}))
-            with fc4:
-                sel_sub_sup = st.selectbox("الشركة الموردة", ["الكل"] + available_sup_names, key="sub_sup_filter")
-
-            sup_filtered_rows = [
-                r for r in item_filtered_rows
-                if sel_sub_sup == "الكل" or (r.get("batches") and r["batches"].get("suppliers") and r["batches"]["suppliers"]["name"] == sel_sub_sup)
-            ]
-
-            available_manuf_names = sorted(list({
-                str(r["batches"].get("manufacturer_name") or "").strip()
-                for r in sup_filtered_rows
-                if r.get("batches") and str(r["batches"].get("manufacturer_name") or "").strip()
-            }))
-            with fc5:
-                sel_sub_manuf = st.selectbox("الشركة المصنعة", ["الكل"] + available_manuf_names, key="sub_manuf_filter")
-
-            manuf_filtered_rows = [
-                r for r in sup_filtered_rows
-                if sel_sub_manuf == "الكل" or str((r.get("batches") or {}).get("manufacturer_name") or "").strip() == sel_sub_manuf
-            ]
-
-            available_dev_codes = sorted(list({
-                str(r["batches"].get("device_code") or "").strip()
-                for r in manuf_filtered_rows
-                if r.get("batches") and str(r["batches"].get("device_code") or "").strip()
-            }))
-            with fc6:
-                sel_sub_dev = st.selectbox("كود الجهاز", ["الكل"] + available_dev_codes, key="sub_dev_filter")
-
-        final_sub_rows = [
-            r for r in manuf_filtered_rows
-            if sel_sub_dev == "الكل" or str((r.get("batches") or {}).get("device_code") or "").strip() == sel_sub_dev
+        item_filtered_rows = [
+            r for r in cat_filtered_rows
+            if sel_sub_item == "الكل" or r["batches"]["items"]["name"] == sel_sub_item
         ]
 
-        if not final_sub_rows:
-            st.info("لا توجد أرصدة مطابقة للفلاتر المختارة في هذه الوحدة حالياً.")
-        else:
-            st.markdown("<br>", unsafe_allow_html=True)
+        available_sup_names = sorted(list({r["batches"]["suppliers"]["name"] for r in item_filtered_rows if r.get("batches") and r["batches"].get("suppliers")}))
+        with fc4:
+            sel_sub_sup = st.selectbox("الشركة الموردة", ["الكل"] + available_sup_names, key="sub_sup_filter")
 
-            sub_col_widths = [1.3, 0.95, 1.1, 1.0, 0.85, 1.4, 0.95, 0.95, 0.85, 1.05]
-            sub_headers = [
-                "الصنف",
-                "التصنيف",
-                "الشركة الموردة",
-                "الشركة المصنعة",
-                "كود الجهاز",
-                "الرصيد المتاح",
-                "رقم التشغيلة",
-                "الصلاحية",
-                "الكمية",
-                "الإجراء"
-            ]
-            s_hdr_cols = st.columns(sub_col_widths)
-            for idx, h_title in enumerate(sub_headers):
-                with s_hdr_cols[idx]:
-                    st.markdown(f"<div class='tbl-hdr-cell'>{h_title}</div>", unsafe_allow_html=True)
+        sup_filtered_rows = [
+            r for r in item_filtered_rows
+            if sel_sub_sup == "الكل" or (r.get("batches") and r["batches"].get("suppliers") and r["batches"]["suppliers"]["name"] == sel_sub_sup)
+        ]
 
-            for row in final_sub_rows:
-                b = row["batches"]
-                it = b["items"]
-                sup = b["suppliers"]
-                m_name_row = str(b.get("manufacturer_name") or "").strip() or "-"
-                d_code_row = str(b.get("device_code") or "").strip() or "-"
-                sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
-                cat_badge = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
-                avail_txt = f"{fmt_num_exact(float(row['kits_available'] or 0))} {it['unit_name']} ({fmt_num_exact(float(row['tests_available'] or 0))} {sub_u})"
+        available_manuf_names = sorted(list({
+            str(r["batches"].get("manufacturer_name") or "").strip()
+            for r in sup_filtered_rows
+            if r.get("batches") and str(r["batches"].get("manufacturer_name") or "").strip()
+        }))
+        with fc5:
+            sel_sub_manuf = st.selectbox("الشركة المصنعة", ["الكل"] + available_manuf_names, key="sub_manuf_filter")
 
-                s_row_cols = st.columns(sub_col_widths)
-                with s_row_cols[0]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92;'>{it['name']}</div>", unsafe_allow_html=True)
-                with s_row_cols[1]:
-                    st.markdown(f"<div class='tbl-row-cell'>{cat_badge}</div>", unsafe_allow_html=True)
-                with s_row_cols[2]:
-                    st.markdown(f"<div class='tbl-row-cell'>{sup['name']}</div>", unsafe_allow_html=True)
-                with s_row_cols[3]:
-                    st.markdown(f"<div class='tbl-row-cell'>{m_name_row}</div>", unsafe_allow_html=True)
-                with s_row_cols[4]:
-                    st.markdown(f"<div class='tbl-row-cell'>{d_code_row}</div>", unsafe_allow_html=True)
-                with s_row_cols[5]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488;'>{avail_txt}</div>", unsafe_allow_html=True)
-                with s_row_cols[6]:
-                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['lot_number']}</div>", unsafe_allow_html=True)
-                with s_row_cols[7]:
-                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['expiry_date']}</div>", unsafe_allow_html=True)
+        manuf_filtered_rows = [
+            r for r in sup_filtered_rows
+            if sel_sub_manuf == "الكل" or str((r.get("batches") or {}).get("manufacturer_name") or "").strip() == sel_sub_manuf
+        ]
 
-                kits_avail_float = float(row["kits_available"] or 0)
-                max_kits_pull = int(kits_avail_float)
-                with s_row_cols[8]:
-                    if max_kits_pull >= 1:
-                        kits_pull = st.number_input(
-                            f"كمية السحب ({it['unit_name']})",
-                            min_value=1,
-                            max_value=max_kits_pull,
-                            value=1,
-                            label_visibility="collapsed",
-                            key=f"pull_qty_{row['id']}"
-                        )
-                    else:
-                        kits_pull = st.number_input(
-                            f"كمية السحب ({it['unit_name']})",
-                            min_value=0.0,
-                            max_value=max(0.01, kits_avail_float),
-                            value=round(kits_avail_float, 2),
-                            step=0.01,
-                            format="%.2f",
-                            disabled=True,
-                            label_visibility="collapsed",
-                            key=f"pull_qty_{row['id']}"
-                        )
+        available_dev_codes = sorted(list({
+            str(r["batches"].get("device_code") or "").strip()
+            for r in manuf_filtered_rows
+            if r.get("batches") and str(r["batches"].get("device_code") or "").strip()
+        }))
+        with fc6:
+            sel_sub_dev = st.selectbox("كود الجهاز", ["الكل"] + available_dev_codes, key="sub_dev_filter")
 
-                with s_row_cols[9]:
-                    if st.button("🧪 سحب للجهاز", key=f"pull_btn_{row['id']}", type="primary"):
-                        tests_pulled = float(kits_pull) * float(b["tests_per_kit"])
-                        cost_pulled = tests_pulled * float(b["unit_price_per_test"])
-                        new_k_val = max(0.0, float(row["kits_available"] or 0) - float(kits_pull))
-                        new_t_val = max(0.0, float(row["tests_available"] or 0) - tests_pulled)
+    final_sub_rows = [
+        r for r in manuf_filtered_rows
+        if sel_sub_dev == "الكل" or str((r.get("batches") or {}).get("device_code") or "").strip() == sel_sub_dev
+    ]
 
-                        supabase.table("inventory").update({
-                            "kits_available": new_k_val,
-                            "tests_available": new_t_val
-                        }).eq("id", row["id"]).execute()
+    if not final_sub_rows:
+        st.info("لا توجد أرصدة مطابقة للفلاتر المختارة في هذه الوحدة حالياً.")
+    else:
+        st.markdown("<br>", unsafe_allow_html=True)
 
-                        supabase.table("consumption_logs").insert({
-                            "location_id": sel_loc_id,
-                            "batch_id": b["id"],
-                            "item_id": it["id"],
-                            "supplier_id": sup["id"],
-                            "kits_consumed": float(kits_pull),
-                            "tests_consumed": float(tests_pulled),
-                            "cost_incurred": float(cost_pulled),
-                            "logged_by": user["id"]
-                        }).execute()
+        sub_col_widths = [1.3, 0.95, 1.1, 1.0, 0.85, 1.4, 0.95, 0.95, 0.85, 1.05]
+        sub_headers = [
+            "الصنف",
+            "التصنيف",
+            "الشركة الموردة",
+            "الشركة المصنعة",
+            "كود الجهاز",
+            "الرصيد المتاح",
+            "رقم التشغيلة",
+            "الصلاحية",
+            "الكمية",
+            "الإجراء"
+        ]
+        s_hdr_cols = st.columns(sub_col_widths)
+        for idx, h_title in enumerate(sub_headers):
+            with s_hdr_cols[idx]:
+                st.markdown(f"<div class='tbl-hdr-cell'>{h_title}</div>", unsafe_allow_html=True)
 
-                        log_user_action(
-                            user,
-                            "سحب للجهاز",
-                            "المخازن الفرعية",
-                            f"سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) من صنف ({it['name']}) شركة ({sup['name']}) مصنّع ({m_name_row}) جهاز ({d_code_row}) تشغيلة ({b['lot_number']})",
-                            loc_name
-                        )
-                        st.success(f"تم سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) وخصمها من رصيد الوحدة.")
-                        st.rerun()
+        for row in final_sub_rows:
+            b = row["batches"]
+            it = b["items"]
+            sup = b["suppliers"]
+            m_name_row = str(b.get("manufacturer_name") or "").strip() or "-"
+            d_code_row = str(b.get("device_code") or "").strip() or "-"
+            sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
+            cat_badge = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
+            avail_txt = f"{int(row['kits_available'])} {it['unit_name']} ({int(row['tests_available'])} {sub_u})"
 
-    except Exception as _e_sub:
-        st.error(f'⚠️ حدث خطأ في شاشة المخازن الفرعية: {_e_sub}')
+            s_row_cols = st.columns(sub_col_widths)
+            with s_row_cols[0]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92;'>{it['name']}</div>", unsafe_allow_html=True)
+            with s_row_cols[1]:
+                st.markdown(f"<div class='tbl-row-cell'>{cat_badge}</div>", unsafe_allow_html=True)
+            with s_row_cols[2]:
+                st.markdown(f"<div class='tbl-row-cell'>{sup['name']}</div>", unsafe_allow_html=True)
+            with s_row_cols[3]:
+                st.markdown(f"<div class='tbl-row-cell'>{m_name_row}</div>", unsafe_allow_html=True)
+            with s_row_cols[4]:
+                st.markdown(f"<div class='tbl-row-cell'>{d_code_row}</div>", unsafe_allow_html=True)
+            with s_row_cols[5]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488;'>{avail_txt}</div>", unsafe_allow_html=True)
+            with s_row_cols[6]:
+                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['lot_number']}</div>", unsafe_allow_html=True)
+            with s_row_cols[7]:
+                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['expiry_date']}</div>", unsafe_allow_html=True)
+
+            with s_row_cols[8]:
+                kits_pull = st.number_input(
+                    f"كمية السحب ({it['unit_name']})",
+                    min_value=1,
+                    max_value=int(row["kits_available"]),
+                    value=1,
+                    label_visibility="collapsed",
+                    key=f"pull_qty_{row['id']}"
+                )
+
+            with s_row_cols[9]:
+                if st.button("🧪 سحب للجهاز", key=f"pull_btn_{row['id']}", type="primary"):
+                    tests_pulled = kits_pull * b["tests_per_kit"]
+                    cost_pulled = tests_pulled * float(b["unit_price_per_test"])
+                    
+                    supabase.table("inventory").update({
+                        "kits_available": float(row["kits_available"]) - kits_pull,
+                        "tests_available": float(row["tests_available"]) - tests_pulled
+                    }).eq("id", row["id"]).execute()
+                    
+                    supabase.table("consumption_logs").insert({
+                        "location_id": sel_loc_id,
+                        "batch_id": b["id"],
+                        "item_id": it["id"],
+                        "supplier_id": sup["id"],
+                        "kits_consumed": float(kits_pull),
+                        "tests_consumed": float(tests_pulled),
+                        "cost_incurred": float(cost_pulled),
+                        "logged_by": user["id"]
+                    }).execute()
+
+                    log_user_action(
+                        user,
+                        "سحب للجهاز",
+                        "المخازن الفرعية",
+                        f"سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) من صنف ({it['name']}) شركة ({sup['name']}) مصنّع ({m_name_row}) جهاز ({d_code_row}) تشغيلة ({b['lot_number']})",
+                        loc_name
+                    )
+                    st.success(f"تم سحب {kits_pull} {it['unit_name']} ({tests_pulled} {sub_u}) وخصمها من رصيد الوحدة.")
+                    st.rerun()
+
 # =========================================================================
 # 9. صرف من المخزن الرئيسي (مستقلة في الشاشة الرئيسية بكامل شكلها وطباعة PDF والصرف)
 # =========================================================================
@@ -5514,10 +5351,3 @@ elif selected_page == "👥 إدارة المستخدمين والصلاحيات
             ["الكود", "الاسم الكامل", "اسم الدخول", "الصلاحية", "الوحدة / الفرع", "الحالة", "الشاشات المسموحة"],
             disp_u_rows
         )
-
-else:
-    st.warning(f"⚠️ لم يتم العثور على شاشة مطابقة للاسم: {selected_page}")
-    if st.button("🏠 العودة للصفحة الرئيسية", type="primary", key="fallback_home_btn"):
-        set_active_page("🏠 الصفحة الرئيسية")
-        st.rerun()
-
