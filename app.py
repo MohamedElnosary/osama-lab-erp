@@ -856,8 +856,8 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
             "الصنف": req["items"]["name"],
             "الشركة المصنعة": b_obj.get("manufacturer_name") or "-",
             "كود الجهاز": b_obj.get("device_code") or "-",
-            "الوحدة الكبرى": fmt_major_minor_units(req['kits_requested'], req['tests_requested'], req['items']['unit_name'], sub_u)[0],
-            "الوحدة الصغرى": fmt_major_minor_units(req['kits_requested'], req['tests_requested'], req['items']['unit_name'], sub_u)[1],
+            "الوحدة الكبرى": fmt_major_minor_units(req['kits_requested'], req['tests_requested'], req['items']['unit_name'], sub_u, (req.get('batches') or {}).get('tests_per_kit'))[0],
+            "الوحدة الصغرى": fmt_major_minor_units(req['kits_requested'], req['tests_requested'], req['items']['unit_name'], sub_u, (req.get('batches') or {}).get('tests_per_kit'))[1],
             "رقم التشغيلة (Lot Number)": b_obj.get("lot_number") or "-",
             "الصلاحية": b_obj.get("expiry_date") or "-"
         })
@@ -884,7 +884,7 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
 
     for req in filtered_approved:
         sub_u = "اختبار" if req["items"].get("sub_unit_name") == "تست" else (req["items"].get("sub_unit_name") or "اختبار")
-        maj_sk, min_sk, _, _ = fmt_major_minor_units(req['kits_requested'], req['tests_requested'], req['items']['unit_name'], sub_u)
+        maj_sk, min_sk, _, _ = fmt_major_minor_units(req['kits_requested'], req['tests_requested'], req['items']['unit_name'], sub_u, (req.get('batches') or {}).get('tests_per_kit'))
         b_obj = req.get("batches") or {}
         m_name = b_obj.get("manufacturer_name") or "-"
         d_code = b_obj.get("device_code") or "-"
@@ -1456,15 +1456,35 @@ def fmt_num_exact(val: float) -> str:
         return f"{int(round(f_val)):,}"
     return f"{f_val:g}"
 
-def fmt_major_minor_units(kits_val, tests_val, unit_name: str, sub_unit_name: str):
-    """عرض موحّد للوحدة الكبرى (عدد صحيح فقط، و'-' لو أقل من 1) والوحدة الصغرى دائماً."""
+def fmt_major_minor_units(kits_val, tests_val, unit_name: str, sub_unit_name: str, tests_per_kit=None):
+    """
+    عرض موحّد للوحدة الكبرى والوحدة الصغرى بدون تكرار:
+    - لو في وحدة كبرى كاملة (>= 1) ومعروف عدد الوحدات الصغرى في العلبة (tests_per_kit):
+      نحسب الفائض/الباقي بعد العلب الكاملة = tests_val - (k_int * tests_per_kit)
+      ولو مفيش tests_per_kit نعرض '-' في الوحدة الصغرى لتفادي تكرار إجمالي العلبة.
+    - لو مفيش وحدة كبرى كاملة (< 1): نعرض '-' في الوحدة الكبرى والكمية الفعلية في الوحدة الصغرى.
+    """
     k_f = float(kits_val or 0.0)
     t_f = float(tests_val or 0.0)
     k_int = int(k_f) if k_f >= 1.0 else 0
     u_lbl = str(unit_name or "علبة")
     su_lbl = "اختبار" if str(sub_unit_name or "") == "تست" else str(sub_unit_name or "اختبار")
-    major_txt = f"{k_int:,} {u_lbl}" if k_int >= 1 else "-"
-    minor_txt = f"{fmt_num_exact(t_f)} {su_lbl}"
+
+    if k_int >= 1:
+        major_txt = f"{k_int:,} {u_lbl}"
+        if tests_per_kit is not None and float(tests_per_kit or 0.0) > 0:
+            tpk_f = float(tests_per_kit)
+            rem_t = max(0.0, round(t_f - (k_int * tpk_f), 2))
+            if rem_t <= 1e-6:
+                minor_txt = "-"
+            else:
+                minor_txt = f"{fmt_num_exact(rem_t)} {su_lbl}"
+        else:
+            minor_txt = "-"
+    else:
+        major_txt = "-"
+        minor_txt = f"{fmt_num_exact(t_f)} {su_lbl}"
+
     return major_txt, minor_txt, k_int, t_f
 
 def get_df(table_name, select_query="*"):
@@ -3263,7 +3283,7 @@ elif selected_page == "🧪 المخازن الفرعية":
             d_code_row = str(b.get("device_code") or "").strip() or "-"
             sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
             cat_badge = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
-            maj_sub, min_sub, k_int_sub, t_flt_sub = fmt_major_minor_units(row.get('kits_available'), row.get('tests_available'), it['unit_name'], sub_u)
+            maj_sub, min_sub, k_int_sub, t_flt_sub = fmt_major_minor_units(row.get('kits_available'), row.get('tests_available'), it['unit_name'], sub_u, b.get('tests_per_kit'))
             tpk_row = float(b.get("tests_per_kit") or 1.0)
 
             s_row_cols = st.columns(sub_col_widths)
@@ -3740,13 +3760,14 @@ elif selected_page == "🔄 أذونات الصرف":
                         "manufacturer_name": sel_manuf_clean,
                         "device_code": sel_dev_clean,
                         "batch_id": bid,
+                        "tests_per_kit": tpk_b,
                         "lot_number": lot_n,
                         "expiry_date": exp_d,
                         "months_requested": float(months_needed),
                         "kits_requested": float(take_k),
                         "tests_requested": float(take_t)
                     })
-                    maj_t, min_t, _, _ = fmt_major_minor_units(take_k, take_t, sel_item['unit_name'], sub_u)
+                    maj_t, min_t, _, _ = fmt_major_minor_units(take_k, take_t, sel_item['unit_name'], sub_u, tpk_b)
                     fefo_tbl_rows.append([
                         (lot_n, "font-weight:800; direction:ltr;"),
                         (exp_d, "font-weight:800; direction:ltr;"),
@@ -3794,7 +3815,7 @@ elif selected_page == "🔄 أذونات الصرف":
 
             tr_tbl_rows = []
             for idx_t, t_row in enumerate(draft_tr_list, start=1):
-                maj_t, min_t, _, _ = fmt_major_minor_units(t_row['kits_requested'], t_row['tests_requested'], t_row['unit_name'], t_row['sub_unit_name'])
+                maj_t, min_t, _, _ = fmt_major_minor_units(t_row['kits_requested'], t_row['tests_requested'], t_row['unit_name'], t_row['sub_unit_name'], t_row.get('tests_per_kit'))
                 tr_tbl_rows.append([
                     str(idx_t),
                     (t_row["to_location_name"], "color:#0e4d92; font-weight:800;"),
@@ -3873,7 +3894,7 @@ elif selected_page == "✍️ الموافقات":
     render_page_header("✍️ الموافقات")
     
     pending_res = supabase.table("transfer_requests").select(
-        "*, locations!transfer_requests_to_location_id_fkey(name), items(id, name, variant, unit_name, sub_unit_name), suppliers(name), batches(lot_number, expiry_date, manufacturer_name, device_code)"
+        "*, locations!transfer_requests_to_location_id_fkey(name), items(id, name, variant, unit_name, sub_unit_name), suppliers(name), batches(lot_number, expiry_date, tests_per_kit, manufacturer_name, device_code)"
     ).eq("status", "pending_gm").execute()
     all_pending = pending_res.data or []
     
@@ -3952,7 +3973,7 @@ elif selected_page == "✍️ الموافقات":
                 cur_tests = int(cur_sub_stock["tests"])
                 cur_stock_txt = f"{cur_kits} {req['items']['unit_name']} ({cur_tests} {sub_u})" if cur_tests > 0 else "صفر"
 
-                maj_req, min_req, _, _ = fmt_major_minor_units(req['kits_requested'], req_tests, req['items']['unit_name'], sub_u)
+                maj_req, min_req, _, _ = fmt_major_minor_units(req['kits_requested'], req_tests, req['items']['unit_name'], sub_u, (req.get("batches") or {}).get("tests_per_kit"))
                 b_m = (req.get("batches") or {}).get("manufacturer_name") or "-"
                 b_d = (req.get("batches") or {}).get("device_code") or "-"
                 md_txt = f"{b_m} ({b_d})" if (b_m != "-" or b_d != "-") else "-"
