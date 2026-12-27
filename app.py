@@ -2362,10 +2362,12 @@ elif selected_page == "🏢 المخزن الرئيسي":
                     b_c1, b_c2 = st.columns(2, gap="small")
                     with b_c1:
                         if st.button("إعدام", key=f"det_dest_{r['id']}", use_container_width=True):
+                            st.session_state["ms_active_action"] = ("destroy", int(r["id"]))
                             if hasattr(st, "dialog"):
                                 open_destroy_dialog(r, user)
                     with b_c2:
                         if st.button("تحديث", key=f"det_upd_{r['id']}", type="primary", use_container_width=True):
+                            st.session_state["ms_active_action"] = ("update", int(r["id"]))
                             if hasattr(st, "dialog"):
                                 open_update_batch_dialog(r, sups_df_det, user)
 
