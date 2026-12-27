@@ -2050,6 +2050,195 @@ elif selected_page == "📉 حساب الهدر":
                         st.success("✅ تم حفظ سجل الهدر بنجاح! يمكنك مراجعته في شاشة **📈 التقارير**.")
                         st.rerun()
 
+
+def _safe_num_ms(val):
+    f_val = float(val or 0.0)
+    return int(round(f_val)) if abs(f_val - round(f_val)) < 1e-9 else f_val
+
+def _record_destruction_action(inv_row, destroy_kits, reason_txt, actor):
+    b = inv_row["batches"]
+    it = b["items"]
+    sup = b["suppliers"]
+    tpk = float(b.get("tests_per_kit") or 1.0)
+    cur_k = float(inv_row.get("kits_available") or 0.0)
+    cur_t = float(inv_row.get("tests_available") or 0.0)
+    d_kits = min(float(destroy_kits), cur_k)
+    d_tests = round(d_kits * tpk, 2)
+    if d_kits >= cur_k - 1e-6:
+        new_k = 0.0
+        new_t = 0.0
+    else:
+        new_k = max(0.0, cur_k - d_kits)
+        new_t = max(0.0, cur_t - d_tests)
+    unit_price = float(b.get("unit_price_per_test") or 0.0)
+    total_val = round(d_tests * unit_price, 2)
+    sub_u = "اختبار" if it.get("sub_unit_name") == "تست" else (it.get("sub_unit_name") or "اختبار")
+
+    supabase.table("inventory").update({
+        "kits_available": _safe_num_ms(new_k),
+        "tests_available": _safe_num_ms(new_t)
+    }).eq("id", int(inv_row["id"])).execute()
+
+    payload_dest = {
+        "item_id": int(it["id"]),
+        "batch_id": int(b["id"]),
+        "supplier_id": int(sup["id"]) if sup and sup.get("id") is not None else None,
+        "item_name": str(it["name"]),
+        "lot_number": str(b.get("lot_number") or "-"),
+        "unit_name": str(it.get("unit_name") or "علبة"),
+        "sub_unit_name": str(sub_u),
+        "kits_destroyed": _safe_num_ms(d_kits),
+        "tests_destroyed": _safe_num_ms(d_tests),
+        "unit_price": unit_price,
+        "total_value": total_val,
+        "reason": str(reason_txt).strip(),
+        "destroyed_by": int(actor["id"])
+    }
+    try:
+        supabase.table("destruction_logs").insert(payload_dest).execute()
+    except Exception:
+        pass
+
+    log_user_action(
+        actor,
+        "إعدام صنف",
+        "المخزن الرئيسي",
+        f"إعدام {fmt_num_exact(d_kits)} {it['unit_name']} ({fmt_num_exact(d_tests)} {sub_u}) من صنف ({it['name']}) تشغيلة ({b.get('lot_number') or '-'}) | القيمة: {total_val:,.2f} ج.م | السبب: {str(reason_txt).strip()}",
+        "المخزن الرئيسي"
+    )
+    return d_kits, d_tests, total_val, sub_u
+
+if hasattr(st, "dialog"):
+    @st.dialog("🔥 إعدام تشغيلة من المخزن الرئيسي")
+    def open_destroy_dialog(inv_row, actor):
+        b = inv_row["batches"]
+        it = b["items"]
+        cur_k = float(inv_row.get("kits_available") or 0.0)
+        tpk = float(b.get("tests_per_kit") or 1.0)
+        unit_price = float(b.get("unit_price_per_test") or 0.0)
+        sub_u = "اختبار" if it.get("sub_unit_name") == "تست" else (it.get("sub_unit_name") or "اختبار")
+
+        st.markdown(f"**الصنف:** {it['name']} &nbsp;|&nbsp; **التشغيلة:** `{b.get('lot_number') or '-'}` &nbsp;|&nbsp; **المتاح:** {fmt_num_exact(cur_k)} {it['unit_name']}")
+        if cur_k >= 1:
+            d_kits = st.number_input(
+                f"الكمية المراد إعدامها ({it['unit_name']})",
+                min_value=1.0,
+                max_value=float(cur_k),
+                value=float(int(cur_k)) if cur_k >= 1 else float(cur_k),
+                step=1.0,
+                key=f"dlg_dest_k_{inv_row['id']}"
+            )
+        else:
+            d_kits = st.number_input(
+                f"الكمية المراد إعدامها ({it['unit_name']})",
+                min_value=0.0001,
+                max_value=max(0.0001, float(cur_k)),
+                value=float(cur_k),
+                step=0.0001,
+                format="%.4f",
+                key=f"dlg_dest_kf_{inv_row['id']}"
+            )
+        est_tests = round(float(d_kits) * tpk, 2)
+        est_val = round(est_tests * unit_price, 2)
+        st.caption(f"إجمالي الوحدة الصغرى: **{fmt_num_exact(est_tests)}** {sub_u} | إجمالي القيمة التقديرية: **{est_val:,.2f} ج.م**")
+        reason = st.text_area("سبب الإعدام (إلزامي)", placeholder="مثال: منتهي الصلاحية، تالف، سوء تخزين...", key=f"dlg_dest_rsn_{inv_row['id']}")
+        c_ok, c_no = st.columns(2)
+        with c_ok:
+            if st.button("🔥 تأكيد الإعدام", type="primary", use_container_width=True, key=f"dlg_dest_ok_{inv_row['id']}"):
+                if not reason.strip():
+                    st.error("❌ برجاء كتابة سبب الإعدام أولاً.")
+                else:
+                    dk, dt, tv, su = _record_destruction_action(inv_row, d_kits, reason, actor)
+                    st.success(f"🔥 تم إعدام {fmt_num_exact(dk)} {it['unit_name']} ({fmt_num_exact(dt)} {su}) بقيمة {tv:,.2f} ج.م وترحيلها لشاشة الإعدامات!")
+                    st.rerun()
+        with c_no:
+            if st.button("إلغاء", use_container_width=True, key=f"dlg_dest_no_{inv_row['id']}"):
+                st.rerun()
+
+    @st.dialog("✏️ تحديث بيانات التشغيلة")
+    def open_update_batch_dialog(inv_row, sups_df, actor):
+        b = inv_row["batches"]
+        it = b["items"]
+        sup = b["suppliers"]
+        b_id = int(b["id"])
+        inv_id = int(inv_row["id"])
+        tpk = float(b.get("tests_per_kit") or 1.0)
+        cur_k = float(inv_row.get("kits_available") or 0.0)
+        cur_unit_price = float(b.get("unit_price_per_test") or 0.0)
+        sub_u = "اختبار" if it.get("sub_unit_name") == "تست" else (it.get("sub_unit_name") or "اختبار")
+
+        st.markdown(f"**الصنف:** {it['name']} &nbsp;|&nbsp; **عدد الـ ({sub_u}) في {it['unit_name']}:** {fmt_num_exact(tpk)}")
+
+        c1, c2 = st.columns(2)
+        sup_names = sups_df["name"].tolist() if not sups_df.empty else [sup["name"]]
+        sup_idx = sup_names.index(sup["name"]) if sup["name"] in sup_names else 0
+        new_sup_name = c1.selectbox("الشركة الموردة", sup_names, index=sup_idx, key=f"dlg_u_sup_{b_id}")
+        new_manuf = c2.text_input("الشركة المصنعة", value=str(b.get("manufacturer_name") or ""), key=f"dlg_u_man_{b_id}")
+
+        c3, c4 = st.columns(2)
+        new_lot = c3.text_input("رقم التشغيلة (Lot Number)", value=str(b.get("lot_number") or ""), key=f"dlg_u_lot_{b_id}")
+        try:
+            cur_exp = datetime.strptime(str(b.get("expiry_date")), "%Y-%m-%d").date()
+        except Exception:
+            cur_exp = date.today()
+        new_exp = c4.date_input("تاريخ الصلاحية", value=cur_exp, key=f"dlg_u_exp_{b_id}")
+
+        c5, c6 = st.columns(2)
+        new_kits = c5.number_input(f"العلب المتاحة ({it['unit_name']})", min_value=0.0, value=float(cur_k), step=0.25, format="%.2f", key=f"dlg_u_k_{inv_id}")
+        new_unit_price = c6.number_input(f"سعر الوحدة ({sub_u}) بالجنيه", min_value=0.0, value=float(cur_unit_price), step=0.1, format="%.2f", key=f"dlg_u_up_{b_id}")
+
+        # حقول محسوبة تلقائياً للعرض فقط (غير قابلة للتعديل)
+        calc_tests = round(float(new_kits) * tpk, 2)
+        calc_total_val = round(calc_tests * float(new_unit_price), 2)
+        c7, c8 = st.columns(2)
+        c7.text_input(f"الكمية المتاحة ({sub_u}) — محسوبة تلقائياً", value=fmt_num_exact(calc_tests), disabled=True, key=f"dlg_u_ct_{inv_id}")
+        c8.text_input("إجمالي القيمة — محسوب تلقائياً", value=f"{calc_total_val:,.2f} ج.م", disabled=True, key=f"dlg_u_cv_{inv_id}")
+
+        b_save, b_cancel = st.columns(2)
+        with b_save:
+            if st.button("💾 حفظ التحديث", type="primary", use_container_width=True, key=f"dlg_u_ok_{b_id}"):
+                if not new_lot.strip():
+                    st.error("❌ برجاء إدخال رقم التشغيلة.")
+                else:
+                    new_sup_id = int(sups_df[sups_df["name"] == new_sup_name].iloc[0]["id"]) if not sups_df.empty else int(sup["id"])
+                    new_kit_price = round(float(new_unit_price) * tpk, 2)
+                    b_upd = {
+                        "supplier_id": new_sup_id,
+                        "lot_number": new_lot.strip(),
+                        "expiry_date": str(new_exp),
+                        "unit_price_per_test": float(new_unit_price),
+                        "kit_price": new_kit_price,
+                        "manufacturer_name": new_manuf.strip()
+                    }
+                    try:
+                        supabase.table("batches").update(b_upd).eq("id", b_id).execute()
+                    except Exception:
+                        supabase.table("batches").update({
+                            "supplier_id": new_sup_id,
+                            "lot_number": new_lot.strip(),
+                            "expiry_date": str(new_exp),
+                            "unit_price_per_test": float(new_unit_price),
+                            "kit_price": new_kit_price
+                        }).eq("id", b_id).execute()
+
+                    supabase.table("inventory").update({
+                        "kits_available": _safe_num_ms(new_kits),
+                        "tests_available": _safe_num_ms(calc_tests)
+                    }).eq("id", inv_id).execute()
+
+                    log_user_action(
+                        actor,
+                        "تحديث بيانات تشغيلة",
+                        "المخزن الرئيسي",
+                        f"تحديث تشغيلة #{b_id} لصنف ({it['name']}) | المورد: ({new_sup_name}) | المصنّع: ({new_manuf.strip() or '-'}) | اللوت: ({new_lot.strip()}) | الصلاحية: ({new_exp}) | العلب: ({fmt_num_exact(new_kits)}) | سعر الوحدة: ({new_unit_price:,.2f})",
+                        "المخزن الرئيسي"
+                    )
+                    st.success("✅ تم تحديث بيانات التشغيلة بنجاح!")
+                    st.rerun()
+        with b_cancel:
+            if st.button("إلغاء", use_container_width=True, key=f"dlg_u_no_{b_id}"):
+                st.rerun()
+
 # =========================================================================
 # 5. المخزن الرئيسي
 # =========================================================================
@@ -2062,9 +2251,10 @@ elif selected_page == "🏢 المخزن الرئيسي":
     if not rows:
         st.warning("المخزن الرئيسي فارغ حالياً. اذهب إلى '↳ 📥 إضافة فاتورة' لإضافة الأرصدة.")
     else:
-        tab1, tab2, tab3, tab4 = st.tabs([
+        tab1, tab2, tab5_dest, tab3, tab4 = st.tabs([
             "📊 العرض التجميعي الذكي (كل الشركات معاً + مدة الكفاية)",
             "🏢 العرض التفصيلي (مفصول حسب الشركة ورقم التشغيلة)",
+            "🔥 الإعدامات",
             "🛠️ إجراءات المخزون (استرجاع / إعدام / تحديث الجرد)",
             "✏️ تعديل بيانات التشغيلة"
         ])
@@ -2113,31 +2303,11 @@ elif selected_page == "🏢 المخزن الرئيسي":
 
         with tab2:
             st.markdown("<h3 class='section-center-title'>تفاصيل الأرصدة حسب الشركة الموردة ورقم التشغيلة</h3>", unsafe_allow_html=True)
-            det_rows = []
             sorted_rows = sorted(rows, key=lambda x: (x["batches"]["items"]["name"], x["batches"]["expiry_date"]))
             filter_item = st.selectbox("فلترة باسم الصنف (اختياري):", ["الكل"] + sorted(list({r["batches"]["items"]["name"] for r in rows})))
-            
-            for r in sorted_rows:
-                b = r["batches"]
-                it = b["items"]
-                if filter_item != "الكل" and it["name"] != filter_item:
-                    continue
-                sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
-                tot_val = float(r["tests_available"]) * float(b["unit_price_per_test"])
-                m_info = b.get("manufacturer_name") or "-"
-                d_info = b.get("device_code") or "-"
-                det_rows.append([
-                    (it['name'], "color:#0e4d92; font-weight:800;"),
-                    b["suppliers"]["name"],
-                    f"{m_info} ({d_info})" if m_info != "-" or d_info != "-" else "-",
-                    b["lot_number"],
-                    b["expiry_date"],
-                    fmt_num_exact(float(r['kits_available'])),
-                    (fmt_num_exact(float(r['tests_available'])), "color:#0284c7; font-weight:800;"),
-                    (sub_u, "color:#0d9488; font-weight:800;"),
-                    f"{float(b['unit_price_per_test']):,.2f}",
-                    f"{tot_val:,.2f} ج.م"
-                ])
+            sups_df_det = get_df("suppliers")
+
+            det_widths = [1.3, 1.15, 1.1, 0.9, 0.9, 0.7, 0.8, 0.7, 0.75, 0.95, 1.35]
             det_headers = [
                 "الصنف",
                 "المورد",
@@ -2148,9 +2318,105 @@ elif selected_page == "🏢 المخزن الرئيسي":
                 "الكمية المتاحة",
                 "الوحدة",
                 "سعر الوحدة",
-                "إجمالي القيمة"
+                "إجمالي القيمة",
+                "الإجراء"
             ]
-            render_styled_table(det_headers, det_rows)
+            d_hdr_cols = st.columns(det_widths)
+            for idx_h, h_t in enumerate(det_headers):
+                with d_hdr_cols[idx_h]:
+                    st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
+
+            for r in sorted_rows:
+                b = r["batches"]
+                it = b["items"]
+                if filter_item != "الكل" and it["name"] != filter_item:
+                    continue
+                sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
+                tot_val = float(r["tests_available"]) * float(b["unit_price_per_test"])
+                m_info = b.get("manufacturer_name") or "-"
+                d_info = b.get("device_code") or "-"
+                md_disp = f"{m_info} ({d_info})" if (m_info != "-" or d_info != "-") else "-"
+
+                rc = st.columns(det_widths)
+                with rc[0]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{it['name']}</div>", unsafe_allow_html=True)
+                with rc[1]:
+                    st.markdown(f"<div class='tbl-row-cell'>{b['suppliers']['name']}</div>", unsafe_allow_html=True)
+                with rc[2]:
+                    st.markdown(f"<div class='tbl-row-cell'>{md_disp}</div>", unsafe_allow_html=True)
+                with rc[3]:
+                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['lot_number']}</div>", unsafe_allow_html=True)
+                with rc[4]:
+                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{b['expiry_date']}</div>", unsafe_allow_html=True)
+                with rc[5]:
+                    st.markdown(f"<div class='tbl-row-cell'>{fmt_num_exact(float(r['kits_available']))}</div>", unsafe_allow_html=True)
+                with rc[6]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{fmt_num_exact(float(r['tests_available']))}</div>", unsafe_allow_html=True)
+                with rc[7]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{sub_u}</div>", unsafe_allow_html=True)
+                with rc[8]:
+                    st.markdown(f"<div class='tbl-row-cell'>{float(b['unit_price_per_test']):,.2f}</div>", unsafe_allow_html=True)
+                with rc[9]:
+                    st.markdown(f"<div class='tbl-row-cell'>{tot_val:,.2f} ج.م</div>", unsafe_allow_html=True)
+                with rc[10]:
+                    b_c1, b_c2 = st.columns(2, gap="small")
+                    with b_c1:
+                        if st.button("إعدام", key=f"det_dest_{r['id']}", use_container_width=True):
+                            if hasattr(st, "dialog"):
+                                open_destroy_dialog(r, user)
+                    with b_c2:
+                        if st.button("تحديث", key=f"det_upd_{r['id']}", type="primary", use_container_width=True):
+                            if hasattr(st, "dialog"):
+                                open_update_batch_dialog(r, sups_df_det, user)
+
+        with tab5_dest:
+            st.markdown("<h3 class='section-center-title'>🔥 شاشة الإعدامات (الأصناف المُعدمة وأسبابها وإجمالي قيمتها)</h3>", unsafe_allow_html=True)
+            dest_rows_db = []
+            try:
+                dest_rows_db = supabase.table("destruction_logs").select("*").order("id", desc=True).execute().data or []
+            except Exception:
+                dest_rows_db = []
+
+            if not dest_rows_db:
+                # fallback from audit_logs if destruction_logs table wasn't created yet
+                try:
+                    aud_dest = supabase.table("audit_logs").select("*").eq("action_type", "إعدام صنف").order("id", desc=True).limit(200).execute().data or []
+                    if aud_dest:
+                        st.caption("ℹ️ يتم عرض سجل الإعدامات من سجل الحركات (`audit_logs`) — أضف جدول `destruction_logs` في Supabase لتفعيل التجميع المالي الكامل.")
+                        fb_rows = []
+                        for ad in aud_dest:
+                            dt_s = str(ad.get("created_at") or "")[:19].replace("T", " ")
+                            fb_rows.append([
+                                (str(ad.get("full_name") or "-"), "color:#0e4d92; font-weight:800;"),
+                                str(ad.get("details") or "-"),
+                                dt_s
+                            ])
+                        render_styled_table(["المستخدم", "تفاصيل الإعدام والسبب والقيمة", "التاريخ"], fb_rows)
+                    else:
+                        st.info("✅ لا توجد إعدامات مسجلة حتى الآن.")
+                except Exception:
+                    st.info("✅ لا توجد إعدامات مسجلة حتى الآن.")
+            else:
+                d_tbl_rows = []
+                tot_dest_val = 0.0
+                for dr in dest_rows_db:
+                    tv = float(dr.get("total_value") or 0.0)
+                    tot_dest_val += tv
+                    qty_disp = f"{fmt_num_exact(float(dr.get('kits_destroyed') or 0))} {dr.get('unit_name') or 'علبة'} ({fmt_num_exact(float(dr.get('tests_destroyed') or 0))} {dr.get('sub_unit_name') or 'اختبار'})"
+                    dt_s = str(dr.get("created_at") or "")[:19].replace("T", " ")
+                    d_tbl_rows.append([
+                        (str(dr.get("item_name") or "-"), "color:#0e4d92; font-weight:800;"),
+                        str(dr.get("lot_number") or "-"),
+                        (qty_disp, "color:#0284c7; font-weight:800;"),
+                        (f"{tv:,.2f} ج.م", "color:#dc2626; font-weight:800;"),
+                        str(dr.get("reason") or "-"),
+                        dt_s
+                    ])
+                render_styled_table(
+                    ["الصنف", "رقم التشغيلة", "الكمية المُعدمة", "إجمالي القيمة", "سبب الإعدام", "التاريخ"],
+                    d_tbl_rows
+                )
+                st.metric("🔥 إجمالي قيمة الإعدامات", f"{tot_dest_val:,.2f} ج.م")
 
         with tab3:
             st.markdown("<h3 class='section-center-title'>🛠️ استرجاع للمورد / إعدام / تحديث الجرد الدوري</h3>", unsafe_allow_html=True)
