@@ -1504,6 +1504,194 @@ def format_coverage_duration(tests_qty: float, monthly_rate: float) -> str:
     return f"{days} يوم"
 
 
+def _safe_num_ms(val):
+    f_val = float(val or 0.0)
+    return int(round(f_val)) if abs(f_val - round(f_val)) < 1e-9 else f_val
+
+def _record_destruction_action(inv_row, destroy_kits, reason_txt, actor):
+    b = inv_row["batches"]
+    it = b["items"]
+    sup = b["suppliers"]
+    tpk = float(b.get("tests_per_kit") or 1.0)
+    cur_k = float(inv_row.get("kits_available") or 0.0)
+    cur_t = float(inv_row.get("tests_available") or 0.0)
+    d_kits = min(float(destroy_kits), cur_k)
+    d_tests = round(d_kits * tpk, 2)
+    if d_kits >= cur_k - 1e-6:
+        new_k = 0.0
+        new_t = 0.0
+    else:
+        new_k = max(0.0, cur_k - d_kits)
+        new_t = max(0.0, cur_t - d_tests)
+    unit_price = float(b.get("unit_price_per_test") or 0.0)
+    total_val = round(d_tests * unit_price, 2)
+    sub_u = "اختبار" if it.get("sub_unit_name") == "تست" else (it.get("sub_unit_name") or "اختبار")
+
+    supabase.table("inventory").update({
+        "kits_available": _safe_num_ms(new_k),
+        "tests_available": _safe_num_ms(new_t)
+    }).eq("id", int(inv_row["id"])).execute()
+
+    payload_dest = {
+        "item_id": int(it["id"]),
+        "batch_id": int(b["id"]),
+        "supplier_id": int(sup["id"]) if sup and sup.get("id") is not None else None,
+        "item_name": str(it["name"]),
+        "lot_number": str(b.get("lot_number") or "-"),
+        "unit_name": str(it.get("unit_name") or "علبة"),
+        "sub_unit_name": str(sub_u),
+        "kits_destroyed": _safe_num_ms(d_kits),
+        "tests_destroyed": _safe_num_ms(d_tests),
+        "unit_price": unit_price,
+        "total_value": total_val,
+        "reason": str(reason_txt).strip(),
+        "destroyed_by": int(actor["id"])
+    }
+    try:
+        supabase.table("destruction_logs").insert(payload_dest).execute()
+    except Exception:
+        pass
+
+    log_user_action(
+        actor,
+        "إعدام صنف",
+        "المخزن الرئيسي",
+        f"إعدام {fmt_num_exact(d_kits)} {it['unit_name']} ({fmt_num_exact(d_tests)} {sub_u}) من صنف ({it['name']}) تشغيلة ({b.get('lot_number') or '-'}) | القيمة: {total_val:,.2f} ج.م | السبب: {str(reason_txt).strip()}",
+        "المخزن الرئيسي"
+    )
+    return d_kits, d_tests, total_val, sub_u
+
+if hasattr(st, "dialog"):
+    @st.dialog("🔥 إعدام تشغيلة من المخزن الرئيسي")
+    def open_destroy_dialog(inv_row, actor):
+        b = inv_row["batches"]
+        it = b["items"]
+        cur_k = float(inv_row.get("kits_available") or 0.0)
+        tpk = float(b.get("tests_per_kit") or 1.0)
+        unit_price = float(b.get("unit_price_per_test") or 0.0)
+        sub_u = "اختبار" if it.get("sub_unit_name") == "تست" else (it.get("sub_unit_name") or "اختبار")
+
+        st.markdown(f"**الصنف:** {it['name']} &nbsp;|&nbsp; **التشغيلة:** `{b.get('lot_number') or '-'}` &nbsp;|&nbsp; **المتاح:** {fmt_num_exact(cur_k)} {it['unit_name']}")
+        if cur_k >= 1:
+            d_kits = st.number_input(
+                f"الكمية المراد إعدامها ({it['unit_name']})",
+                min_value=1.0,
+                max_value=float(cur_k),
+                value=float(int(cur_k)) if cur_k >= 1 else float(cur_k),
+                step=1.0,
+                key=f"dlg_dest_k_{inv_row['id']}"
+            )
+        else:
+            d_kits = st.number_input(
+                f"الكمية المراد إعدامها ({it['unit_name']})",
+                min_value=0.0001,
+                max_value=max(0.0001, float(cur_k)),
+                value=float(cur_k),
+                step=0.0001,
+                format="%.4f",
+                key=f"dlg_dest_kf_{inv_row['id']}"
+            )
+        est_tests = round(float(d_kits) * tpk, 2)
+        est_val = round(est_tests * unit_price, 2)
+        st.caption(f"إجمالي الوحدة الصغرى: **{fmt_num_exact(est_tests)}** {sub_u} | إجمالي القيمة التقديرية: **{est_val:,.2f} ج.م**")
+        reason = st.text_area("سبب الإعدام (إلزامي)", placeholder="مثال: منتهي الصلاحية، تالف، سوء تخزين...", key=f"dlg_dest_rsn_{inv_row['id']}")
+        c_ok, c_no = st.columns(2)
+        with c_ok:
+            if st.button("🔥 تأكيد الإعدام", type="primary", use_container_width=True, key=f"dlg_dest_ok_{inv_row['id']}"):
+                if not reason.strip():
+                    st.error("❌ برجاء كتابة سبب الإعدام أولاً.")
+                else:
+                    dk, dt, tv, su = _record_destruction_action(inv_row, d_kits, reason, actor)
+                    st.success(f"🔥 تم إعدام {fmt_num_exact(dk)} {it['unit_name']} ({fmt_num_exact(dt)} {su}) بقيمة {tv:,.2f} ج.م وترحيلها لشاشة الإعدامات!")
+                    st.rerun()
+        with c_no:
+            if st.button("إلغاء", use_container_width=True, key=f"dlg_dest_no_{inv_row['id']}"):
+                st.rerun()
+
+    @st.dialog("✏️ تحديث بيانات التشغيلة")
+    def open_update_batch_dialog(inv_row, sups_df, actor):
+        b = inv_row["batches"]
+        it = b["items"]
+        sup = b["suppliers"]
+        b_id = int(b["id"])
+        inv_id = int(inv_row["id"])
+        tpk = float(b.get("tests_per_kit") or 1.0)
+        cur_k = float(inv_row.get("kits_available") or 0.0)
+        cur_unit_price = float(b.get("unit_price_per_test") or 0.0)
+        sub_u = "اختبار" if it.get("sub_unit_name") == "تست" else (it.get("sub_unit_name") or "اختبار")
+
+        st.markdown(f"**الصنف:** {it['name']} &nbsp;|&nbsp; **عدد الـ ({sub_u}) في {it['unit_name']}:** {fmt_num_exact(tpk)}")
+
+        c1, c2 = st.columns(2)
+        sup_names = sups_df["name"].tolist() if not sups_df.empty else [sup["name"]]
+        sup_idx = sup_names.index(sup["name"]) if sup["name"] in sup_names else 0
+        new_sup_name = c1.selectbox("الشركة الموردة", sup_names, index=sup_idx, key=f"dlg_u_sup_{b_id}")
+        new_manuf = c2.text_input("الشركة المصنعة", value=str(b.get("manufacturer_name") or ""), key=f"dlg_u_man_{b_id}")
+
+        c3, c4 = st.columns(2)
+        new_lot = c3.text_input("رقم التشغيلة (Lot Number)", value=str(b.get("lot_number") or ""), key=f"dlg_u_lot_{b_id}")
+        try:
+            cur_exp = datetime.strptime(str(b.get("expiry_date")), "%Y-%m-%d").date()
+        except Exception:
+            cur_exp = date.today()
+        new_exp = c4.date_input("تاريخ الصلاحية", value=cur_exp, key=f"dlg_u_exp_{b_id}")
+
+        c5, c6 = st.columns(2)
+        new_kits = c5.number_input(f"العلب المتاحة ({it['unit_name']})", min_value=0.0, value=float(cur_k), step=0.25, format="%.2f", key=f"dlg_u_k_{inv_id}")
+        new_unit_price = c6.number_input(f"سعر الوحدة ({sub_u}) بالجنيه", min_value=0.0, value=float(cur_unit_price), step=0.1, format="%.2f", key=f"dlg_u_up_{b_id}")
+
+        # حقول محسوبة تلقائياً للعرض فقط (غير قابلة للتعديل)
+        calc_tests = round(float(new_kits) * tpk, 2)
+        calc_total_val = round(calc_tests * float(new_unit_price), 2)
+        c7, c8 = st.columns(2)
+        c7.text_input(f"الكمية المتاحة ({sub_u}) — محسوبة تلقائياً", value=fmt_num_exact(calc_tests), disabled=True, key=f"dlg_u_ct_{inv_id}")
+        c8.text_input("إجمالي القيمة — محسوب تلقائياً", value=f"{calc_total_val:,.2f} ج.م", disabled=True, key=f"dlg_u_cv_{inv_id}")
+
+        b_save, b_cancel = st.columns(2)
+        with b_save:
+            if st.button("💾 حفظ التحديث", type="primary", use_container_width=True, key=f"dlg_u_ok_{b_id}"):
+                if not new_lot.strip():
+                    st.error("❌ برجاء إدخال رقم التشغيلة.")
+                else:
+                    new_sup_id = int(sups_df[sups_df["name"] == new_sup_name].iloc[0]["id"]) if not sups_df.empty else int(sup["id"])
+                    new_kit_price = round(float(new_unit_price) * tpk, 2)
+                    b_upd = {
+                        "supplier_id": new_sup_id,
+                        "lot_number": new_lot.strip(),
+                        "expiry_date": str(new_exp),
+                        "unit_price_per_test": float(new_unit_price),
+                        "kit_price": new_kit_price,
+                        "manufacturer_name": new_manuf.strip()
+                    }
+                    try:
+                        supabase.table("batches").update(b_upd).eq("id", b_id).execute()
+                    except Exception:
+                        supabase.table("batches").update({
+                            "supplier_id": new_sup_id,
+                            "lot_number": new_lot.strip(),
+                            "expiry_date": str(new_exp),
+                            "unit_price_per_test": float(new_unit_price),
+                            "kit_price": new_kit_price
+                        }).eq("id", b_id).execute()
+
+                    supabase.table("inventory").update({
+                        "kits_available": _safe_num_ms(new_kits),
+                        "tests_available": _safe_num_ms(calc_tests)
+                    }).eq("id", inv_id).execute()
+
+                    log_user_action(
+                        actor,
+                        "تحديث بيانات تشغيلة",
+                        "المخزن الرئيسي",
+                        f"تحديث تشغيلة #{b_id} لصنف ({it['name']}) | المورد: ({new_sup_name}) | المصنّع: ({new_manuf.strip() or '-'}) | اللوت: ({new_lot.strip()}) | الصلاحية: ({new_exp}) | العلب: ({fmt_num_exact(new_kits)}) | سعر الوحدة: ({new_unit_price:,.2f})",
+                        "المخزن الرئيسي"
+                    )
+                    st.success("✅ تم تحديث بيانات التشغيلة بنجاح!")
+                    st.rerun()
+        with b_cancel:
+            if st.button("إلغاء", use_container_width=True, key=f"dlg_u_no_{b_id}"):
+                st.rerun()
+
 # =========================================================================
 # 1A. الصفحة الرئيسية (عرض مدمج متقارب يظهر في نطاق شاشة واحدة قدر الإمكان)
 # =========================================================================
@@ -2051,193 +2239,6 @@ elif selected_page == "📉 حساب الهدر":
                         st.rerun()
 
 
-def _safe_num_ms(val):
-    f_val = float(val or 0.0)
-    return int(round(f_val)) if abs(f_val - round(f_val)) < 1e-9 else f_val
-
-def _record_destruction_action(inv_row, destroy_kits, reason_txt, actor):
-    b = inv_row["batches"]
-    it = b["items"]
-    sup = b["suppliers"]
-    tpk = float(b.get("tests_per_kit") or 1.0)
-    cur_k = float(inv_row.get("kits_available") or 0.0)
-    cur_t = float(inv_row.get("tests_available") or 0.0)
-    d_kits = min(float(destroy_kits), cur_k)
-    d_tests = round(d_kits * tpk, 2)
-    if d_kits >= cur_k - 1e-6:
-        new_k = 0.0
-        new_t = 0.0
-    else:
-        new_k = max(0.0, cur_k - d_kits)
-        new_t = max(0.0, cur_t - d_tests)
-    unit_price = float(b.get("unit_price_per_test") or 0.0)
-    total_val = round(d_tests * unit_price, 2)
-    sub_u = "اختبار" if it.get("sub_unit_name") == "تست" else (it.get("sub_unit_name") or "اختبار")
-
-    supabase.table("inventory").update({
-        "kits_available": _safe_num_ms(new_k),
-        "tests_available": _safe_num_ms(new_t)
-    }).eq("id", int(inv_row["id"])).execute()
-
-    payload_dest = {
-        "item_id": int(it["id"]),
-        "batch_id": int(b["id"]),
-        "supplier_id": int(sup["id"]) if sup and sup.get("id") is not None else None,
-        "item_name": str(it["name"]),
-        "lot_number": str(b.get("lot_number") or "-"),
-        "unit_name": str(it.get("unit_name") or "علبة"),
-        "sub_unit_name": str(sub_u),
-        "kits_destroyed": _safe_num_ms(d_kits),
-        "tests_destroyed": _safe_num_ms(d_tests),
-        "unit_price": unit_price,
-        "total_value": total_val,
-        "reason": str(reason_txt).strip(),
-        "destroyed_by": int(actor["id"])
-    }
-    try:
-        supabase.table("destruction_logs").insert(payload_dest).execute()
-    except Exception:
-        pass
-
-    log_user_action(
-        actor,
-        "إعدام صنف",
-        "المخزن الرئيسي",
-        f"إعدام {fmt_num_exact(d_kits)} {it['unit_name']} ({fmt_num_exact(d_tests)} {sub_u}) من صنف ({it['name']}) تشغيلة ({b.get('lot_number') or '-'}) | القيمة: {total_val:,.2f} ج.م | السبب: {str(reason_txt).strip()}",
-        "المخزن الرئيسي"
-    )
-    return d_kits, d_tests, total_val, sub_u
-
-if hasattr(st, "dialog"):
-    @st.dialog("🔥 إعدام تشغيلة من المخزن الرئيسي")
-    def open_destroy_dialog(inv_row, actor):
-        b = inv_row["batches"]
-        it = b["items"]
-        cur_k = float(inv_row.get("kits_available") or 0.0)
-        tpk = float(b.get("tests_per_kit") or 1.0)
-        unit_price = float(b.get("unit_price_per_test") or 0.0)
-        sub_u = "اختبار" if it.get("sub_unit_name") == "تست" else (it.get("sub_unit_name") or "اختبار")
-
-        st.markdown(f"**الصنف:** {it['name']} &nbsp;|&nbsp; **التشغيلة:** `{b.get('lot_number') or '-'}` &nbsp;|&nbsp; **المتاح:** {fmt_num_exact(cur_k)} {it['unit_name']}")
-        if cur_k >= 1:
-            d_kits = st.number_input(
-                f"الكمية المراد إعدامها ({it['unit_name']})",
-                min_value=1.0,
-                max_value=float(cur_k),
-                value=float(int(cur_k)) if cur_k >= 1 else float(cur_k),
-                step=1.0,
-                key=f"dlg_dest_k_{inv_row['id']}"
-            )
-        else:
-            d_kits = st.number_input(
-                f"الكمية المراد إعدامها ({it['unit_name']})",
-                min_value=0.0001,
-                max_value=max(0.0001, float(cur_k)),
-                value=float(cur_k),
-                step=0.0001,
-                format="%.4f",
-                key=f"dlg_dest_kf_{inv_row['id']}"
-            )
-        est_tests = round(float(d_kits) * tpk, 2)
-        est_val = round(est_tests * unit_price, 2)
-        st.caption(f"إجمالي الوحدة الصغرى: **{fmt_num_exact(est_tests)}** {sub_u} | إجمالي القيمة التقديرية: **{est_val:,.2f} ج.م**")
-        reason = st.text_area("سبب الإعدام (إلزامي)", placeholder="مثال: منتهي الصلاحية، تالف، سوء تخزين...", key=f"dlg_dest_rsn_{inv_row['id']}")
-        c_ok, c_no = st.columns(2)
-        with c_ok:
-            if st.button("🔥 تأكيد الإعدام", type="primary", use_container_width=True, key=f"dlg_dest_ok_{inv_row['id']}"):
-                if not reason.strip():
-                    st.error("❌ برجاء كتابة سبب الإعدام أولاً.")
-                else:
-                    dk, dt, tv, su = _record_destruction_action(inv_row, d_kits, reason, actor)
-                    st.success(f"🔥 تم إعدام {fmt_num_exact(dk)} {it['unit_name']} ({fmt_num_exact(dt)} {su}) بقيمة {tv:,.2f} ج.م وترحيلها لشاشة الإعدامات!")
-                    st.rerun()
-        with c_no:
-            if st.button("إلغاء", use_container_width=True, key=f"dlg_dest_no_{inv_row['id']}"):
-                st.rerun()
-
-    @st.dialog("✏️ تحديث بيانات التشغيلة")
-    def open_update_batch_dialog(inv_row, sups_df, actor):
-        b = inv_row["batches"]
-        it = b["items"]
-        sup = b["suppliers"]
-        b_id = int(b["id"])
-        inv_id = int(inv_row["id"])
-        tpk = float(b.get("tests_per_kit") or 1.0)
-        cur_k = float(inv_row.get("kits_available") or 0.0)
-        cur_unit_price = float(b.get("unit_price_per_test") or 0.0)
-        sub_u = "اختبار" if it.get("sub_unit_name") == "تست" else (it.get("sub_unit_name") or "اختبار")
-
-        st.markdown(f"**الصنف:** {it['name']} &nbsp;|&nbsp; **عدد الـ ({sub_u}) في {it['unit_name']}:** {fmt_num_exact(tpk)}")
-
-        c1, c2 = st.columns(2)
-        sup_names = sups_df["name"].tolist() if not sups_df.empty else [sup["name"]]
-        sup_idx = sup_names.index(sup["name"]) if sup["name"] in sup_names else 0
-        new_sup_name = c1.selectbox("الشركة الموردة", sup_names, index=sup_idx, key=f"dlg_u_sup_{b_id}")
-        new_manuf = c2.text_input("الشركة المصنعة", value=str(b.get("manufacturer_name") or ""), key=f"dlg_u_man_{b_id}")
-
-        c3, c4 = st.columns(2)
-        new_lot = c3.text_input("رقم التشغيلة (Lot Number)", value=str(b.get("lot_number") or ""), key=f"dlg_u_lot_{b_id}")
-        try:
-            cur_exp = datetime.strptime(str(b.get("expiry_date")), "%Y-%m-%d").date()
-        except Exception:
-            cur_exp = date.today()
-        new_exp = c4.date_input("تاريخ الصلاحية", value=cur_exp, key=f"dlg_u_exp_{b_id}")
-
-        c5, c6 = st.columns(2)
-        new_kits = c5.number_input(f"العلب المتاحة ({it['unit_name']})", min_value=0.0, value=float(cur_k), step=0.25, format="%.2f", key=f"dlg_u_k_{inv_id}")
-        new_unit_price = c6.number_input(f"سعر الوحدة ({sub_u}) بالجنيه", min_value=0.0, value=float(cur_unit_price), step=0.1, format="%.2f", key=f"dlg_u_up_{b_id}")
-
-        # حقول محسوبة تلقائياً للعرض فقط (غير قابلة للتعديل)
-        calc_tests = round(float(new_kits) * tpk, 2)
-        calc_total_val = round(calc_tests * float(new_unit_price), 2)
-        c7, c8 = st.columns(2)
-        c7.text_input(f"الكمية المتاحة ({sub_u}) — محسوبة تلقائياً", value=fmt_num_exact(calc_tests), disabled=True, key=f"dlg_u_ct_{inv_id}")
-        c8.text_input("إجمالي القيمة — محسوب تلقائياً", value=f"{calc_total_val:,.2f} ج.م", disabled=True, key=f"dlg_u_cv_{inv_id}")
-
-        b_save, b_cancel = st.columns(2)
-        with b_save:
-            if st.button("💾 حفظ التحديث", type="primary", use_container_width=True, key=f"dlg_u_ok_{b_id}"):
-                if not new_lot.strip():
-                    st.error("❌ برجاء إدخال رقم التشغيلة.")
-                else:
-                    new_sup_id = int(sups_df[sups_df["name"] == new_sup_name].iloc[0]["id"]) if not sups_df.empty else int(sup["id"])
-                    new_kit_price = round(float(new_unit_price) * tpk, 2)
-                    b_upd = {
-                        "supplier_id": new_sup_id,
-                        "lot_number": new_lot.strip(),
-                        "expiry_date": str(new_exp),
-                        "unit_price_per_test": float(new_unit_price),
-                        "kit_price": new_kit_price,
-                        "manufacturer_name": new_manuf.strip()
-                    }
-                    try:
-                        supabase.table("batches").update(b_upd).eq("id", b_id).execute()
-                    except Exception:
-                        supabase.table("batches").update({
-                            "supplier_id": new_sup_id,
-                            "lot_number": new_lot.strip(),
-                            "expiry_date": str(new_exp),
-                            "unit_price_per_test": float(new_unit_price),
-                            "kit_price": new_kit_price
-                        }).eq("id", b_id).execute()
-
-                    supabase.table("inventory").update({
-                        "kits_available": _safe_num_ms(new_kits),
-                        "tests_available": _safe_num_ms(calc_tests)
-                    }).eq("id", inv_id).execute()
-
-                    log_user_action(
-                        actor,
-                        "تحديث بيانات تشغيلة",
-                        "المخزن الرئيسي",
-                        f"تحديث تشغيلة #{b_id} لصنف ({it['name']}) | المورد: ({new_sup_name}) | المصنّع: ({new_manuf.strip() or '-'}) | اللوت: ({new_lot.strip()}) | الصلاحية: ({new_exp}) | العلب: ({fmt_num_exact(new_kits)}) | سعر الوحدة: ({new_unit_price:,.2f})",
-                        "المخزن الرئيسي"
-                    )
-                    st.success("✅ تم تحديث بيانات التشغيلة بنجاح!")
-                    st.rerun()
-        with b_cancel:
-            if st.button("إلغاء", use_container_width=True, key=f"dlg_u_no_{b_id}"):
-                st.rerun()
 
 # =========================================================================
 # 5. المخزن الرئيسي
