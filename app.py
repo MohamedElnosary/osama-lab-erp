@@ -679,6 +679,143 @@ def generate_pdf_report(df_rep: pd.DataFrame, report_title: str, subtitle_info: 
         return bytes(out)
     return str(out).encode("latin1", errors="replace")
 
+def _find_local_arabic_font():
+    candidates = [
+        "/tmp/Amiri-Regular.ttf",
+        "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]
+    for p in candidates:
+        if os.path.exists(p) and os.path.getsize(p) > 50000:
+            return p
+    return get_arabic_font_path()
+
+def _safe_ar_cell_text(text: str, use_ar_font: bool) -> str:
+    s = "" if text is None else str(text).strip()
+    if not s:
+        return ""
+    if use_ar_font:
+        # Check if arabic_reshaper + bidi are available; if not, keep UTF-8 string directly
+        if PDF_AVAILABLE:
+            try:
+                reshaped = arabic_reshaper.reshape(s)
+                return get_display(reshaped)
+            except Exception:
+                return s
+        return s
+    return _ascii_safe(s)
+
+def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str, months_cover: int, scope_label: str) -> bytes:
+    if df_po is None or df_po.empty:
+        return b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<< /Root 1 0 R >>\n%%EOF"
+
+    font_path = _find_local_arabic_font()
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=12)
+    pdf.add_page()
+
+    use_ar_font = False
+    if font_path and os.path.exists(font_path):
+        try:
+            pdf.add_font("ArFont", "", font_path)
+            pdf.set_font("ArFont", size=13)
+            use_ar_font = True
+        except Exception:
+            try:
+                pdf.add_font("ArFont", "", font_path, uni=True)
+                pdf.set_font("ArFont", size=13)
+                use_ar_font = True
+            except Exception:
+                use_ar_font = False
+                pdf.set_font("Helvetica", size=12)
+    else:
+        pdf.set_font("Helvetica", size=12)
+
+    # Top header block with lab tax/address details from letterhead (without drawing logo)
+    pdf.set_text_color(15, 23, 42)
+    hdr_lines = [
+        "معامل التحاليل الطبية وأبحاث الدم والغدد - أ.د/ أسامة عبدالمتعال منصور",
+        "تسجيل ضريبي: 761004653  |  تاريخ إصدارها: 2024/02/01  |  كود النشاط: 8690",
+        "العنوان: 78 ش طلعت حرب - إمبابة"
+    ]
+    for idx_l, hl in enumerate(hdr_lines):
+        if use_ar_font:
+            pdf.set_font("Amiri", size=13 if idx_l == 0 else 10)
+            pdf.cell(0, 7 if idx_l == 0 else 5.5, _safe_ar_cell_text(hl, use_ar_font), new_x="LMARGIN", new_y="NEXT", align="C")
+        else:
+            pdf.cell(0, 6, _ascii_safe(hl), new_x="LMARGIN", new_y="NEXT", align="C")
+
+    pdf.ln(2)
+    pdf.set_draw_color(14, 77, 146)
+    pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+    pdf.ln(3)
+
+    # PO Title & Supplier meta
+    if use_ar_font:
+        pdf.set_font("Amiri", size=14)
+    pdf.set_text_color(14, 77, 146)
+    title_po = f"طلب شراء (Purchase Order) - شركة: {supplier_name}"
+    pdf.cell(0, 8, _safe_ar_cell_text(title_po, use_ar_font), new_x="LMARGIN", new_y="NEXT", align="C")
+
+    if use_ar_font:
+        pdf.set_font("Amiri", size=10)
+    pdf.set_text_color(51, 65, 85)
+    sub_po = f"التاريخ: {date.today()}  |  المدة المطلوبة: {months_cover} شهور  |  الجهة: {scope_label}"
+    pdf.cell(0, 6, _safe_ar_cell_text(sub_po, use_ar_font), new_x="LMARGIN", new_y="NEXT", align="C")
+    pdf.ln(3)
+
+    # Columns (RTL visual order for FPDF)
+    cols_po = ["ملاحظات / السعر", "الوحدة", "الكمية المطلوبة", "كود الجهاز", "الشركة المصنعة", "الصنف", "م"]
+    col_widths_po = [34.0, 20.0, 26.0, 26.0, 34.0, 38.0, 12.0]
+    row_h = 8.5
+
+    pdf.set_fill_color(14, 77, 146)
+    pdf.set_text_color(255, 255, 255)
+    for col_name, cw in zip(cols_po, col_widths_po):
+        lbl = _safe_ar_cell_text(col_name, use_ar_font)
+        pdf.cell(cw, row_h, lbl, border=1, align="C", fill=True)
+    pdf.ln(row_h)
+
+    pdf.set_text_color(15, 23, 42)
+    for i_r, (_, r_po) in enumerate(df_po.iterrows(), start=1):
+        fill_b = (i_r % 2 == 0)
+        pdf.set_fill_color(241, 245, 249) if fill_b else pdf.set_fill_color(255, 255, 255)
+        vals_rtl = [
+            "",  # empty price/notes cell for supplier to fill
+            str(r_po.get("الوحدة") or "-"),
+            f"{float(r_po.get('الكمية المطلوبة') or 0):,.0f}",
+            str(r_po.get("كود الجهاز") or "-"),
+            str(r_po.get("الشركة المصنعة") or "-"),
+            str(r_po.get("الصنف") or "-"),
+            str(i_r)
+        ]
+        for val_s, cw in zip(vals_rtl, col_widths_po):
+            lbl = _safe_ar_cell_text(val_s, use_ar_font)
+            pdf.cell(cw, row_h, lbl, border=1, align="C", fill=True)
+        pdf.ln(row_h)
+
+    out = pdf.output()
+    if isinstance(out, (bytes, bytearray)):
+        return bytes(out)
+    return str(out).encode("latin1", errors="replace")
+
+def build_supplier_po_excel_df(df_po: pd.DataFrame, supplier_name: str, months_cover: int) -> pd.DataFrame:
+    rows_out = []
+    for idx_i, (_, r_po) in enumerate(df_po.iterrows(), start=1):
+        rows_out.append({
+            "م": idx_i,
+            "الصنف": str(r_po.get("الصنف") or "-"),
+            "الشركة المصنعة": str(r_po.get("الشركة المصنعة") or "-"),
+            "كود الجهاز": str(r_po.get("كود الجهاز") or "-"),
+            "الكمية المطلوبة": float(r_po.get("الكمية المطلوبة") or 0),
+            "الوحدة": str(r_po.get("الوحدة") or "-"),
+            "السعر (يُملأ بواسطة الشركة)": "",
+            "الإجمالي (يُملأ بواسطة الشركة)": ""
+        })
+    return pd.DataFrame(rows_out)
+
+
 def render_export_buttons(df_export: pd.DataFrame, base_filename: str, report_title: str, subtitle_info: str = "", key_prefix: str = "exp"):
     if df_export is None or df_export.empty:
         return
@@ -939,13 +1076,31 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
 
     if len(filtered_approved) > 1:
         st.markdown("<br>", unsafe_allow_html=True)
-        _, all_mid, _ = st.columns([1.5, 1.5, 1.5])
-        with all_mid:
-            if st.button(f"صرف من المخزن ({len(filtered_approved)} طلب)", type="primary", key=f"{key_prefix}_iss_all", use_container_width=True):
-                for req in filtered_approved:
-                    issue_transfer_request_by_id(int(req["id"]), user)
-                st.success(f"🎉 تم تنفيذ وصرف {len(filtered_approved)} طلب بنجاح!")
-                st.rerun()
+        if can_reject_approved:
+            _, all_iss_col, all_rej_col, _ = st.columns([1.0, 1.4, 1.4, 1.0], gap="small")
+            with all_iss_col:
+                if st.button(f"صرف من المخزن ({len(filtered_approved)} طلب)", type="primary", key=f"{key_prefix}_iss_all", use_container_width=True):
+                    for req in filtered_approved:
+                        issue_transfer_request_by_id(int(req["id"]), user)
+                    st.success(f"🎉 تم تنفيذ وصرف {len(filtered_approved)} طلب بنجاح!")
+                    st.rerun()
+            with all_rej_col:
+                if st.button(f"Reject all ({len(filtered_approved)} طلب)", key=f"{key_prefix}_rej_all", use_container_width=True):
+                    for req in filtered_approved:
+                        try:
+                            reject_approved_request_by_id(int(req["id"]), user)
+                        except Exception:
+                            supabase.table("transfer_requests").update({"status": "rejected"}).eq("id", int(req["id"])).execute()
+                    st.warning(f"↩️ تم Reject all ({len(filtered_approved)} طلب) وإرجاعها للمخزن دون صرف.")
+                    st.rerun()
+        else:
+            _, all_mid, _ = st.columns([1.5, 1.5, 1.5])
+            with all_mid:
+                if st.button(f"صرف من المخزن ({len(filtered_approved)} طلب)", type="primary", key=f"{key_prefix}_iss_all", use_container_width=True):
+                    for req in filtered_approved:
+                        issue_transfer_request_by_id(int(req["id"]), user)
+                    st.success(f"🎉 تم تنفيذ وصرف {len(filtered_approved)} طلب بنجاح!")
+                    st.rerun()
 
     st.markdown("<br>", unsafe_allow_html=True)
     _, dl_c1, dl_c2, _ = st.columns([1.6, 1.3, 1.3, 1.6], gap="small")
@@ -1118,6 +1273,7 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "↳ ⏳ تنبيهات تاريخ الصلاحية",
             "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
             "↳ 🛒 الطلبيات",
+            "↳ 📤 طلب من الشركات",
             "↳ 📥 إضافة فاتورة",
             "💳 فواتير الشركات",
             f"📦 صرف من المخزن الرئيسي{store_badge_txt}",
@@ -1133,6 +1289,7 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "↳ ⏳ تنبيهات تاريخ الصلاحية",
             "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
             "↳ 🛒 الطلبيات",
+            "↳ 📤 طلب من الشركات",
             "↳ 📥 إضافة فاتورة",
             "💳 فواتير الشركات",
             "🧪 المخازن الفرعية",
@@ -1170,6 +1327,7 @@ ALL_SYSTEM_PAGES = [
     "↳ ⏳ تنبيهات تاريخ الصلاحية",
     "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
     "↳ 🛒 الطلبيات",
+    "↳ 📤 طلب من الشركات",
     "↳ 📥 إضافة فاتورة",
     "💳 فواتير الشركات",
     "🧪 المخازن الفرعية",
@@ -1194,7 +1352,7 @@ def normalize_page_key(p_str: str) -> str:
         return "📦 صرف من المخزن الرئيسي"
     if clean.startswith("✍️ الموافقات"):
         return "✍️ الموافقات"
-    if clean in ["⏳ تنبيهات تاريخ الصلاحية", "🔮 التنبؤ بكفاية المخزون الرئيسي", "🛒 الطلبيات", "📥 إضافة فاتورة"]:
+    if clean in ["⏳ تنبيهات تاريخ الصلاحية", "🔮 التنبؤ بكفاية المخزون الرئيسي", "🛒 الطلبيات", "📤 طلب من الشركات", "📥 إضافة فاتورة"]:
         return f"↳ {clean}"
     if clean == "📉 شاشة الهدر":
         return "📉 حساب الهدر"
@@ -1724,6 +1882,7 @@ if selected_page == "🏠 الصفحة الرئيسية":
                 ("↳ 📥 إضافة فاتورة", "add_inv", "📥", "إضافة فاتورة", "linear-gradient(135deg, #ffffff 0%, #fff1f2 100%)", "linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%)"),
                 ("💳 فواتير الشركات", "sup_inv", "💳", "فواتير الشركات", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
                 ("↳ 🛒 الطلبيات", "orders", "🛒", "الطلبيات", "linear-gradient(135deg, #ffffff 0%, #faf5ff 100%)", "linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%)"),
+                ("↳ 📤 طلب من الشركات", "sup_po", "📤", "طلب من الشركات", "linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)", "linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)"),
             ]
         ),
         (
@@ -2631,8 +2790,140 @@ elif selected_page == "↳ 🛒 الطلبيات":
             f"الجهة: {sel_order_loc} | المدة: {months_cover} شهور | التاريخ: {date.today()}",
             key_prefix="ord_dl"
         )
+
+
     else:
         st.success("✅ لا يوجد عجز مطلوب شراؤه بناءً على الفلاتر والمدة المحددة!")
+
+# =========================================================================
+# 6B. شاشة مستقلة: طلب من الشركات (معاينة البيانات قبل إصدار PDF / Excel)
+# =========================================================================
+elif selected_page == "↳ 📤 طلب من الشركات":
+    render_page_header("📤 طلب من الشركات")
+
+    items_df_po = get_df("items")
+    locs_df_po = get_df("locations")
+    rates_df_po = get_df("location_consumption_rates")
+    sups_df_po = get_df("suppliers")
+    alloc_df_po = get_df("item_manufacturer_allocations")
+
+    sub_locs_po = locs_df_po[locs_df_po["location_type"] != "main"] if not locs_df_po.empty else pd.DataFrame()
+    loc_opts_po = ["الكل (إجمالي المعمل)"] + (sub_locs_po["name"].tolist() if not sub_locs_po.empty else [])
+
+    with st.container(border=True):
+        p_c1, p_c2, p_c3 = st.columns(3, gap="small")
+        with p_c1:
+            sel_po_loc = st.selectbox("🏥 الوحدة أو الفرع:", loc_opts_po, key="spo_flt_loc")
+        with p_c2:
+            months_po = st.slider("📅 عدد الشهور المطلوب تغطيتها:", min_value=1, max_value=12, value=3, key="spo_months_sld")
+        with p_c3:
+            sup_opts_po = sups_df_po["name"].tolist() if not sups_df_po.empty else []
+            sel_po_sup = st.selectbox("🏢 اختر الشركة الموردة:", sup_opts_po if sup_opts_po else ["-"], key="spo_flt_sup")
+
+    if sel_po_loc == "الكل (إجمالي المعمل)":
+        inv_res_po = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", 1).execute()
+    else:
+        target_loc_id_po = int(sub_locs_po[sub_locs_po["name"] == sel_po_loc].iloc[0]["id"])
+        inv_res_po = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", target_loc_id_po).execute()
+
+    stock_by_item_po = {}
+    for r in (inv_res_po.data or []):
+        if r.get("batches"):
+            iid = r["batches"]["item_id"]
+            stock_by_item_po[iid] = stock_by_item_po.get(iid, 0) + float(r["tests_available"])
+
+    sup_name_map_po = {int(sr["id"]): str(sr["name"]) for _, sr in sups_df_po.iterrows()} if not sups_df_po.empty else {}
+
+    po_rows_all = []
+    for _, it in items_df_po.iterrows():
+        iid = int(it["id"])
+        if sel_po_loc == "الكل (إجمالي المعمل)":
+            rate = float(it["monthly_consumption_rate"] or 0)
+        else:
+            if not rates_df_po.empty:
+                match_r = rates_df_po[(rates_df_po["location_id"] == target_loc_id_po) & (rates_df_po["item_id"] == iid)]
+                rate = float(match_r.iloc[0]["monthly_tests_rate"]) if not match_r.empty else 0.0
+            else:
+                rate = 0.0
+        if rate > 0:
+            needed_total = rate * months_po
+            current_stock = stock_by_item_po.get(iid, 0)
+            deficit = max(0, needed_total - current_stock)
+            unit_label = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
+            if deficit > 0:
+                item_allocs = alloc_df_po[alloc_df_po["item_id"] == iid] if not alloc_df_po.empty else pd.DataFrame()
+                if not item_allocs.empty:
+                    for _, al in item_allocs.iterrows():
+                        pct_val = float(al.get("order_percentage") or 0)
+                        sup_n = sup_name_map_po.get(int(al["supplier_id"]), "-") if pd.notna(al.get("supplier_id")) else "-"
+                        if sup_n != sel_po_sup:
+                            continue
+                        share_qty = round(deficit * (pct_val / 100.0), 1)
+                        po_rows_all.append({
+                            "الصنف": str(it["name"]),
+                            "الشركة المصنعة": str(al.get("manufacturer_name") or "-"),
+                            "كود الجهاز": str(al.get("device_code") or "-"),
+                            "الكمية المطلوبة": float(share_qty),
+                            "الوحدة": str(unit_label)
+                        })
+
+    with st.container(border=True):
+        st.markdown("<h3 class='section-center-title'>🔎 معاينة البيانات التي ستظهر داخل الـ PDF قبل الإصدار</h3>", unsafe_allow_html=True)
+        st.markdown("""
+        <div style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:12px; padding:12px 16px; margin-bottom:12px; line-height:1.8;">
+            <b>معامل التحاليل الطبية وأبحاث الدم والغدد — أ.د/ أسامة عبدالمتعال منصور</b><br>
+            تسجيل ضريبي: <b>761004653</b> &nbsp;|&nbsp; تاريخ إصدارها: <b>2024/02/01</b> &nbsp;|&nbsp; كود النشاط: <b>8690</b><br>
+            العنوان: <b>78 ش طلعت حرب - إمبابة</b>
+        </div>
+        """, unsafe_allow_html=True)
+
+        if not po_rows_all:
+            st.info(f"ℹ️ لا توجد أصناف مطلوبة للشركة (**{sel_po_sup}**) للمدة المحددة ({months_po} شهور).")
+        else:
+            df_po_view = pd.DataFrame(po_rows_all)
+            styled_po_rows = []
+            for idx_p, r_p in enumerate(po_rows_all, start=1):
+                styled_po_rows.append([
+                    str(idx_p),
+                    (r_p["الصنف"], "color:#0e4d92; font-weight:800;"),
+                    r_p["الشركة المصنعة"],
+                    r_p["كود الجهاز"],
+                    (f"{r_p['الكمية المطلوبة']:,.0f}", "color:#dc2626; font-weight:800;"),
+                    (r_p["الوحدة"], "color:#0d9488; font-weight:800;"),
+                    ""
+                ])
+            render_styled_table(
+                ["م", "الصنف", "الشركة المصنعة", "كود الجهاز", "الكمية المطلوبة", "الوحدة", "ملاحظات / السعر (فارغ)"],
+                styled_po_rows
+            )
+
+            df_po_excel = build_supplier_po_excel_df(df_po_view, sel_po_sup, months_po)
+            po_pdf_bytes = generate_supplier_po_pdf(df_po_view, sel_po_sup, months_po, sel_po_loc)
+            po_csv_bytes = df_po_excel.to_csv(index=False).encode("utf-8-sig")
+            safe_sup_fn = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in sel_po_sup)
+
+            st.markdown("<br>", unsafe_allow_html=True)
+            pc_dl1, pc_dl2 = st.columns(2)
+            with pc_dl1:
+                st.download_button(
+                    f"📄 إصدار طلب شراء ({sel_po_sup}) - PDF",
+                    data=po_pdf_bytes,
+                    file_name=f"PO_{safe_sup_fn}_{months_po}M_{date.today()}.pdf",
+                    mime="application/pdf",
+                    type="secondary",
+                    key=f"spo_pdf_{safe_sup_fn}",
+                    use_container_width=True
+                )
+            with pc_dl2:
+                st.download_button(
+                    f"📥 إصدار طلب شراء ({sel_po_sup}) - Excel/CSV",
+                    data=po_csv_bytes,
+                    file_name=f"PO_{safe_sup_fn}_{months_po}M_{date.today()}.csv",
+                    mime="text/csv",
+                    type="primary",
+                    key=f"spo_csv_{safe_sup_fn}",
+                    use_container_width=True
+                )
 
 # =========================================================================
 # 7. شاشة: إضافة فاتورة (خط أسود بولد أصغر بـ 2pt + نسبة الضريبة بجانب الضريبة في نفس الصف)
@@ -4194,22 +4485,37 @@ elif selected_page == "✍️ الموافقات":
                             st.rerun()
 
             st.markdown("<br>", unsafe_allow_html=True)
-            if st.button(f"✅ موافقة واعتماد All ({len(filtered_pending)} صنف)", type="primary", key="approve_all_filtered_btn"):
-                ids_to_approve = [r["id"] for r in filtered_pending]
-                supabase.table("transfer_requests").update({
-                    "status": "approved_ready_to_issue",
-                    "approved_by": user["id"],
-                    "approved_at": datetime.now().isoformat()
-                }).in_("id", ids_to_approve).execute()
-                log_user_action(
-                    user,
-                    "موافقة جماعية",
-                    "الموافقات",
-                    f"اعتماد جماعي لعدد {len(ids_to_approve)} صنف صرف",
-                    sel_app_loc
-                )
-                st.success(f"🎉 تم اعتماد والموافقة على {len(ids_to_approve)} صنف دفعة واحدة!")
-                st.rerun()
+            app_all_c1, app_all_c2 = st.columns(2, gap="small")
+            with app_all_c1:
+                if st.button(f"✅ موافقة واعتماد الكل ({len(filtered_pending)} صنف)", type="primary", key="approve_all_filtered_btn", use_container_width=True):
+                    ids_to_approve = [r["id"] for r in filtered_pending]
+                    supabase.table("transfer_requests").update({
+                        "status": "approved_ready_to_issue",
+                        "approved_by": user["id"],
+                        "approved_at": datetime.now().isoformat()
+                    }).in_("id", ids_to_approve).execute()
+                    log_user_action(
+                        user,
+                        "موافقة جماعية",
+                        "الموافقات",
+                        f"اعتماد جماعي لعدد {len(ids_to_approve)} صنف صرف",
+                        sel_app_loc
+                    )
+                    st.success(f"🎉 تم اعتماد والموافقة على {len(ids_to_approve)} صنف دفعة واحدة!")
+                    st.rerun()
+            with app_all_c2:
+                if st.button(f"❌ رفض الكل ({len(filtered_pending)} صنف)", key="reject_all_filtered_btn", use_container_width=True):
+                    ids_to_reject = [r["id"] for r in filtered_pending]
+                    supabase.table("transfer_requests").update({"status": "rejected"}).in_("id", ids_to_reject).execute()
+                    log_user_action(
+                        user,
+                        "رفض جماعي",
+                        "الموافقات",
+                        f"رفض جماعي لعدد {len(ids_to_reject)} صنف صرف",
+                        sel_app_loc
+                    )
+                    st.warning(f"↩️ تم رفض {len(ids_to_reject)} صنف دفعة واحدة!")
+                    st.rerun()
 
 # =========================================================================
 # 12. التقارير
