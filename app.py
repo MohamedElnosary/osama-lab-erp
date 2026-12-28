@@ -679,6 +679,114 @@ def generate_pdf_report(df_rep: pd.DataFrame, report_title: str, subtitle_info: 
         return bytes(out)
     return str(out).encode("latin1", errors="replace")
 
+def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str, months_cover: int, scope_label: str) -> bytes:
+    if df_po is None or df_po.empty:
+        return b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<< /Root 1 0 R >>\n%%EOF"
+
+    font_path = get_arabic_font_path()
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=12)
+    pdf.add_page()
+
+    use_ar_font = bool(font_path)
+    if use_ar_font:
+        try:
+            pdf.add_font("Amiri", "", font_path)
+            pdf.set_font("Amiri", size=14)
+        except Exception:
+            try:
+                pdf.add_font("Amiri", "", font_path, uni=True)
+                pdf.set_font("Amiri", size=14)
+            except Exception:
+                use_ar_font = False
+                pdf.set_font("Helvetica", size=13)
+    else:
+        pdf.set_font("Helvetica", size=13)
+
+    # Top header block with lab tax/address details from letterhead (without drawing logo)
+    pdf.set_text_color(15, 23, 42)
+    hdr_lines = [
+        "معامل التحاليل الطبية وأبحاث الدم والغدد - أ.د/ أسامة عبدالمتعال منصور",
+        "تسجيل ضريبي: 761004653  |  تاريخ إصدارها: 2024/02/01  |  كود النشاط: 8690",
+        "العنوان: 78 ش طلعت حرب - إمبابة"
+    ]
+    for idx_l, hl in enumerate(hdr_lines):
+        if use_ar_font:
+            pdf.set_font("Amiri", size=13 if idx_l == 0 else 10)
+            pdf.cell(0, 7 if idx_l == 0 else 5.5, ar_text(hl), new_x="LMARGIN", new_y="NEXT", align="C")
+        else:
+            pdf.cell(0, 6, _ascii_safe(hl), new_x="LMARGIN", new_y="NEXT", align="C")
+
+    pdf.ln(2)
+    pdf.set_draw_color(14, 77, 146)
+    pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+    pdf.ln(3)
+
+    # PO Title & Supplier meta
+    if use_ar_font:
+        pdf.set_font("Amiri", size=14)
+    pdf.set_text_color(14, 77, 146)
+    title_po = f"طلب شراء (Purchase Order) - شركة: {supplier_name}"
+    pdf.cell(0, 8, ar_text(title_po) if use_ar_font else _ascii_safe(title_po), new_x="LMARGIN", new_y="NEXT", align="C")
+
+    if use_ar_font:
+        pdf.set_font("Amiri", size=10)
+    pdf.set_text_color(51, 65, 85)
+    sub_po = f"التاريخ: {date.today()}  |  المدة المطلوبة: {months_cover} شهور  |  الجهة: {scope_label}"
+    pdf.cell(0, 6, ar_text(sub_po) if use_ar_font else _ascii_safe(sub_po), new_x="LMARGIN", new_y="NEXT", align="C")
+    pdf.ln(3)
+
+    # Columns (RTL visual order for FPDF)
+    cols_po = ["ملاحظات / السعر", "الوحدة", "الكمية المطلوبة", "كود الجهاز", "الشركة المصنعة", "الصنف", "م"]
+    col_widths_po = [34.0, 20.0, 26.0, 26.0, 34.0, 38.0, 12.0]
+    row_h = 8.5
+
+    pdf.set_fill_color(14, 77, 146)
+    pdf.set_text_color(255, 255, 255)
+    for col_name, cw in zip(cols_po, col_widths_po):
+        lbl = ar_text(col_name) if use_ar_font else _ascii_safe(col_name)
+        pdf.cell(cw, row_h, lbl, border=1, align="C", fill=True)
+    pdf.ln(row_h)
+
+    pdf.set_text_color(15, 23, 42)
+    for i_r, (_, r_po) in enumerate(df_po.iterrows(), start=1):
+        fill_b = (i_r % 2 == 0)
+        pdf.set_fill_color(241, 245, 249) if fill_b else pdf.set_fill_color(255, 255, 255)
+        vals_rtl = [
+            "",  # empty price/notes cell for supplier to fill
+            str(r_po.get("الوحدة") or "-"),
+            f"{float(r_po.get('الكمية المطلوبة') or 0):,.0f}",
+            str(r_po.get("كود الجهاز") or "-"),
+            str(r_po.get("الشركة المصنعة") or "-"),
+            str(r_po.get("الصنف") or "-"),
+            str(i_r)
+        ]
+        for val_s, cw in zip(vals_rtl, col_widths_po):
+            lbl = ar_text(val_s) if use_ar_font else _ascii_safe(val_s)
+            pdf.cell(cw, row_h, lbl, border=1, align="C", fill=True)
+        pdf.ln(row_h)
+
+    out = pdf.output()
+    if isinstance(out, (bytes, bytearray)):
+        return bytes(out)
+    return str(out).encode("latin1", errors="replace")
+
+def build_supplier_po_excel_df(df_po: pd.DataFrame, supplier_name: str, months_cover: int) -> pd.DataFrame:
+    rows_out = []
+    for idx_i, (_, r_po) in enumerate(df_po.iterrows(), start=1):
+        rows_out.append({
+            "م": idx_i,
+            "الصنف": str(r_po.get("الصنف") or "-"),
+            "الشركة المصنعة": str(r_po.get("الشركة المصنعة") or "-"),
+            "كود الجهاز": str(r_po.get("كود الجهاز") or "-"),
+            "الكمية المطلوبة": float(r_po.get("الكمية المطلوبة") or 0),
+            "الوحدة": str(r_po.get("الوحدة") or "-"),
+            "السعر (يُملأ بواسطة الشركة)": "",
+            "الإجمالي (يُملأ بواسطة الشركة)": ""
+        })
+    return pd.DataFrame(rows_out)
+
+
 def render_export_buttons(df_export: pd.DataFrame, base_filename: str, report_title: str, subtitle_info: str = "", key_prefix: str = "exp"):
     if df_export is None or df_export.empty:
         return
@@ -2631,6 +2739,46 @@ elif selected_page == "↳ 🛒 الطلبيات":
             f"الجهة: {sel_order_loc} | المدة: {months_cover} شهور | التاريخ: {date.today()}",
             key_prefix="ord_dl"
         )
+
+        st.markdown("<br>", unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("<h3 class='section-center-title'>📤 إصدار طلب شراء مستقل لكل شركة (PDF / Excel مع خانة سعر فارغة)</h3>", unsafe_allow_html=True)
+            po_suppliers = sorted(list({
+                str(r.get("المورد") or "").strip()
+                for r in order_rows
+                if str(r.get("المورد") or "").strip() and str(r.get("المورد") or "").strip() != "-"
+            }))
+            if po_suppliers:
+                sel_po_sup = st.selectbox("اختر الشركة لإصدار طلب الشراء الخاص بها:", po_suppliers, key="po_sup_export_sel")
+                df_po_sup = pd.DataFrame([r for r in order_rows if str(r.get("المورد") or "").strip() == sel_po_sup])
+                df_po_excel = build_supplier_po_excel_df(df_po_sup, sel_po_sup, months_cover)
+                po_pdf_bytes = generate_supplier_po_pdf(df_po_sup, sel_po_sup, months_cover, sel_order_loc)
+                po_csv_bytes = df_po_excel.to_csv(index=False).encode("utf-8-sig")
+
+                safe_sup_fn = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in sel_po_sup)
+                pc_dl1, pc_dl2 = st.columns(2)
+                with pc_dl1:
+                    st.download_button(
+                        f"📄 طلب شراء ({sel_po_sup}) - PDF",
+                        data=po_pdf_bytes,
+                        file_name=f"PO_{safe_sup_fn}_{months_cover}M_{date.today()}.pdf",
+                        mime="application/pdf",
+                        type="secondary",
+                        key=f"po_pdf_{safe_sup_fn}",
+                        use_container_width=True
+                    )
+                with pc_dl2:
+                    st.download_button(
+                        f"📥 طلب شراء ({sel_po_sup}) - Excel/CSV",
+                        data=po_csv_bytes,
+                        file_name=f"PO_{safe_sup_fn}_{months_cover}M_{date.today()}.csv",
+                        mime="text/csv",
+                        type="primary",
+                        key=f"po_csv_{safe_sup_fn}",
+                        use_container_width=True
+                    )
+            else:
+                st.info("لا توجد شركات موردة مرتبطة بالبنود المعروضة لإصدار طلب شراء مستقل.")
     else:
         st.success("✅ لا يوجد عجز مطلوب شراؤه بناءً على الفلاتر والمدة المحددة!")
 
