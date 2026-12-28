@@ -3145,7 +3145,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
                     st.rerun()
 
 # =========================================================================
-# 7B. شاشة مستقلة: فواتير الشركات (متابعة الفواتير والسداد الجزئي والكلي)
+# 7B. شاشة مستقلة: فواتير الشركات (الدفع + الأرشيف + نافذة دفع منبثقة)
 # =========================================================================
 elif selected_page == "💳 فواتير الشركات":
     st.markdown("""
@@ -3184,15 +3184,10 @@ elif selected_page == "💳 فواتير الشركات":
         text-align: center !important;
         justify-content: center !important;
     }
-    .finv-center-title {
-        text-align: center !important;
-        color: #0e4d92 !important;
-        font-size: 18px !important;
-        font-weight: 900 !important;
-        margin: 0 0 12px 0 !important;
-    }
     </style>
     """, unsafe_allow_html=True)
+
+    render_page_header("💳 فواتير الشركات")
 
     sups_df_f = get_df("suppliers")
     sup_map_f = {int(r["id"]): str(r["name"]) for _, r in sups_df_f.iterrows()} if not sups_df_f.empty else {}
@@ -3201,7 +3196,7 @@ elif selected_page == "💳 فواتير الشركات":
         st.session_state.inv_payment_methods_cache = {}
 
     try:
-        inv_list_res = supabase.table("supplier_invoices").select("*").order("id", desc=True).execute()
+        inv_list_res = supabase.table("supplier_invoices").select("*").order("id", desc=False).execute()
         inv_records = inv_list_res.data or []
     except Exception:
         inv_records = []
@@ -3215,187 +3210,259 @@ elif selected_page == "💳 فواتير الشركات":
             "paid": "تم سداد الفاتورة"
         }
 
-        # 1. قسم (دفع الفاتورة) في الأعلى أولاً (صف واحد مضغوط)
-        with st.container(border=True):
-            st.markdown('<span class="finv-box-marker"></span>', unsafe_allow_html=True)
-            st.markdown('<div class="finv-center-title">دفع الفاتورة</div>', unsafe_allow_html=True)
+        def _render_pay_invoice_panel(inv_row, sup_name, actor, key_suffix=""):
+            f_id = int(inv_row["id"])
+            tot_f = float(inv_row.get("total_amount") or 0.0)
+            paid_f = float(inv_row.get("paid_amount") or 0.0)
+            rem_f = max(0.0, round(float(inv_row.get("remaining_amount") if inv_row.get("remaining_amount") is not None else (tot_f - paid_f)), 2))
+            inv_code = inv_row.get("invoice_number") or f"#{f_id}"
 
-            inv_sel_opts = [
-                f"{x.get('invoice_number') or ('#' + str(x['id']))} — {sup_map_f.get(int(x['supplier_id']), '-')} ({x.get('invoice_date')}) [{status_ar_map.get(str(x.get('payment_status') or 'unpaid'), 'غير مسددة')}]"
-                for x in inv_records
-            ]
-            pc_inv, pc_amt, pc_dt, pc_pay, pc_btn = st.columns([1.5, 1.15, 1.05, 1.0, 1.05], gap="small")
+            st.markdown(f"**الشركة الموردة:** {sup_name} &nbsp;|&nbsp; **رقم الفاتورة:** `{inv_code}` &nbsp;|&nbsp; **المتبقي:** **{rem_f:,.2f} ج.م**")
+            pc1, pc2, pc3 = st.columns(3, gap="small")
+            with pc1:
+                pay_amt = st.number_input(
+                    "المبلغ المراد سداده (ج.م)",
+                    min_value=0.0,
+                    max_value=rem_f if rem_f > 0 else 0.0,
+                    value=rem_f if rem_f > 0 else 0.0,
+                    step=100.0,
+                    format="%.2f",
+                    disabled=(rem_f <= 0),
+                    key=f"finv_pay_amt_{f_id}_{key_suffix}"
+                )
+            with pc2:
+                pay_dt = st.date_input("تاريخ السداد", value=date.today(), key=f"finv_pay_dt_{f_id}_{key_suffix}")
+            with pc3:
+                pay_m = st.selectbox("طريقة السداد", ["كاش", "أونلاين"], key=f"finv_pay_m_{f_id}_{key_suffix}")
 
-            with pc_inv:
-                chosen_f_idx = st.selectbox("الفاتورة", range(len(inv_sel_opts)), format_func=lambda i: inv_sel_opts[i], key="pay_inv_selector")
-            target_f_inv = inv_records[chosen_f_idx]
-            target_f_id = int(target_f_inv["id"])
-            cur_tot_f = float(target_f_inv.get("total_amount") or 0)
-            cur_paid_f = float(target_f_inv.get("paid_amount") or 0)
-            cur_rem_f = max(0.0, float(target_f_inv.get("remaining_amount") or (cur_tot_f - cur_paid_f)))
-            target_sup_name = sup_map_f.get(int(target_f_inv["supplier_id"]), "-")
-
-            with pc_amt:
-                if cur_rem_f <= 0:
-                    pay_amount_input = st.number_input("المبلغ المراد سداده", min_value=0.0, value=0.0, disabled=True, format="%.2f", key=f"pay_amt_done_{target_f_id}")
-                else:
-                    pay_amount_input = st.number_input(
-                        "المبلغ المراد سداده",
-                        min_value=0.0,
-                        max_value=float(round(cur_rem_f, 2)),
-                        value=float(round(cur_rem_f, 2)),
-                        step=100.0,
-                        format="%.2f",
-                        key=f"pay_amt_inp_{target_f_id}"
-                    )
-            with pc_dt:
-                pay_date_input = st.date_input("تاريخ السداد", value=date.today(), key=f"pay_dt_inp_{target_f_id}")
-            with pc_pay:
-                pay_method_input = st.selectbox("طريقة السداد", ["كاش", "أونلاين"], key=f"pay_method_inp_{target_f_id}")
-            with pc_btn:
-                st.markdown("<div style='height:26px;'></div>", unsafe_allow_html=True)
-                btn_pay_clicked = st.button("💾 تأكيد السداد", type="primary", use_container_width=True, key=f"confirm_pay_btn_{target_f_id}")
-
-            if btn_pay_clicked:
-                if cur_rem_f <= 0:
-                    st.info("✅ هذه الفاتورة مسددة بالكامل بالفعل.")
-                elif pay_amount_input <= 0:
-                    st.error("❌ برجاء إدخال مبلغ سداد أكبر من صفر.")
-                else:
-                    new_paid_val = round(cur_paid_f + float(pay_amount_input), 2)
-                    new_rem_val = round(max(0.0, cur_tot_f - new_paid_val), 2)
-                    if new_rem_val <= 0:
-                        new_status_key = "paid"
-                        status_msg = "تم سداد الفاتورة"
+            b1, b2 = st.columns(2, gap="small")
+            with b1:
+                if st.button("💳 تأكيد الدفع", type="primary", use_container_width=True, key=f"finv_pay_ok_{f_id}_{key_suffix}"):
+                    if rem_f <= 0:
+                        st.info("✅ هذه الفاتورة مسددة بالكامل.")
+                    elif pay_amt <= 0:
+                        st.error("❌ برجاء إدخال مبلغ سداد أكبر من صفر.")
                     else:
-                        new_status_key = "partial"
-                        status_msg = "تم سداد جزئي"
+                        new_paid = round(paid_f + float(pay_amt), 2)
+                        new_rem = round(max(0.0, tot_f - new_paid), 2)
+                        new_st = "paid" if new_rem <= 0 else "partial"
+                        status_msg = "تم سداد الفاتورة" if new_st == "paid" else "تم سداد جزئي"
 
-                    upd_pay_payload = {
-                        "paid_amount": new_paid_val,
-                        "remaining_amount": new_rem_val,
-                        "payment_status": new_status_key,
-                        "last_payment_date": str(pay_date_input)
-                    }
-                    db_method_saved = False
-                    try:
-                        supabase.table("supplier_invoices").update({**upd_pay_payload, "payment_method": pay_method_input}).eq("id", target_f_id).execute()
-                        db_method_saved = True
-                    except Exception:
-                        supabase.table("supplier_invoices").update(upd_pay_payload).eq("id", target_f_id).execute()
-                    st.session_state.inv_payment_methods_cache[str(target_f_id)] = pay_method_input
-                    if not db_method_saved:
-                        st.toast("تم إظهار طريقة السداد في الجدول؛ أضف عمود payment_method في Supabase لحفظها دائماً.", icon="⚠️")
+                        upd_payload = {
+                            "paid_amount": new_paid,
+                            "remaining_amount": new_rem,
+                            "payment_status": new_st,
+                            "last_payment_date": str(pay_dt)
+                        }
+                        try:
+                            supabase.table("supplier_invoices").update({**upd_payload, "payment_method": pay_m}).eq("id", f_id).execute()
+                        except Exception:
+                            supabase.table("supplier_invoices").update(upd_payload).eq("id", f_id).execute()
+                        st.session_state.inv_payment_methods_cache[str(f_id)] = pay_m
+                        st.session_state.pop("finv_active_pay_id", None)
 
-                    log_user_action(
-                        user,
-                        "تسجيل سداد فاتورة شركة",
-                        "فواتير الشركات",
-                        f"سداد {float(pay_amount_input):,.2f} ج.م ({pay_method_input}) على فاتورة #{target_f_id} لشركة ({target_sup_name}) | المتبقي: {new_rem_val:,.2f} ج.م ({status_msg})",
-                        target_sup_name
-                    )
-                    st.success(f"✅ تم تسجيل السداد ({pay_method_input} - {status_msg}) بنجاح! المبلغ المتبقي: **{new_rem_val:,.2f} ج.م**.")
+                        log_user_action(
+                            actor,
+                            "تسجيل سداد فاتورة شركة",
+                            "فواتير الشركات",
+                            f"سداد {float(pay_amt):,.2f} ج.م ({pay_m}) على فاتورة #{f_id} لشركة ({sup_name}) | المتبقي: {new_rem:,.2f} ج.م ({status_msg})",
+                            sup_name
+                        )
+                        st.success(f"✅ تم تسجيل السداد ({status_msg}) بنجاح!")
+                        st.rerun()
+            with b2:
+                if st.button("إلغاء", use_container_width=True, key=f"finv_pay_no_{f_id}_{key_suffix}"):
+                    st.session_state.pop("finv_active_pay_id", None)
                     st.rerun()
 
-        # 2. الفلاتر فوق الجدول مباشرة (الشركة الموردة + حالة السداد)
-        st.markdown("<br>", unsafe_allow_html=True)
-        with st.container(border=True):
-            st.markdown('<span class="finv-box-marker"></span>', unsafe_allow_html=True)
-            ff1, ff2 = st.columns(2, gap="small")
-            with ff1:
-                sup_flt_opts = ["الكل"] + sorted(list({sup_map_f.get(int(r["supplier_id"]), "-") for r in inv_records}))
-                sel_f_sup = st.selectbox("الشركة الموردة", sup_flt_opts, key="f_inv_sup_flt")
-            with ff2:
-                st_flt_opts = ["الكل", "غير مسددة", "تم سداد جزئي", "تم سداد الفاتورة"]
-                sel_f_st = st.selectbox("حالة السداد", st_flt_opts, key="f_inv_st_flt")
+        if hasattr(st, "dialog"):
+            @st.dialog("💳 دفع فاتورة شركة")
+            def open_finv_pay_dialog(inv_row, sup_name, actor):
+                _render_pay_invoice_panel(inv_row, sup_name, actor, key_suffix="dlg")
 
-        filtered_f_invs = []
-        for r in inv_records:
-            s_name = sup_map_f.get(int(r["supplier_id"]), "-")
-            st_key = str(r.get("payment_status") or "unpaid")
-            st_lbl = status_ar_map.get(st_key, "غير مسددة")
-            if sel_f_sup != "الكل" and s_name != sel_f_sup:
-                continue
-            if sel_f_st != "الكل" and st_lbl != sel_f_st:
-                continue
-            filtered_f_invs.append({**r, "_sup_name": s_name, "_st_lbl": st_lbl})
+        # ترتيب تصاعدي من الأقدم للأحدث (حسب تاريخ الفاتورة ثم الكود)
+        def _inv_sort_key(rec):
+            dt_s = str(rec.get("invoice_date") or "")
+            return (dt_s, int(rec.get("id") or 0))
 
-        if not filtered_f_invs:
-            st.warning("لا توجد فواتير مطابقة للفلاتر المختارة.")
-        else:
-            # 3. جدول الفواتير
-            # استرجاع آخر طريقة سداد مسجلة من سجل الحركات كاحتياطي إذا لم يكن عمود payment_method موجوداً
-            audit_method_map = {}
-            try:
-                aud_rows = supabase.table("audit_logs").select("details, created_at").eq("action_type", "تسجيل سداد فاتورة شركة").order("id", desc=True).limit(300).execute().data or []
-                for ar in aud_rows:
-                    det = str(ar.get("details") or "")
-                    m_id = re.search(r"فاتورة\s*#(\d+)", det)
-                    m_tp = re.search(r"\((كاش|أونلاين)\)", det)
-                    if m_id and m_tp:
-                        fid_s = m_id.group(1)
-                        if fid_s not in audit_method_map:
-                            audit_method_map[fid_s] = m_tp.group(1)
-            except Exception:
-                pass
+        sorted_records = sorted(inv_records, key=_inv_sort_key)
 
-            f_tbl_rows = []
-            f_tbl_colors = []
-            for fr in filtered_f_invs:
-                st_lbl = fr["_st_lbl"]
-                rem_v = float(fr.get("remaining_amount") or 0)
-                if st_lbl == "تم سداد الفاتورة" or rem_v <= 0:
-                    bg_c = "#dcfce7"
-                    st_disp = "تم سداد الفاتورة"
-                elif st_lbl == "تم سداد جزئي":
-                    bg_c = "#fef9c3"
-                    st_disp = "تم سداد جزئي"
+        audit_method_map = {}
+        try:
+            aud_rows = supabase.table("audit_logs").select("details, created_at").eq("action_type", "تسجيل سداد فاتورة شركة").order("id", desc=True).limit(300).execute().data or []
+            for ar in aud_rows:
+                det = str(ar.get("details") or "")
+                m_id = re.search(r"فاتورة\s*#(\d+)", det)
+                m_tp = re.search(r"\((كاش|أونلاين)\)", det)
+                if m_id and m_tp:
+                    fid_s = m_id.group(1)
+                    if fid_s not in audit_method_map:
+                        audit_method_map[fid_s] = m_tp.group(1)
+        except Exception:
+            pass
+
+        tab_pay, tab_arch = st.tabs(["💳 الدفع", "🗄️ الأرشيف"])
+
+        # =============================================================
+        # شاشة 1: الدفع (الفواتير غير المسددة أو المسددة جزئياً + فلتر الشركة + حالة السداد)
+        # =============================================================
+        with tab_pay:
+            unpaid_records = [
+                r for r in sorted_records
+                if str(r.get("payment_status") or "unpaid") != "paid"
+                and float(r.get("remaining_amount") if r.get("remaining_amount") is not None else (float(r.get("total_amount") or 0) - float(r.get("paid_amount") or 0))) > 0
+            ]
+
+            if not unpaid_records:
+                st.success("✅ لا توجد فواتير مستحقة للدفع حالياً؛ جميع الفواتير تم ترحيلها إلى الأرشيف.")
+            else:
+                with st.container(border=True):
+                    st.markdown('<span class="finv-box-marker"></span>', unsafe_allow_html=True)
+                    pf1, pf2 = st.columns(2, gap="small")
+                    with pf1:
+                        p_sup_opts = ["الكل"] + sorted(list({sup_map_f.get(int(r["supplier_id"]), "-") for r in unpaid_records}))
+                        sel_p_sup = st.selectbox("الشركة الموردة", p_sup_opts, key="finv_pay_sup_flt")
+                    with pf2:
+                        p_st_opts = ["الكل", "غير مسددة", "تم سداد جزئي"]
+                        sel_p_st = st.selectbox("حالة السداد", p_st_opts, key="finv_pay_st_flt")
+
+                filtered_pay_invs = []
+                for r in unpaid_records:
+                    s_name = sup_map_f.get(int(r["supplier_id"]), "-")
+                    st_key = str(r.get("payment_status") or "unpaid")
+                    st_lbl = status_ar_map.get(st_key, "غير مسددة")
+                    if sel_p_sup != "الكل" and s_name != sel_p_sup:
+                        continue
+                    if sel_p_st != "الكل" and st_lbl != sel_p_st:
+                        continue
+                    filtered_pay_invs.append({**r, "_sup_name": s_name, "_st_lbl": st_lbl})
+
+                if not filtered_pay_invs:
+                    st.warning("لا توجد فواتير مطابقة للفلاتر المختارة.")
                 else:
-                    bg_c = "#fee2e2"
-                    st_disp = "غير مسددة"
+                    pay_widths = [1.3, 0.9, 0.95, 0.95, 0.95, 1.0, 1.0, 0.85, 0.95, 0.95]
+                    pay_headers = [
+                        "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة",
+                        "إجمالي الفاتورة", "المسدد", "المبلغ المتبقي",
+                        "حالة السداد", "طريقة السداد", "تاريخ السداد", "دفع"
+                    ]
+                    ph_cols = st.columns(pay_widths)
+                    for idx_h, h_t in enumerate(pay_headers):
+                        with ph_cols[idx_h]:
+                            st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
 
-                pay_dt_disp = str(fr.get("last_payment_date") or "-")
-                inv_label_code = fr.get("invoice_number") or f"#{fr['id']}"
-                fid_str = str(fr.get("id") or "")
-                raw_pm = fr.get("payment_method")
-                pay_m_disp = (
-                    str(raw_pm).strip()
-                    if (raw_pm is not None and str(raw_pm).strip() and str(raw_pm).strip() != "None")
-                    else (
-                        st.session_state.inv_payment_methods_cache.get(fid_str)
-                        or audit_method_map.get(fid_str)
-                        or "-"
+                    pay_by_id = {}
+                    for fr in filtered_pay_invs:
+                        fid = int(fr["id"])
+                        pay_by_id[fid] = fr
+                        st_lbl = fr["_st_lbl"]
+                        rem_v = max(0.0, float(fr.get("remaining_amount") if fr.get("remaining_amount") is not None else (float(fr.get("total_amount") or 0) - float(fr.get("paid_amount") or 0))))
+                        bg_c = "#fef9c3" if st_lbl == "تم سداد جزئي" else "#fee2e2"
+                        inv_code = fr.get("invoice_number") or f"#{fid}"
+                        raw_pm = fr.get("payment_method")
+                        pm_disp = (
+                            str(raw_pm).strip()
+                            if (raw_pm is not None and str(raw_pm).strip() and str(raw_pm).strip() != "None")
+                            else (st.session_state.inv_payment_methods_cache.get(str(fid)) or audit_method_map.get(str(fid)) or "-")
+                        )
+                        pay_dt_disp = str(fr.get("last_payment_date") or "-")
+
+                        rc = st.columns(pay_widths)
+                        with rc[0]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; color:#0e4d92; font-weight:800;'>{fr['_sup_name']}</div>", unsafe_allow_html=True)
+                        with rc[1]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};'>{inv_code}</div>", unsafe_allow_html=True)
+                        with rc[2]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};' dir='ltr'>{fr.get('invoice_date') or '-'}</div>", unsafe_allow_html=True)
+                        with rc[3]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};'>{float(fr.get('total_amount') or 0):,.2f} ج.م</div>", unsafe_allow_html=True)
+                        with rc[4]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; color:#0d9488; font-weight:800;'>{float(fr.get('paid_amount') or 0):,.2f} ج.م</div>", unsafe_allow_html=True)
+                        with rc[5]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; color:#dc2626; font-weight:800;'>{rem_v:,.2f} ج.م</div>", unsafe_allow_html=True)
+                        with rc[6]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; font-weight:800;'>{st_lbl}</div>", unsafe_allow_html=True)
+                        with rc[7]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};'>{pm_disp}</div>", unsafe_allow_html=True)
+                        with rc[8]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};' dir='ltr'>{pay_dt_disp}</div>", unsafe_allow_html=True)
+                        with rc[9]:
+                            if st.button("دفع", key=f"finv_open_pay_{fid}", type="primary", use_container_width=True):
+                                st.session_state["finv_active_pay_id"] = fid
+                                if hasattr(st, "dialog"):
+                                    open_finv_pay_dialog(fr, fr["_sup_name"], user)
+
+                    act_fid = st.session_state.get("finv_active_pay_id")
+                    if act_fid and int(act_fid) in pay_by_id:
+                        target_r = pay_by_id[int(act_fid)]
+                        with st.container(border=True):
+                            st.markdown("#### 💳 نافذة دفع الفاتورة")
+                            _render_pay_invoice_panel(target_r, target_r["_sup_name"], user, key_suffix="pnl")
+
+                st.markdown("<br>", unsafe_allow_html=True)
+                m_c1, m_c2, m_c3 = st.columns(3)
+                m_c1.metric("🧾 إجمالي الفواتير المستحقة", f"{sum(float(x.get('total_amount') or 0) for x in filtered_pay_invs):,.2f} ج.م")
+                m_c2.metric("✅ إجمالي المسدد", f"{sum(float(x.get('paid_amount') or 0) for x in filtered_pay_invs):,.2f} ج.م")
+                m_c3.metric("⏳ إجمالي المتبقي", f"{sum(max(0.0, float(x.get('remaining_amount') if x.get('remaining_amount') is not None else (float(x.get('total_amount') or 0) - float(x.get('paid_amount') or 0)))) for x in filtered_pay_invs):,.2f} ج.م")
+
+        # =============================================================
+        # شاشة 2: الأرشيف (الفواتير المسددة بالكامل + فلتر الشركة الموردة فقط)
+        # =============================================================
+        with tab_arch:
+            archived_records = [
+                r for r in sorted_records
+                if str(r.get("payment_status") or "unpaid") == "paid"
+                or float(r.get("remaining_amount") if r.get("remaining_amount") is not None else (float(r.get("total_amount") or 0) - float(r.get("paid_amount") or 0))) <= 0
+            ]
+
+            if not archived_records:
+                st.info("ℹ️ لا توجد فواتير مؤرشفة (مسددة بالكامل) حتى الآن.")
+            else:
+                with st.container(border=True):
+                    st.markdown('<span class="finv-box-marker"></span>', unsafe_allow_html=True)
+                    a_sup_opts = ["الكل"] + sorted(list({sup_map_f.get(int(r["supplier_id"]), "-") for r in archived_records}))
+                    sel_a_sup = st.selectbox("الشركة الموردة", a_sup_opts, key="finv_arch_sup_flt")
+
+                filtered_arch_invs = []
+                for r in archived_records:
+                    s_name = sup_map_f.get(int(r["supplier_id"]), "-")
+                    if sel_a_sup != "الكل" and s_name != sel_a_sup:
+                        continue
+                    filtered_arch_invs.append({**r, "_sup_name": s_name})
+
+                if not filtered_arch_invs:
+                    st.warning("لا توجد فواتير مؤرشفة مطابقة للشركة الموردة المختارة.")
+                else:
+                    arch_rows = []
+                    arch_colors = []
+                    for fr in filtered_arch_invs:
+                        fid = int(fr["id"])
+                        inv_code = fr.get("invoice_number") or f"#{fid}"
+                        raw_pm = fr.get("payment_method")
+                        pm_disp = (
+                            str(raw_pm).strip()
+                            if (raw_pm is not None and str(raw_pm).strip() and str(raw_pm).strip() != "None")
+                            else (st.session_state.inv_payment_methods_cache.get(str(fid)) or audit_method_map.get(str(fid)) or "-")
+                        )
+                        pay_dt_disp = str(fr.get("last_payment_date") or "-")
+                        arch_rows.append([
+                            (fr["_sup_name"], "color:#0e4d92; font-weight:800;"),
+                            inv_code,
+                            str(fr.get("invoice_date") or "-"),
+                            f"{float(fr.get('total_amount') or 0):,.2f} ج.م",
+                            (f"{float(fr.get('paid_amount') or 0):,.2f} ج.م", "color:#0d9488; font-weight:800;"),
+                            pm_disp,
+                            pay_dt_disp
+                        ])
+                        arch_colors.append("#dcfce7")
+
+                    render_styled_table(
+                        ["الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "طريقة السداد", "تاريخ السداد"],
+                        arch_rows,
+                        row_bg_colors=arch_colors
                     )
-                )
+                    st.metric("✅ إجمالي الفواتير المؤرشفة", f"{sum(float(x.get('total_amount') or 0) for x in filtered_arch_invs):,.2f} ج.م")
 
-                f_tbl_rows.append([
-                    (fr["_sup_name"], "color:#0e4d92; font-weight:800;"),
-                    str(inv_label_code),
-                    str(fr.get("invoice_date") or "-"),
-                    f"{float(fr.get('total_amount') or 0):,.2f} ج.م",
-                    (f"{float(fr.get('paid_amount') or 0):,.2f} ج.م", "color:#0d9488; font-weight:800;"),
-                    (f"{rem_v:,.2f} ج.م", "color:#dc2626; font-weight:800;"),
-                    (st_disp, "font-weight:800;"),
-                    pay_m_disp,
-                    pay_dt_disp
-                ])
-                f_tbl_colors.append(bg_c)
-
-            render_styled_table(
-                ["الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "المبلغ المتبقي", "الحالة", "طريقة السداد", "تاريخ السداد"],
-                f_tbl_rows,
-                row_bg_colors=f_tbl_colors
-            )
-
-            # 4. الإجماليات في نهاية الصفحة بعد الجدول
-            tot_inv_sum = sum(float(x.get("total_amount") or 0) for x in filtered_f_invs)
-            tot_paid_sum = sum(float(x.get("paid_amount") or 0) for x in filtered_f_invs)
-            tot_rem_sum = sum(float(x.get("remaining_amount") or 0) for x in filtered_f_invs)
-
-            m_c1, m_c2, m_c3 = st.columns(3)
-            m_c1.metric("🧾 إجمالي الفواتير", f"{tot_inv_sum:,.2f} ج.م")
-            m_c2.metric("✅ إجمالي المسدد", f"{tot_paid_sum:,.2f} ج.م")
-            m_c3.metric("⏳ إجمالي المتبقي", f"{tot_rem_sum:,.2f} ج.م")
 
 # =========================================================================
 # 8. المخازن الفرعية (الـ 6 فلاتر في سطر واحد مضغوط + أعمدة الجدول)
