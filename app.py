@@ -3280,12 +3280,12 @@ elif selected_page == "💳 فواتير الشركات":
             def open_finv_pay_dialog(inv_row, sup_name, actor):
                 _render_pay_invoice_panel(inv_row, sup_name, actor, key_suffix="dlg")
 
-        # ترتيب تصاعدي من الأقدم للأحدث (حسب تاريخ الفاتورة ثم الكود)
+        # ترتيب تنازلي من الأحدث للأقدم (حسب تاريخ الفاتورة ثم الكود)
         def _inv_sort_key(rec):
             dt_s = str(rec.get("invoice_date") or "")
             return (dt_s, int(rec.get("id") or 0))
 
-        sorted_records = sorted(inv_records, key=_inv_sort_key)
+        sorted_records = sorted(inv_records, key=_inv_sort_key, reverse=True)
 
         audit_method_map = {}
         try:
@@ -3340,9 +3340,9 @@ elif selected_page == "💳 فواتير الشركات":
                 if not filtered_pay_invs:
                     st.warning("لا توجد فواتير مطابقة للفلاتر المختارة.")
                 else:
-                    pay_widths = [1.3, 0.9, 0.95, 0.95, 0.95, 1.0, 1.0, 0.85, 0.95, 0.95]
+                    pay_widths = [0.45, 1.25, 0.9, 0.95, 0.9, 0.9, 0.95, 0.95, 0.8, 0.95, 0.9]
                     pay_headers = [
-                        "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة",
+                        "م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة",
                         "إجمالي الفاتورة", "المسدد", "المبلغ المتبقي",
                         "حالة السداد", "طريقة السداد", "تاريخ السداد", "دفع"
                     ]
@@ -3352,13 +3352,14 @@ elif selected_page == "💳 فواتير الشركات":
                             st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
 
                     pay_by_id = {}
-                    for fr in filtered_pay_invs:
+                    for serial_idx, fr in enumerate(filtered_pay_invs, start=1):
                         fid = int(fr["id"])
                         pay_by_id[fid] = fr
                         st_lbl = fr["_st_lbl"]
                         rem_v = max(0.0, float(fr.get("remaining_amount") if fr.get("remaining_amount") is not None else (float(fr.get("total_amount") or 0) - float(fr.get("paid_amount") or 0))))
                         bg_c = "#fef9c3" if st_lbl == "تم سداد جزئي" else "#fee2e2"
-                        inv_code = fr.get("invoice_number") or f"#{fid}"
+                        inv_num_raw = str(fr.get("invoice_number") or "").strip()
+                        inv_code = inv_num_raw if inv_num_raw and inv_num_raw != "None" else "-"
                         raw_pm = fr.get("payment_method")
                         pm_disp = (
                             str(raw_pm).strip()
@@ -3369,24 +3370,26 @@ elif selected_page == "💳 فواتير الشركات":
 
                         rc = st.columns(pay_widths)
                         with rc[0]:
-                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; color:#0e4d92; font-weight:800;'>{fr['_sup_name']}</div>", unsafe_allow_html=True)
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; font-weight:800;'>{serial_idx}</div>", unsafe_allow_html=True)
                         with rc[1]:
-                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};'>{inv_code}</div>", unsafe_allow_html=True)
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; color:#0e4d92; font-weight:800;'>{fr['_sup_name']}</div>", unsafe_allow_html=True)
                         with rc[2]:
-                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};' dir='ltr'>{fr.get('invoice_date') or '-'}</div>", unsafe_allow_html=True)
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};'>{inv_code}</div>", unsafe_allow_html=True)
                         with rc[3]:
-                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};'>{float(fr.get('total_amount') or 0):,.2f} ج.م</div>", unsafe_allow_html=True)
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};' dir='ltr'>{fr.get('invoice_date') or '-'}</div>", unsafe_allow_html=True)
                         with rc[4]:
-                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; color:#0d9488; font-weight:800;'>{float(fr.get('paid_amount') or 0):,.2f} ج.م</div>", unsafe_allow_html=True)
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};'>{float(fr.get('total_amount') or 0):,.2f} ج.م</div>", unsafe_allow_html=True)
                         with rc[5]:
-                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; color:#dc2626; font-weight:800;'>{rem_v:,.2f} ج.م</div>", unsafe_allow_html=True)
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; color:#0d9488; font-weight:800;'>{float(fr.get('paid_amount') or 0):,.2f} ج.م</div>", unsafe_allow_html=True)
                         with rc[6]:
-                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; font-weight:800;'>{st_lbl}</div>", unsafe_allow_html=True)
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; color:#dc2626; font-weight:800;'>{rem_v:,.2f} ج.م</div>", unsafe_allow_html=True)
                         with rc[7]:
-                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};'>{pm_disp}</div>", unsafe_allow_html=True)
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c}; font-weight:800;'>{st_lbl}</div>", unsafe_allow_html=True)
                         with rc[8]:
-                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};' dir='ltr'>{pay_dt_disp}</div>", unsafe_allow_html=True)
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};'>{pm_disp}</div>", unsafe_allow_html=True)
                         with rc[9]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};' dir='ltr'>{pay_dt_disp}</div>", unsafe_allow_html=True)
+                        with rc[10]:
                             if st.button("دفع", key=f"finv_open_pay_{fid}", type="primary", use_container_width=True):
                                 st.session_state["finv_active_pay_id"] = fid
                                 if hasattr(st, "dialog"):
@@ -3435,9 +3438,10 @@ elif selected_page == "💳 فواتير الشركات":
                 else:
                     arch_rows = []
                     arch_colors = []
-                    for fr in filtered_arch_invs:
+                    for serial_idx, fr in enumerate(filtered_arch_invs, start=1):
                         fid = int(fr["id"])
-                        inv_code = fr.get("invoice_number") or f"#{fid}"
+                        inv_num_raw = str(fr.get("invoice_number") or "").strip()
+                        inv_code = inv_num_raw if inv_num_raw and inv_num_raw != "None" else "-"
                         raw_pm = fr.get("payment_method")
                         pm_disp = (
                             str(raw_pm).strip()
@@ -3446,6 +3450,7 @@ elif selected_page == "💳 فواتير الشركات":
                         )
                         pay_dt_disp = str(fr.get("last_payment_date") or "-")
                         arch_rows.append([
+                            (str(serial_idx), "font-weight:800;"),
                             (fr["_sup_name"], "color:#0e4d92; font-weight:800;"),
                             inv_code,
                             str(fr.get("invoice_date") or "-"),
@@ -3457,7 +3462,7 @@ elif selected_page == "💳 فواتير الشركات":
                         arch_colors.append("#dcfce7")
 
                     render_styled_table(
-                        ["الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "طريقة السداد", "تاريخ السداد"],
+                        ["م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "طريقة السداد", "تاريخ السداد"],
                         arch_rows,
                         row_bg_colors=arch_colors
                     )
