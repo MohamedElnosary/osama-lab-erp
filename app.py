@@ -1,3 +1,4 @@
+import math
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -1641,16 +1642,16 @@ def fmt_major_minor_units(kits_val, tests_val, unit_name: str, sub_unit_name: st
         major_txt = f"{k_int:,} {u_lbl}"
         if tests_per_kit is not None and float(tests_per_kit or 0.0) > 0:
             tpk_f = float(tests_per_kit)
-            rem_t = max(0.0, round(t_f - (k_int * tpk_f), 2))
-            if rem_t <= 1e-6:
+            rem_t = max(0, int(round(t_f - (k_int * tpk_f))))
+            if rem_t <= 0:
                 minor_txt = "-"
             else:
-                minor_txt = f"{fmt_num_exact(rem_t)} {su_lbl}"
+                minor_txt = f"{rem_t:,} {su_lbl}"
         else:
             minor_txt = "-"
     else:
         major_txt = "-"
-        minor_txt = f"{fmt_num_exact(t_f)} {su_lbl}"
+        minor_txt = f"{int(round(t_f)):,} {su_lbl}"
 
     return major_txt, minor_txt, k_int, t_f
 
@@ -1708,7 +1709,7 @@ def _record_destruction_action(inv_row, destroy_kits, reason_txt, actor):
     cur_k = float(inv_row.get("kits_available") or 0.0)
     cur_t = float(inv_row.get("tests_available") or 0.0)
     d_kits = min(float(destroy_kits), cur_k)
-    d_tests = round(d_kits * tpk, 2)
+    d_tests = int(round(d_kits * tpk))
     if d_kits >= cur_k - 1e-6:
         new_k = 0.0
         new_t = 0.0
@@ -1833,7 +1834,7 @@ if hasattr(st, "dialog"):
         new_unit_price = c6.number_input(f"سعر الوحدة ({sub_u}) بالجنيه", min_value=0.0, value=float(cur_unit_price), step=0.1, format="%.2f", key=f"dlg_u_up_{b_id}")
 
         # حقول محسوبة تلقائياً للعرض فقط (غير قابلة للتعديل)
-        calc_tests = round(float(new_kits) * tpk, 2)
+        calc_tests = int(round(float(new_kits) * tpk))
         calc_total_val = round(calc_tests * float(new_unit_price), 2)
         c7, c8 = st.columns(2)
         c7.text_input(f"الكمية المتاحة ({sub_u}) — محسوبة تلقائياً", value=fmt_num_exact(calc_tests), disabled=True, key=f"dlg_u_ct_{inv_id}")
@@ -2751,7 +2752,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         m_name = str(al.get("manufacturer_name") or "-")
                         d_code = str(al.get("device_code") or "-")
                         sup_n = sup_name_map.get(int(al["supplier_id"]), "-") if pd.notna(al.get("supplier_id")) else "-"
-                        share_qty = round(deficit * (pct_val / 100.0), 1)
+                        share_qty = int(math.ceil(deficit * (pct_val / 100.0) - 1e-9))
                         if sel_order_sup != "الكل" and sup_n != sel_order_sup:
                             continue
                         if sel_order_manuf != "الكل" and m_name.strip() != sel_order_manuf:
@@ -2777,7 +2778,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             "الشركة المصنعة": "-",
                             "كود الجهاز": "-",
                             "النسبة %": "100%",
-                            "الكمية المطلوبة (حسب النسبة)": float(deficit),
+                            "الكمية المطلوبة (حسب النسبة)": int(math.ceil(deficit - 1e-9)),
                             "الوحدة": str(unit_label)
                         })
     
@@ -2885,7 +2886,7 @@ elif selected_page == "↳ 📤 طلب من الشركات":
                         sup_n = sup_name_map_po.get(int(al["supplier_id"]), "-") if pd.notna(al.get("supplier_id")) else "-"
                         if sup_n != sel_po_sup:
                             continue
-                        share_qty = round(deficit * (pct_val / 100.0), 1)
+                        share_qty = int(math.ceil(deficit * (pct_val / 100.0) - 1e-9))
                         po_rows_all.append({
                             "الصنف": str(it["name"]),
                             "الشركة المصنعة": str(al.get("manufacturer_name") or "-"),
@@ -3097,7 +3098,7 @@ elif selected_page == "↳ 📥 إضافة فاتورة":
             with r2_c4:
                 expiry_date = st.date_input("تاريخ الصلاحية", value=date.today(), key="add_inv_exp")
 
-            total_tests_line = round(float(kits_qty) * float(tests_per_kit), 2)
+            total_tests_line = int(round(float(kits_qty) * float(tests_per_kit)))
             unit_price_line = (float(kit_price_before_tax) / float(tests_per_kit)) if int(tests_per_kit) > 0 else 0.0
             line_subtotal = float(kits_qty) * float(kit_price_before_tax)
 
@@ -3806,27 +3807,25 @@ elif selected_page == "🧪 المخازن الفرعية":
                                 key=f"pull_qty_maj_{row['id']}"
                             )
                         else:
-                            safe_t_max = max(0.01, round(t_flt_sub, 2))
+                            safe_t_max = max(1, int(round(t_flt_sub)))
                             pull_qty = st.number_input(
                                 f"كمية ({sub_u})",
-                                min_value=0.01,
+                                min_value=1,
                                 max_value=safe_t_max,
-                                value=min(1.0, safe_t_max),
-                                step=1.0,
-                                format="%.2f",
+                                value=1,
+                                step=1,
                                 label_visibility="collapsed",
                                 key=f"pull_qty_min_{row['id']}"
                             )
                 else:
                     pull_mode = sub_u
-                    safe_t_max = max(0.01, round(t_flt_sub, 2))
+                    safe_t_max = max(1, int(round(t_flt_sub)))
                     pull_qty = st.number_input(
                         f"كمية ({sub_u})",
-                        min_value=0.01,
+                        min_value=1,
                         max_value=safe_t_max,
                         value=safe_t_max,
-                        step=0.01,
-                        format="%.2f",
+                        step=1,
                         label_visibility="collapsed",
                         key=f"pull_qty_min_only_{row['id']}"
                     )
@@ -4164,11 +4163,11 @@ elif selected_page == "🔄 أذونات الصرف":
                             alloc_matched = True
 
                 if unit_monthly_rate > 0:
-                    total_monthly_need = round(unit_monthly_rate * float(months_needed), 2)
-                    needed_tests_exact = max(1.0, round(total_monthly_need * (alloc_pct / 100.0), 2))
+                    total_monthly_need = int(math.ceil(unit_monthly_rate * float(months_needed) - 1e-9))
+                    needed_tests_exact = max(1, int(math.ceil(total_monthly_need * (alloc_pct / 100.0) - 1e-9)))
                 else:
-                    total_monthly_need = 0.0
-                    needed_tests_exact = 1.0
+                    total_monthly_need = 0
+                    needed_tests_exact = 1
 
                 reserved_tests_by_batch = {}
                 for d_tr in st.session_state.draft_transfer_items:
@@ -4176,7 +4175,6 @@ elif selected_page == "🔄 أذونات الصرف":
                     reserved_tests_by_batch[bid_key] = reserved_tests_by_batch.get(bid_key, 0.0) + float(d_tr["tests_requested"])
 
                 # تطبيق قاعدة طريقة الصرف (قابل للتقسيم / وحدة كاملة فقط) في المقترح فقط دون المساس برصيد المخزن الرئيسي
-                import math
                 raw_tr_dm = sel_item.get("dispensing_mode")
                 item_disp_mode = str(raw_tr_dm).strip() if (raw_tr_dm is not None and str(raw_tr_dm).strip() in ["whole_unit", "splittable"]) else "whole_unit"
                 is_whole_unit_only = (item_disp_mode == "whole_unit")
@@ -4186,7 +4184,7 @@ elif selected_page == "🔄 أذونات الصرف":
 
                 if is_whole_unit_only and ref_tpk > 0:
                     suggested_kits_whole = max(1, int(math.ceil(needed_kits_raw - 1e-9)))
-                    suggested_tests_whole = round(suggested_kits_whole * ref_tpk, 2)
+                    suggested_tests_whole = int(round(suggested_kits_whole * ref_tpk))
                     eff_rate_share = (unit_monthly_rate * (alloc_pct / 100.0)) if (unit_monthly_rate > 0 and alloc_pct > 0) else unit_monthly_rate
                     cov_months_txt = f"{(suggested_tests_whole / eff_rate_share):.1f} شهر" if eff_rate_share > 0 else "غير محدد"
                     st.markdown(
@@ -4222,7 +4220,7 @@ elif selected_page == "🔄 أذونات الصرف":
                     if avail_t <= 0:
                         continue
 
-                    take_t = min(avail_t, remaining_tests_to_fill)
+                    take_t = int(round(min(avail_t, remaining_tests_to_fill)))
                     take_k = round(take_t / tpk_b, 4) if tpk_b > 0 else 0.0
                     remaining_tests_to_fill = max(0.0, remaining_tests_to_fill - take_t)
                     total_auto_tests += float(take_t)
