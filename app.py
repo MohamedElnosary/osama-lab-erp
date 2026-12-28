@@ -3194,6 +3194,8 @@ elif selected_page == "💳 فواتير الشركات":
 
     if "inv_payment_methods_cache" not in st.session_state:
         st.session_state.inv_payment_methods_cache = {}
+    if "inv_payer_name_cache" not in st.session_state:
+        st.session_state.inv_payer_name_cache = {}
 
     try:
         inv_list_res = supabase.table("supplier_invoices").select("*").order("id", desc=False).execute()
@@ -3254,11 +3256,16 @@ elif selected_page == "💳 فواتير الشركات":
                             "payment_status": new_st,
                             "last_payment_date": str(pay_dt)
                         }
+                        payer_full_name = str(actor.get("full_name") or actor.get("username") or "-")
                         try:
-                            supabase.table("supplier_invoices").update({**upd_payload, "payment_method": pay_m}).eq("id", f_id).execute()
+                            supabase.table("supplier_invoices").update({**upd_payload, "payment_method": pay_m, "paid_by_name": payer_full_name}).eq("id", f_id).execute()
                         except Exception:
-                            supabase.table("supplier_invoices").update(upd_payload).eq("id", f_id).execute()
+                            try:
+                                supabase.table("supplier_invoices").update({**upd_payload, "payment_method": pay_m}).eq("id", f_id).execute()
+                            except Exception:
+                                supabase.table("supplier_invoices").update(upd_payload).eq("id", f_id).execute()
                         st.session_state.inv_payment_methods_cache[str(f_id)] = pay_m
+                        st.session_state.inv_payer_name_cache[str(f_id)] = payer_full_name
                         st.session_state.pop("finv_active_pay_id", None)
 
                         log_user_action(
@@ -3288,16 +3295,20 @@ elif selected_page == "💳 فواتير الشركات":
         sorted_records = sorted(inv_records, key=_inv_sort_key, reverse=True)
 
         audit_method_map = {}
+        audit_payer_map = {}
         try:
-            aud_rows = supabase.table("audit_logs").select("details, created_at").eq("action_type", "تسجيل سداد فاتورة شركة").order("id", desc=True).limit(300).execute().data or []
+            aud_rows = supabase.table("audit_logs").select("full_name, username, details, created_at").eq("action_type", "تسجيل سداد فاتورة شركة").order("id", desc=True).limit(300).execute().data or []
             for ar in aud_rows:
                 det = str(ar.get("details") or "")
                 m_id = re.search(r"فاتورة\s*#(\d+)", det)
                 m_tp = re.search(r"\((كاش|أونلاين)\)", det)
-                if m_id and m_tp:
+                if m_id:
                     fid_s = m_id.group(1)
-                    if fid_s not in audit_method_map:
+                    if m_tp and fid_s not in audit_method_map:
                         audit_method_map[fid_s] = m_tp.group(1)
+                    p_name = str(ar.get("full_name") or ar.get("username") or "").strip()
+                    if p_name and fid_s not in audit_payer_map:
+                        audit_payer_map[fid_s] = p_name
         except Exception:
             pass
 
@@ -3436,6 +3447,12 @@ elif selected_page == "💳 فواتير الشركات":
                 if not filtered_arch_invs:
                     st.warning("لا توجد فواتير مؤرشفة مطابقة للشركة الموردة المختارة.")
                 else:
+                    # ترتيب الأرشيف من الأحدث للأقدم حسب تاريخ السداد ثم تاريخ الفاتورة ثم الكود
+                    filtered_arch_invs = sorted(
+                        filtered_arch_invs,
+                        key=lambda x: (str(x.get("last_payment_date") or ""), str(x.get("invoice_date") or ""), int(x.get("id") or 0)),
+                        reverse=True
+                    )
                     arch_rows = []
                     arch_colors = []
                     for serial_idx, fr in enumerate(filtered_arch_invs, start=1):
@@ -3448,6 +3465,12 @@ elif selected_page == "💳 فواتير الشركات":
                             if (raw_pm is not None and str(raw_pm).strip() and str(raw_pm).strip() != "None")
                             else (st.session_state.inv_payment_methods_cache.get(str(fid)) or audit_method_map.get(str(fid)) or "-")
                         )
+                        raw_payer = fr.get("paid_by_name")
+                        payer_disp = (
+                            str(raw_payer).strip()
+                            if (raw_payer is not None and str(raw_payer).strip() and str(raw_payer).strip() != "None")
+                            else (st.session_state.inv_payer_name_cache.get(str(fid)) or audit_payer_map.get(str(fid)) or "-")
+                        )
                         pay_dt_disp = str(fr.get("last_payment_date") or "-")
                         arch_rows.append([
                             (str(serial_idx), "font-weight:800;"),
@@ -3457,12 +3480,13 @@ elif selected_page == "💳 فواتير الشركات":
                             f"{float(fr.get('total_amount') or 0):,.2f} ج.م",
                             (f"{float(fr.get('paid_amount') or 0):,.2f} ج.م", "color:#0d9488; font-weight:800;"),
                             pm_disp,
-                            pay_dt_disp
+                            pay_dt_disp,
+                            (payer_disp, "color:#0e4d92; font-weight:800;")
                         ])
                         arch_colors.append("#dcfce7")
 
                     render_styled_table(
-                        ["م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "طريقة السداد", "تاريخ السداد"],
+                        ["م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "طريقة السداد", "تاريخ السداد", "اسم المسدد"],
                         arch_rows,
                         row_bg_colors=arch_colors
                     )
