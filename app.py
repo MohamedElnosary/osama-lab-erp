@@ -1299,7 +1299,7 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "📈 التقارير",
             "⚙️ التكويد",
             "📉 حساب الهدر",
-            "👥 إدارة المستخدمين والصلاحيات",
+            "👥 الإعدادات والصلاحيات",
             "👤 بيانات المستخدم"
         ]
     elif r_name == "employee":
@@ -1337,7 +1337,7 @@ ALL_SYSTEM_PAGES = [
     "📈 التقارير",
     "⚙️ التكويد",
     "📉 حساب الهدر",
-    "👥 إدارة المستخدمين والصلاحيات",
+    "👥 الإعدادات والصلاحيات",
     "👤 بيانات المستخدم"
 ]
 
@@ -1356,6 +1356,8 @@ def normalize_page_key(p_str: str) -> str:
         return f"↳ {clean}"
     if clean == "📉 شاشة الهدر":
         return "📉 حساب الهدر"
+    if clean in ["👥 إدارة المستخدمين", "👥 إدارة المستخدمين والصلاحيات"]:
+        return "👥 الإعدادات والصلاحيات"
     if clean in ["💳 متابعة فواتير الشركات", "💳 فلوس الشركات"]:
         return "💳 فواتير الشركات"
     return clean
@@ -1652,6 +1654,31 @@ def fmt_major_minor_units(kits_val, tests_val, unit_name: str, sub_unit_name: st
 
     return major_txt, minor_txt, k_int, t_f
 
+def get_branch_pct_settings():
+    if "branch_use_pct_map" not in st.session_state:
+        loaded = {}
+        try:
+            res = supabase.table("app_settings").select("setting_key, setting_value").eq("setting_key", "branch_use_pct_map").limit(1).execute()
+            if res.data and res.data[0].get("setting_value"):
+                parsed = json.loads(res.data[0]["setting_value"])
+                if isinstance(parsed, dict):
+                    loaded = {str(k): bool(v) for k, v in parsed.items()}
+        except Exception:
+            loaded = {}
+        st.session_state["branch_use_pct_map"] = loaded
+    return st.session_state["branch_use_pct_map"]
+
+def save_branch_pct_settings(pct_map: dict):
+    clean_map = {str(k): bool(v) for k, v in pct_map.items()}
+    st.session_state["branch_use_pct_map"] = clean_map
+    try:
+        supabase.table("app_settings").upsert({
+            "setting_key": "branch_use_pct_map",
+            "setting_value": json.dumps(clean_map, ensure_ascii=False)
+        }).execute()
+    except Exception:
+        pass
+
 def get_df(table_name, select_query="*"):
     try:
         res = supabase.table(table_name).select(select_query).order("id").execute()
@@ -1901,7 +1928,7 @@ if selected_page == "🏠 الصفحة الرئيسية":
                 ("⚙️ التكويد", "coding", "⚙️", "التكويد", "linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)", "linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%)"),
                 ("✍️ الموافقات", "approvals", "✍️", f"الموافقات{pending_gm_badge}", "linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%)", "linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)"),
                 ("📈 التقارير", "reports", "📈", "التقارير", "linear-gradient(135deg, #ffffff 0%, #eff6ff 100%)", "linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)"),
-                ("👥 إدارة المستخدمين والصلاحيات", "users", "👥", "إدارة المستخدمين", "linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%)", "linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%)"),
+                ("👥 الإعدادات والصلاحيات", "users", "⚙️", "الإعدادات والصلاحيات", "linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%)", "linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%)"),
                 ("👤 بيانات المستخدم", "profile", "👤", "بيانات المستخدم", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
             ]
         ),
@@ -4111,10 +4138,12 @@ elif selected_page == "🔄 أذونات الصرف":
             if matching_batches:
                 sorted_batches = sorted(matching_batches, key=lambda x: x["batches"]["expiry_date"])
 
-                # البحث عن نسبة التوزيع (order_percentage) للشركة المصنعة / كود الجهاز / المورد
+                # البحث عن نسبة التوزيع (order_percentage) للشركة المصنعة / كود الجهاز / المورد (حسب إعداد الفرع في الإعدادات والصلاحيات)
+                branch_pct_map = get_branch_pct_settings()
+                branch_uses_pct = branch_pct_map.get(str(target_loc_id), True)
                 alloc_pct = 100.0
                 alloc_matched = False
-                if not item_allocs.empty:
+                if branch_uses_pct and not item_allocs.empty:
                     cand_allocs = item_allocs.copy()
                     if sel_manuf_clean:
                         by_m_al = cand_allocs[cand_allocs["manufacturer_name"].fillna("").astype(str).str.strip() == sel_manuf_clean]
@@ -5754,180 +5783,224 @@ elif selected_page == "⚙️ التكويد":
 # =========================================================================
 # 14. إدارة المستخدمين والصلاحيات
 # =========================================================================
-elif selected_page == "👥 إدارة المستخدمين والصلاحيات":
-    render_page_header("👥 إدارة المستخدمين والصلاحيات")
-    
-    locs_df = get_df("locations")
-    loc_names_all = locs_df["name"].tolist() if not locs_df.empty else ["المخزن الرئيسي"]
+elif selected_page == "👥 الإعدادات والصلاحيات":
+    render_page_header("⚙️ الإعدادات والصلاحيات")
+    set_tab_users, set_tab_cfg = st.tabs([
+        "👥 إدارة المستخدمين",
+        "⚙️ الإعدادات"
+    ])
 
-    with st.expander("➕ إنشاء حساب مستخدم جديد", expanded=True):
-        with st.container(border=True):
-            c1, c2 = st.columns(2)
-            f_name = c1.text_input("الاسم الكامل للموظف", key="new_u_fn")
-            u_name = c2.text_input("اسم الدخول (Username بالإنجليزية)", key="new_u_un")
-            u_pass = c1.text_input("كلمة المرور (Password)", type="password", key="new_u_pw")
-            u_role = c2.selectbox("الصلاحية / الدور الوظيفي", list(ROLE_LABELS.keys()), format_func=lambda x: ROLE_LABELS[x], key="new_u_rl")
-            u_loc = st.selectbox("الفرع / الوحدة التابع لها", loc_names_all, key="new_u_lc")
-            u_custom_pages = st.multiselect(
-                "☑️ تحديد الشاشات المسموحة للمستخدم (اتركه فارغاً لاستخدام صلاحيات الدور الافتراضية):",
-                options=ALL_SYSTEM_PAGES,
-                default=[],
-                key="new_u_pages_multi"
-            )
-            
-            if st.button("✅ إنشاء الحساب", type="primary", key="create_u_submit_btn"):
-                if f_name and u_name and u_pass:
-                    loc_id = int(locs_df[locs_df["name"] == u_loc].iloc[0]["id"]) if not locs_df.empty else 1
-                    try:
-                        base_u_payload = {
-                            "full_name": f_name.strip(),
-                            "username": u_name.strip(),
-                            "password_hash": hash_password(u_pass),
-                            "role": u_role,
-                            "location_id": loc_id,
-                            "is_active": True
-                        }
-                        if u_custom_pages:
-                            try:
-                                supabase.table("users").insert({**base_u_payload, "allowed_pages": json.dumps(u_custom_pages, ensure_ascii=False)}).execute()
-                            except Exception:
+    with set_tab_users:
+
+
+        locs_df = get_df("locations")
+        loc_names_all = locs_df["name"].tolist() if not locs_df.empty else ["المخزن الرئيسي"]
+
+        with st.expander("➕ إنشاء حساب مستخدم جديد", expanded=True):
+            with st.container(border=True):
+                c1, c2 = st.columns(2)
+                f_name = c1.text_input("الاسم الكامل للموظف", key="new_u_fn")
+                u_name = c2.text_input("اسم الدخول (Username بالإنجليزية)", key="new_u_un")
+                u_pass = c1.text_input("كلمة المرور (Password)", type="password", key="new_u_pw")
+                u_role = c2.selectbox("الصلاحية / الدور الوظيفي", list(ROLE_LABELS.keys()), format_func=lambda x: ROLE_LABELS[x], key="new_u_rl")
+                u_loc = st.selectbox("الفرع / الوحدة التابع لها", loc_names_all, key="new_u_lc")
+                u_custom_pages = st.multiselect(
+                    "☑️ تحديد الشاشات المسموحة للمستخدم (اتركه فارغاً لاستخدام صلاحيات الدور الافتراضية):",
+                    options=ALL_SYSTEM_PAGES,
+                    default=[],
+                    key="new_u_pages_multi"
+                )
+
+                if st.button("✅ إنشاء الحساب", type="primary", key="create_u_submit_btn"):
+                    if f_name and u_name and u_pass:
+                        loc_id = int(locs_df[locs_df["name"] == u_loc].iloc[0]["id"]) if not locs_df.empty else 1
+                        try:
+                            base_u_payload = {
+                                "full_name": f_name.strip(),
+                                "username": u_name.strip(),
+                                "password_hash": hash_password(u_pass),
+                                "role": u_role,
+                                "location_id": loc_id,
+                                "is_active": True
+                            }
+                            if u_custom_pages:
+                                try:
+                                    supabase.table("users").insert({**base_u_payload, "allowed_pages": json.dumps(u_custom_pages, ensure_ascii=False)}).execute()
+                                except Exception:
+                                    supabase.table("users").insert(base_u_payload).execute()
+                            else:
                                 supabase.table("users").insert(base_u_payload).execute()
-                        else:
-                            supabase.table("users").insert(base_u_payload).execute()
+
+                            log_user_action(
+                                user,
+                                "إنشاء مستخدم",
+                                "إدارة المستخدمين والصلاحيات",
+                                f"إنشاء حساب ({u_name.strip()}) باسم ({f_name.strip()}) بصلاحية ({ROLE_LABELS.get(u_role, u_role)})",
+                                u_loc
+                            )
+                            st.success(f"🎉 تم إنشاء الحساب! ابعت للموظف البيانات دي:\n- **اسم الدخول:** `{u_name.strip()}`\n- **كلمة المرور:** `{u_pass}`")
+                            st.rerun()
+                        except Exception:
+                            st.error("اسم المستخدم ده موجود قبل كده، اختار اسم تاني.")
+                    else:
+                        st.error("برجاء ملء جميع الحقول.")
+
+        st.divider()
+        st.subheader("✏️ تعديل مستخدم (الاسم، الصلاحية، الحالة Active/Inactive، والشاشات المسموحة)")
+        all_users_res = supabase.table("users").select("*").order("id").execute().data or []
+        if all_users_res:
+            user_choice_labels = [f"{u['full_name']} ({u['username']})" for u in all_users_res]
+            sel_u_idx = st.selectbox("اختر المستخدم المراد تعديله:", range(len(all_users_res)), format_func=lambda i: user_choice_labels[i], key="edit_u_selector")
+            cur_u = all_users_res[sel_u_idx]
+            cur_u_id = int(cur_u["id"])
+
+            cur_u_loc_name = loc_names_all[0]
+            if not locs_df.empty:
+                m_l = locs_df[locs_df["id"] == cur_u.get("location_id")]
+                if not m_l.empty:
+                    cur_u_loc_name = m_l.iloc[0]["name"]
+
+            active_pages_for_u = [normalize_page_key(p) for p in get_effective_pages_for_user(cur_u) if normalize_page_key(p) in ALL_SYSTEM_PAGES]
+
+            with st.container(border=True):
+                ec1, ec2 = st.columns(2)
+                upd_full_name = ec1.text_input("الاسم الكامل للموظف", value=cur_u["full_name"], key=f"u_fn_{cur_u_id}")
+                role_keys = list(ROLE_LABELS.keys())
+                cur_r_idx = role_keys.index(cur_u["role"]) if cur_u["role"] in role_keys else 0
+                upd_role = ec2.selectbox("الصلاحية / الدور الوظيفي", role_keys, index=cur_r_idx, format_func=lambda x: ROLE_LABELS[x], key=f"u_rl_{cur_u_id}")
+
+                upd_loc_name = ec1.selectbox("الفرع / الوحدة التابع لها", loc_names_all, index=loc_names_all.index(cur_u_loc_name) if cur_u_loc_name in loc_names_all else 0, key=f"u_lc_{cur_u_id}")
+                upd_is_active = ec2.selectbox(
+                    "حالة الحساب (Active / Inactive)",
+                    options=[True, False],
+                    index=0 if cur_u.get("is_active", True) else 1,
+                    format_func=lambda x: "نشط (Active) ✅" if x else "غير نشط / موقوف (Inactive) ❌",
+                    key=f"u_act_{cur_u_id}"
+                )
+
+                upd_pages = st.multiselect(
+                    "☑️ الشاشات الظاهرة والمسموحة للمستخدم (يمكنك إضافة أو حذف أي شاشة مباشرة):",
+                    options=ALL_SYSTEM_PAGES,
+                    default=active_pages_for_u,
+                    key=f"u_pgs_{cur_u_id}"
+                )
+
+                if active_pages_for_u:
+                    st.markdown("**الشاشات الحالية للمستخدم (اضغط ➖ لحذف شاشة):**")
+                    p_cols = st.columns(min(len(active_pages_for_u), 3))
+                    for idx_p, pg_item in enumerate(active_pages_for_u):
+                        with p_cols[idx_p % 3]:
+                            c_lbl, c_rem = st.columns([3, 1])
+                            with c_lbl:
+                                st.write(f"• {pg_item}")
+                            with c_rem:
+                                if st.button("➖", key=f"rem_pg_{cur_u_id}_{idx_p}", help=f"حذف {pg_item}"):
+                                    remaining_pages = [x for x in active_pages_for_u if x != pg_item]
+                                    pages_json_rem = json.dumps(remaining_pages, ensure_ascii=False)
+                                    try:
+                                        supabase.table("users").update({"allowed_pages": pages_json_rem}).eq("id", cur_u_id).execute()
+                                        if int(user["id"]) == cur_u_id:
+                                            st.session_state.user["allowed_pages"] = pages_json_rem
+                                        log_user_action(user, "إزالة صلاحية شاشة", "إدارة المستخدمين والصلاحيات", f"إزالة ({pg_item}) من حساب ({cur_u['username']})", upd_loc_name)
+                                        st.rerun()
+                                    except Exception:
+                                        st.error("تعذر تحديث الصلاحيات.")
+
+                reset_pass_val = st.text_input("إعادة تعيين كلمة مرور جديدة للمستخدم (اختياري - اتركه فارغاً للإبقاء على الحالية)", type="password", key=f"u_np_{cur_u_id}")
+
+                if st.button("💾 حفظ التعديلات والصلاحيات", type="primary", key=f"save_u_upd_btn_{cur_u_id}"):
+                    if not upd_full_name.strip():
+                        st.error("❌ برجاء إدخال الاسم الكامل.")
+                    else:
+                        new_loc_id = int(locs_df[locs_df["name"] == upd_loc_name].iloc[0]["id"]) if not locs_df.empty else 1
+                        upd_payload = {
+                            "full_name": upd_full_name.strip(),
+                            "role": upd_role,
+                            "location_id": new_loc_id,
+                            "is_active": bool(upd_is_active)
+                        }
+                        if reset_pass_val.strip():
+                            upd_payload["password_hash"] = hash_password(reset_pass_val.strip())
+
+                        pages_json_str = json.dumps(upd_pages, ensure_ascii=False)
+                        try:
+                            supabase.table("users").update({**upd_payload, "allowed_pages": pages_json_str}).eq("id", cur_u_id).execute()
+                        except Exception:
+                            supabase.table("users").update(upd_payload).eq("id", cur_u_id).execute()
+
+                        if int(user["id"]) == cur_u_id:
+                            st.session_state.user = {**st.session_state.user, **upd_payload, "allowed_pages": pages_json_str}
 
                         log_user_action(
                             user,
-                            "إنشاء مستخدم",
+                            "تعديل مستخدم/صلاحيات",
                             "إدارة المستخدمين والصلاحيات",
-                            f"إنشاء حساب ({u_name.strip()}) باسم ({f_name.strip()}) بصلاحية ({ROLE_LABELS.get(u_role, u_role)})",
-                            u_loc
+                            f"تحديث حساب ({cur_u['username']}) -> الاسم: ({upd_full_name.strip()}) | الصلاحية: ({ROLE_LABELS.get(upd_role, upd_role)}) | الحالة: ({'Active' if upd_is_active else 'Inactive'})",
+                            upd_loc_name
                         )
-                        st.success(f"🎉 تم إنشاء الحساب! ابعت للموظف البيانات دي:\n- **اسم الدخول:** `{u_name.strip()}`\n- **كلمة المرور:** `{u_pass}`")
+                        st.success("✅ تم حفظ تعديلات المستخدم والصلاحيات بنجاح!")
                         st.rerun()
-                    except Exception:
-                        st.error("اسم المستخدم ده موجود قبل كده، اختار اسم تاني.")
-                else:
-                    st.error("برجاء ملء جميع الحقول.")
 
-    st.divider()
-    st.subheader("✏️ تعديل مستخدم (الاسم، الصلاحية، الحالة Active/Inactive، والشاشات المسموحة)")
-    all_users_res = supabase.table("users").select("*").order("id").execute().data or []
-    if all_users_res:
-        user_choice_labels = [f"{u['full_name']} ({u['username']})" for u in all_users_res]
-        sel_u_idx = st.selectbox("اختر المستخدم المراد تعديله:", range(len(all_users_res)), format_func=lambda i: user_choice_labels[i], key="edit_u_selector")
-        cur_u = all_users_res[sel_u_idx]
-        cur_u_id = int(cur_u["id"])
+        st.subheader("قائمة المستخدمين الحاليين")
+        users_df = get_df("users")
+        if not users_df.empty:
+            loc_map_id = {}
+            if not locs_df.empty:
+                for _, lr in locs_df.iterrows():
+                    loc_map_id[int(lr["id"])] = lr["name"]
 
-        cur_u_loc_name = loc_names_all[0]
-        if not locs_df.empty:
-            m_l = locs_df[locs_df["id"] == cur_u.get("location_id")]
-            if not m_l.empty:
-                cur_u_loc_name = m_l.iloc[0]["name"]
-
-        active_pages_for_u = [normalize_page_key(p) for p in get_effective_pages_for_user(cur_u) if normalize_page_key(p) in ALL_SYSTEM_PAGES]
-
-        with st.container(border=True):
-            ec1, ec2 = st.columns(2)
-            upd_full_name = ec1.text_input("الاسم الكامل للموظف", value=cur_u["full_name"], key=f"u_fn_{cur_u_id}")
-            role_keys = list(ROLE_LABELS.keys())
-            cur_r_idx = role_keys.index(cur_u["role"]) if cur_u["role"] in role_keys else 0
-            upd_role = ec2.selectbox("الصلاحية / الدور الوظيفي", role_keys, index=cur_r_idx, format_func=lambda x: ROLE_LABELS[x], key=f"u_rl_{cur_u_id}")
-
-            upd_loc_name = ec1.selectbox("الفرع / الوحدة التابع لها", loc_names_all, index=loc_names_all.index(cur_u_loc_name) if cur_u_loc_name in loc_names_all else 0, key=f"u_lc_{cur_u_id}")
-            upd_is_active = ec2.selectbox(
-                "حالة الحساب (Active / Inactive)",
-                options=[True, False],
-                index=0 if cur_u.get("is_active", True) else 1,
-                format_func=lambda x: "نشط (Active) ✅" if x else "غير نشط / موقوف (Inactive) ❌",
-                key=f"u_act_{cur_u_id}"
+            disp_u_rows = []
+            for _, ur in users_df.iterrows():
+                u_pages_list = get_effective_pages_for_user(ur.to_dict())
+                pages_summary = "، ".join(u_pages_list) if u_pages_list else "-"
+                act_txt = ("نشط (Active) ✅", "color:#166534; font-weight:800;") if ur.get("is_active", True) else ("غير نشط (Inactive) ❌", "color:#991b1b; font-weight:800;")
+                disp_u_rows.append([
+                    str(ur["id"]),
+                    (str(ur["full_name"]), "color:#0e4d92; font-weight:800;"),
+                    str(ur["username"]),
+                    ROLE_LABELS.get(ur["role"], ur["role"]),
+                    loc_map_id.get(int(ur["location_id"]) if ur.get("location_id") else 1, "-"),
+                    act_txt,
+                    pages_summary
+                ])
+            render_styled_table(
+                ["الكود", "الاسم الكامل", "اسم الدخول", "الصلاحية", "الوحدة / الفرع", "الحالة", "الشاشات المسموحة"],
+                disp_u_rows
             )
 
-            upd_pages = st.multiselect(
-                "☑️ الشاشات الظاهرة والمسموحة للمستخدم (يمكنك إضافة أو حذف أي شاشة مباشرة):",
-                options=ALL_SYSTEM_PAGES,
-                default=active_pages_for_u,
-                key=f"u_pgs_{cur_u_id}"
-            )
-
-            if active_pages_for_u:
-                st.markdown("**الشاشات الحالية للمستخدم (اضغط ➖ لحذف شاشة):**")
-                p_cols = st.columns(min(len(active_pages_for_u), 3))
-                for idx_p, pg_item in enumerate(active_pages_for_u):
-                    with p_cols[idx_p % 3]:
-                        c_lbl, c_rem = st.columns([3, 1])
-                        with c_lbl:
-                            st.write(f"• {pg_item}")
-                        with c_rem:
-                            if st.button("➖", key=f"rem_pg_{cur_u_id}_{idx_p}", help=f"حذف {pg_item}"):
-                                remaining_pages = [x for x in active_pages_for_u if x != pg_item]
-                                pages_json_rem = json.dumps(remaining_pages, ensure_ascii=False)
-                                try:
-                                    supabase.table("users").update({"allowed_pages": pages_json_rem}).eq("id", cur_u_id).execute()
-                                    if int(user["id"]) == cur_u_id:
-                                        st.session_state.user["allowed_pages"] = pages_json_rem
-                                    log_user_action(user, "إزالة صلاحية شاشة", "إدارة المستخدمين والصلاحيات", f"إزالة ({pg_item}) من حساب ({cur_u['username']})", upd_loc_name)
-                                    st.rerun()
-                                except Exception:
-                                    st.error("تعذر تحديث الصلاحيات.")
-
-            reset_pass_val = st.text_input("إعادة تعيين كلمة مرور جديدة للمستخدم (اختياري - اتركه فارغاً للإبقاء على الحالية)", type="password", key=f"u_np_{cur_u_id}")
-
-            if st.button("💾 حفظ التعديلات والصلاحيات", type="primary", key=f"save_u_upd_btn_{cur_u_id}"):
-                if not upd_full_name.strip():
-                    st.error("❌ برجاء إدخال الاسم الكامل.")
-                else:
-                    new_loc_id = int(locs_df[locs_df["name"] == upd_loc_name].iloc[0]["id"]) if not locs_df.empty else 1
-                    upd_payload = {
-                        "full_name": upd_full_name.strip(),
-                        "role": upd_role,
-                        "location_id": new_loc_id,
-                        "is_active": bool(upd_is_active)
-                    }
-                    if reset_pass_val.strip():
-                        upd_payload["password_hash"] = hash_password(reset_pass_val.strip())
-
-                    pages_json_str = json.dumps(upd_pages, ensure_ascii=False)
-                    try:
-                        supabase.table("users").update({**upd_payload, "allowed_pages": pages_json_str}).eq("id", cur_u_id).execute()
-                    except Exception:
-                        supabase.table("users").update(upd_payload).eq("id", cur_u_id).execute()
-
-                    if int(user["id"]) == cur_u_id:
-                        st.session_state.user = {**st.session_state.user, **upd_payload, "allowed_pages": pages_json_str}
-
-                    log_user_action(
-                        user,
-                        "تعديل مستخدم/صلاحيات",
-                        "إدارة المستخدمين والصلاحيات",
-                        f"تحديث حساب ({cur_u['username']}) -> الاسم: ({upd_full_name.strip()}) | الصلاحية: ({ROLE_LABELS.get(upd_role, upd_role)}) | الحالة: ({'Active' if upd_is_active else 'Inactive'})",
-                        upd_loc_name
-                    )
-                    st.success("✅ تم حفظ تعديلات المستخدم والصلاحيات بنجاح!")
-                    st.rerun()
-
-    st.subheader("قائمة المستخدمين الحاليين")
-    users_df = get_df("users")
-    if not users_df.empty:
-        loc_map_id = {}
-        if not locs_df.empty:
-            for _, lr in locs_df.iterrows():
-                loc_map_id[int(lr["id"])] = lr["name"]
-
-        disp_u_rows = []
-        for _, ur in users_df.iterrows():
-            u_pages_list = get_effective_pages_for_user(ur.to_dict())
-            pages_summary = "، ".join(u_pages_list) if u_pages_list else "-"
-            act_txt = ("نشط (Active) ✅", "color:#166534; font-weight:800;") if ur.get("is_active", True) else ("غير نشط (Inactive) ❌", "color:#991b1b; font-weight:800;")
-            disp_u_rows.append([
-                str(ur["id"]),
-                (str(ur["full_name"]), "color:#0e4d92; font-weight:800;"),
-                str(ur["username"]),
-                ROLE_LABELS.get(ur["role"], ur["role"]),
-                loc_map_id.get(int(ur["location_id"]) if ur.get("location_id") else 1, "-"),
-                act_txt,
-                pages_summary
-            ])
-        render_styled_table(
-            ["الكود", "الاسم الكامل", "اسم الدخول", "الصلاحية", "الوحدة / الفرع", "الحالة", "الشاشات المسموحة"],
-            disp_u_rows
-        )
+    with set_tab_cfg:
+        st.markdown("<h3 class='section-center-title'>⚙️ ضبط أذونات الصرف (الاعتماد على النسبة المئوية لكل فرع)</h3>", unsafe_allow_html=True)
+        st.info("علّم ✅ أمام الفروع التي تعتمد على تقسيمة النسب المئوية (حسب الشركة المصنعة/الجهاز). أي فرع غير مُعلّم سيتم حساب إذن الصرف له بنسبة **100%** من المتاح أياً كانت الشركة.")
+        locs_df_cfg = get_df("locations")
+        sub_locs_cfg = locs_df_cfg[locs_df_cfg["location_type"] != "main"] if not locs_df_cfg.empty else pd.DataFrame()
+        if sub_locs_cfg.empty:
+            st.warning("لا توجد فروع أو وحدات مسجلة حالياً.")
+        else:
+            cur_pct_map = get_branch_pct_settings()
+            new_pct_map = {}
+            with st.container(border=True):
+                cfg_cols = st.columns(3, gap="small")
+                for idx_lc, (_, l_row) in enumerate(sub_locs_cfg.iterrows()):
+                    l_id_str = str(int(l_row["id"]))
+                    l_name = str(l_row["name"])
+                    cur_val = cur_pct_map.get(l_id_str, True)
+                    with cfg_cols[idx_lc % 3]:
+                        new_pct_map[l_id_str] = st.checkbox(
+                            f"{l_name} — اعتماد النسبة المئوية",
+                            value=cur_val,
+                            key=f"cfg_branch_pct_{l_id_str}"
+                        )
+                st.markdown("<br>", unsafe_allow_html=True)
+                _, sv_cfg_mid, _ = st.columns([1.4, 1.6, 1.4])
+                with sv_cfg_mid:
+                    if st.button("💾 حفظ إعدادات أذونات الصرف", type="primary", use_container_width=True, key="save_branch_pct_cfg_btn"):
+                        save_branch_pct_settings(new_pct_map)
+                        log_user_action(
+                            user,
+                            "تعديل إعدادات أذونات الصرف",
+                            "الإعدادات والصلاحيات",
+                            "تحديث الفروع المعتمدة على النسبة المئوية في أذونات الصرف",
+                            user_loc_name
+                        )
+                        st.success("✅ تم حفظ إعدادات أذونات الصرف بنجاح!")
+                        st.rerun()
