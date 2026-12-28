@@ -1618,6 +1618,9 @@ with st.container():
             st.rerun()
         st.markdown('</div>', unsafe_allow_html=True)
 
+def _alpha_key(val):
+    return str(val or "").strip().casefold()
+
 def fmt_num_exact(val: float) -> str:
     f_val = float(val or 0.0)
     if abs(f_val - round(f_val)) < 1e-9:
@@ -2517,7 +2520,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
                 agg[key]["companies"].add(r["batches"]["suppliers"]["name"])
             
             agg_list = []
-            for k, v in agg.items():
+            for k, v in sorted(agg.items(), key=lambda kv: _alpha_key(kv[0][1])):
                 rate = k[4]
                 months_cov = round(v["tests"] / rate, 2) if rate > 0 else 0
                 agg_list.append([
@@ -2534,7 +2537,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
             agg_headers = [
                 "الصنف",
                 "التصنيف",
-                "الشركات المتوفرة",
+                "الشركات الموردة",
                 "إجمالي العلب/الباكيت",
                 "إجمالي الرصيد",
                 "الوحدة",
@@ -2546,8 +2549,8 @@ elif selected_page == "🏢 المخزن الرئيسي":
 
         with tab2:
             st.markdown("<h3 class='section-center-title'>تفاصيل الأرصدة حسب الشركة الموردة ورقم التشغيلة</h3>", unsafe_allow_html=True)
-            sorted_rows = sorted(rows, key=lambda x: (x["batches"]["items"]["name"], x["batches"]["expiry_date"]))
-            filter_item = st.selectbox("فلترة باسم الصنف (اختياري):", ["الكل"] + sorted(list({r["batches"]["items"]["name"] for r in rows})))
+            sorted_rows = sorted(rows, key=lambda x: (_alpha_key(x["batches"]["items"]["name"]), str(x["batches"]["expiry_date"])))
+            filter_item = st.selectbox("فلترة باسم الصنف (اختياري):", ["الكل"] + sorted(list({r["batches"]["items"]["name"] for r in rows}), key=_alpha_key))
             sups_df_det = get_df("suppliers")
 
             det_widths = [1.3, 1.15, 1.1, 0.9, 0.9, 0.7, 0.8, 0.7, 0.75, 0.95, 1.35]
@@ -2723,25 +2726,25 @@ elif selected_page == "↳ 🛒 الطلبيات":
     """, unsafe_allow_html=True)
 
     # تجهيز خيارات الفلاتر الستة لصف واحد متناسق
-    sup_filter_opts = ["الكل"] + (sorted(sups_df["name"].dropna().astype(str).unique().tolist()) if not sups_df.empty else [])
+    sup_filter_opts = ["الكل"] + (sorted(sups_df["name"].dropna().astype(str).unique().tolist(), key=_alpha_key) if not sups_df.empty else [])
     manuf_filter_opts = ["الكل"] + (sorted(list({
         str(x).strip() for x in alloc_df["manufacturer_name"].dropna().tolist() if str(x).strip()
-    })) if (not alloc_df.empty and "manufacturer_name" in alloc_df.columns) else [])
+    }), key=_alpha_key) if (not alloc_df.empty and "manufacturer_name" in alloc_df.columns) else [])
     dev_filter_opts = ["الكل"] + (sorted(list({
         str(x).strip() for x in alloc_df["device_code"].dropna().tolist() if str(x).strip()
-    })) if (not alloc_df.empty and "device_code" in alloc_df.columns) else [])
+    }), key=_alpha_key) if (not alloc_df.empty and "device_code" in alloc_df.columns) else [])
 
     with st.container():
         st.markdown('<span class="ord-flt-marker"></span>', unsafe_allow_html=True)
         f1, f2, f3, f4, f5, f6 = st.columns(6, gap="small")
         with f1:
             sub_locs = locs_df[locs_df["location_type"] != "main"] if not locs_df.empty else pd.DataFrame()
-            loc_options = ["الكل (إجمالي المعمل)"] + (sub_locs["name"].tolist() if not sub_locs.empty else [])
+            loc_options = ["الكل (إجمالي المعمل)"] + (sorted(sub_locs["name"].dropna().astype(str).tolist(), key=_alpha_key) if not sub_locs.empty else [])
             sel_order_loc = st.selectbox("🏥 الوحدة أو الفرع", loc_options, key="ord_flt_loc")
         with f2:
             cat_filter = st.selectbox("📂 التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="ord_flt_cat")
         with f3:
-            item_names_list = ["الكل"] + (sorted(items_df["name"].unique().tolist()) if not items_df.empty else [])
+            item_names_list = ["الكل"] + (sorted(items_df["name"].unique().tolist(), key=_alpha_key) if not items_df.empty else [])
             sel_order_item = st.selectbox("🧪 الصنف أو الاختبار", item_names_list, key="ord_flt_item")
         with f4:
             sel_order_sup = st.selectbox("🏢 المورد", sup_filter_opts, key="ord_flt_sup")
@@ -3715,7 +3718,8 @@ elif selected_page == "🧪 المخازن الفرعية":
         if is_mgr_sub:
             fc1, fc2, fc3, fc4, fc5, fc6 = st.columns(6, gap="small")
             with fc1:
-                loc_name = st.selectbox("الوحدة / الفرع", sub_locs["name"].tolist(), key="sub_loc_gm")
+                sub_loc_opts_sorted = sorted(sub_locs["name"].dropna().astype(str).tolist(), key=_alpha_key)
+                loc_name = st.selectbox("الوحدة / الفرع", sub_loc_opts_sorted, key="sub_loc_gm")
                 sel_loc_id = int(sub_locs[sub_locs["name"] == loc_name].iloc[0]["id"])
         else:
             sel_loc_id = user_loc_id
@@ -3737,7 +3741,7 @@ elif selected_page == "🧪 المخازن الفرعية":
             if sub_cat_filter == "الكل" or it_cat == sub_cat_filter:
                 cat_filtered_rows.append(r)
 
-        available_item_names = sorted(list({r["batches"]["items"]["name"] for r in cat_filtered_rows}))
+        available_item_names = sorted(list({r["batches"]["items"]["name"] for r in cat_filtered_rows}), key=_alpha_key)
         with fc3:
             item_label_title = "اسم المحلول" if sub_cat_filter == "محاليل وكواشف" else ("اسم المستهلك" if sub_cat_filter == "مستهلكات" else "الصنف")
             sel_sub_item = st.selectbox(item_label_title, ["الكل"] + available_item_names, key="sub_item_filter")
@@ -3747,7 +3751,7 @@ elif selected_page == "🧪 المخازن الفرعية":
             if sel_sub_item == "الكل" or r["batches"]["items"]["name"] == sel_sub_item
         ]
 
-        available_sup_names = sorted(list({r["batches"]["suppliers"]["name"] for r in item_filtered_rows if r.get("batches") and r["batches"].get("suppliers")}))
+        available_sup_names = sorted(list({r["batches"]["suppliers"]["name"] for r in item_filtered_rows if r.get("batches") and r["batches"].get("suppliers")}), key=_alpha_key)
         with fc4:
             sel_sub_sup = st.selectbox("الشركة الموردة", ["الكل"] + available_sup_names, key="sub_sup_filter")
 
@@ -3760,7 +3764,7 @@ elif selected_page == "🧪 المخازن الفرعية":
             str(r["batches"].get("manufacturer_name") or "").strip()
             for r in sup_filtered_rows
             if r.get("batches") and str(r["batches"].get("manufacturer_name") or "").strip()
-        }))
+        }), key=_alpha_key)
         with fc5:
             sel_sub_manuf = st.selectbox("الشركة المصنعة", ["الكل"] + available_manuf_names, key="sub_manuf_filter")
 
@@ -3773,14 +3777,14 @@ elif selected_page == "🧪 المخازن الفرعية":
             str(r["batches"].get("device_code") or "").strip()
             for r in manuf_filtered_rows
             if r.get("batches") and str(r["batches"].get("device_code") or "").strip()
-        }))
+        }), key=_alpha_key)
         with fc6:
             sel_sub_dev = st.selectbox("كود الجهاز", ["الكل"] + available_dev_codes, key="sub_dev_filter")
 
-    final_sub_rows = [
+    final_sub_rows = sorted([
         r for r in manuf_filtered_rows
         if sel_sub_dev == "الكل" or str((r.get("batches") or {}).get("device_code") or "").strip() == sel_sub_dev
-    ]
+    ], key=lambda x: (_alpha_key(x["batches"]["items"]["name"]), str(x["batches"]["expiry_date"])))
 
     if not final_sub_rows:
         st.info("لا توجد أرصدة مطابقة للفلاتر المختارة في هذه الوحدة حالياً.")
@@ -4104,7 +4108,8 @@ elif selected_page == "🔄 أذونات الصرف":
                     target_loc_name = user_loc_name
                     st.text_input("اختر الوحدة أو الفرع الطالب", value=user_loc_name, disabled=True)
                 else:
-                    loc_choice = st.selectbox("اختر الوحدة أو الفرع الطالب", sub_locs["name"].tolist(), key="tr_loc_sel")
+                    tr_loc_opts_sorted = sorted(sub_locs["name"].dropna().astype(str).tolist(), key=_alpha_key)
+                    loc_choice = st.selectbox("اختر الوحدة أو الفرع الطالب", tr_loc_opts_sorted, key="tr_loc_sel")
                     target_loc_name = loc_choice
                     target_loc_id = int(sub_locs[sub_locs["name"] == loc_choice].iloc[0]["id"])
 
@@ -4115,7 +4120,8 @@ elif selected_page == "🔄 أذونات الصرف":
                 else:
                     filtered_items_df = items_df
 
-                item_choice = st.selectbox("اختر الصنف المطلوب", filtered_items_df["name"].tolist(), key="req_item")
+                tr_item_opts_sorted = sorted(filtered_items_df["name"].dropna().astype(str).tolist(), key=_alpha_key)
+                item_choice = st.selectbox("اختر الصنف المطلوب", tr_item_opts_sorted, key="req_item")
                 sel_item = filtered_items_df[filtered_items_df["name"] == item_choice].iloc[0]
                 sub_u = "اختبار" if sel_item["sub_unit_name"] == "تست" else sel_item["sub_unit_name"]
 
@@ -4134,16 +4140,16 @@ elif selected_page == "🔄 أذونات الصرف":
 
             if linked_sup_ids:
                 linked_sups_df = suppliers_df[suppliers_df["id"].isin(linked_sup_ids)]
-                sup_options = linked_sups_df["name"].tolist() if not linked_sups_df.empty else suppliers_df["name"].tolist()
+                sup_options = sorted((linked_sups_df["name"].tolist() if not linked_sups_df.empty else suppliers_df["name"].tolist()), key=_alpha_key)
             else:
                 # fallback: لو لم توجد روابط في جدول التخصيص، نعرض الشركات التي لها تشغيلات لنفس الصنف في المخزن الرئيسي فقط
                 try:
                     b_sup_res = supabase.table("batches").select("supplier_id").eq("item_id", int(sel_item["id"])).execute().data or []
                     b_sup_ids = sorted(list({int(r["supplier_id"]) for r in b_sup_res if r.get("supplier_id") is not None}))
                     b_sups_df = suppliers_df[suppliers_df["id"].isin(b_sup_ids)] if b_sup_ids else pd.DataFrame()
-                    sup_options = b_sups_df["name"].tolist() if not b_sups_df.empty else suppliers_df["name"].tolist()
+                    sup_options = sorted((b_sups_df["name"].tolist() if not b_sups_df.empty else suppliers_df["name"].tolist()), key=_alpha_key)
                 except Exception:
-                    sup_options = suppliers_df["name"].tolist()
+                    sup_options = sorted(suppliers_df["name"].tolist(), key=_alpha_key)
 
             r2_a, r2_b, r2_c = st.columns(3, gap="small")
             with r2_a:
@@ -4156,7 +4162,7 @@ elif selected_page == "🔄 أذونات الصرف":
                 if not by_s.empty:
                     sup_allocs = by_s
 
-            m_suggestions = sorted(list({str(x) for x in sup_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()})) if not sup_allocs.empty else []
+            m_suggestions = sorted(list({str(x) for x in sup_allocs["manufacturer_name"].dropna().tolist() if str(x).strip()}), key=_alpha_key) if not sup_allocs.empty else []
             m_options = m_suggestions if m_suggestions else ["-"]
 
             with r2_b:
@@ -4164,7 +4170,7 @@ elif selected_page == "🔄 أذونات الصرف":
                 sel_manuf_clean = "" if manuf_choice == "-" else manuf_choice
 
             d_sub_allocs = sup_allocs[sup_allocs["manufacturer_name"] == manuf_choice] if (sel_manuf_clean and not sup_allocs.empty) else sup_allocs
-            d_suggestions = sorted(list({str(x) for x in d_sub_allocs["device_code"].dropna().tolist() if str(x).strip()})) if not d_sub_allocs.empty else []
+            d_suggestions = sorted(list({str(x) for x in d_sub_allocs["device_code"].dropna().tolist() if str(x).strip()}), key=_alpha_key) if not d_sub_allocs.empty else []
             d_options = d_suggestions if d_suggestions else ["-"]
 
             with r2_c:
