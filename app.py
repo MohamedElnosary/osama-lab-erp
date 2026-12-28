@@ -1655,30 +1655,78 @@ def fmt_major_minor_units(kits_val, tests_val, unit_name: str, sub_unit_name: st
 
     return major_txt, minor_txt, k_int, t_f
 
+LOCAL_SETTINGS_FILE = "/tmp/lab_erp_app_settings.json"
+
+def _read_local_settings_file() -> dict:
+    try:
+        if os.path.exists(LOCAL_SETTINGS_FILE):
+            with open(LOCAL_SETTINGS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+    except Exception:
+        pass
+    return {}
+
+def _write_local_settings_file(data: dict):
+    try:
+        with open(LOCAL_SETTINGS_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+    except Exception:
+        pass
+
 def get_branch_pct_settings():
-    if "branch_use_pct_map" not in st.session_state:
-        loaded = {}
-        try:
-            res = supabase.table("app_settings").select("setting_key, setting_value").eq("setting_key", "branch_use_pct_map").limit(1).execute()
-            if res.data and res.data[0].get("setting_value"):
-                parsed = json.loads(res.data[0]["setting_value"])
-                if isinstance(parsed, dict):
-                    loaded = {str(k): bool(v) for k, v in parsed.items()}
-        except Exception:
-            loaded = {}
-        st.session_state["branch_use_pct_map"] = loaded
-    return st.session_state["branch_use_pct_map"]
+    loaded = {}
+    db_ok = False
+    try:
+        res = supabase.table("app_settings").select("setting_key, setting_value").eq("setting_key", "branch_use_pct_map").limit(1).execute()
+        if res.data and res.data[0].get("setting_value"):
+            parsed = json.loads(res.data[0]["setting_value"])
+            if isinstance(parsed, dict):
+                loaded = {str(k): bool(v) for k, v in parsed.items()}
+                db_ok = True
+    except Exception:
+        db_ok = False
+
+    if not db_ok:
+        local_all = _read_local_settings_file()
+        raw_local = local_all.get("branch_use_pct_map")
+        if isinstance(raw_local, dict):
+            loaded = {str(k): bool(v) for k, v in raw_local.items()}
+
+    if not loaded and "branch_use_pct_map" in st.session_state and isinstance(st.session_state["branch_use_pct_map"], dict):
+        loaded = {str(k): bool(v) for k, v in st.session_state["branch_use_pct_map"].items()}
+
+    st.session_state["branch_use_pct_map"] = loaded
+    return loaded
 
 def save_branch_pct_settings(pct_map: dict):
     clean_map = {str(k): bool(v) for k, v in pct_map.items()}
     st.session_state["branch_use_pct_map"] = clean_map
+
+    # Persist to local /tmp file as reliable fallback
+    local_all = _read_local_settings_file()
+    local_all["branch_use_pct_map"] = clean_map
+    _write_local_settings_file(local_all)
+
+    # Persist to Supabase app_settings (handle both upsert and insert/update)
+    payload = {
+        "setting_key": "branch_use_pct_map",
+        "setting_value": json.dumps(clean_map, ensure_ascii=False)
+    }
     try:
-        supabase.table("app_settings").upsert({
-            "setting_key": "branch_use_pct_map",
-            "setting_value": json.dumps(clean_map, ensure_ascii=False)
-        }).execute()
+        supabase.table("app_settings").upsert(payload, on_conflict="setting_key").execute()
+        return True, "supabase"
     except Exception:
-        pass
+        try:
+            existing = supabase.table("app_settings").select("id").eq("setting_key", "branch_use_pct_map").limit(1).execute().data or []
+            if existing:
+                supabase.table("app_settings").update({"setting_value": payload["setting_value"]}).eq("setting_key", "branch_use_pct_map").execute()
+            else:
+                supabase.table("app_settings").insert(payload).execute()
+            return True, "supabase"
+        except Exception as e_db:
+            return False, str(e_db)
 
 def get_df(table_name, select_query="*"):
     try:
@@ -1808,12 +1856,12 @@ if hasattr(st, "dialog"):
         sup = b["suppliers"]
         b_id = int(b["id"])
         inv_id = int(inv_row["id"])
-        tpk = float(b.get("tests_per_kit") or 1.0)
+        cur_tpk = max(1, int(round(float(b.get("tests_per_kit") or 1.0))))
         cur_k = float(inv_row.get("kits_available") or 0.0)
         cur_unit_price = float(b.get("unit_price_per_test") or 0.0)
         sub_u = "اختبار" if it.get("sub_unit_name") == "تست" else (it.get("sub_unit_name") or "اختبار")
 
-        st.markdown(f"**الصنف:** {it['name']} &nbsp;|&nbsp; **عدد الـ ({sub_u}) في {it['unit_name']}:** {fmt_num_exact(tpk)}")
+        st.markdown(f"**الصنف:** {it['name']} &nbsp;|&nbsp; **الوحدة الكبرى:** {it['unit_name']} &nbsp;|&nbsp; **الوحدة الصغرى:** {sub_u}")
 
         c1, c2 = st.columns(2)
         sup_names = sups_df["name"].tolist() if not sups_df.empty else [sup["name"]]
@@ -1831,14 +1879,16 @@ if hasattr(st, "dialog"):
 
         c5, c6 = st.columns(2)
         new_kits = c5.number_input(f"العلب المتاحة ({it['unit_name']})", min_value=0.0, value=float(cur_k), step=0.25, format="%.2f", key=f"dlg_u_k_{inv_id}")
-        new_unit_price = c6.number_input(f"سعر الوحدة ({sub_u}) بالجنيه", min_value=0.0, value=float(cur_unit_price), step=0.1, format="%.2f", key=f"dlg_u_up_{b_id}")
+        new_tpk = int(c6.number_input(f"عدد الـ ({sub_u}) في كل {it['unit_name']}", min_value=1, value=cur_tpk, step=1, key=f"dlg_u_tpk_{b_id}"))
 
-        # حقول محسوبة تلقائياً للعرض فقط (غير قابلة للتعديل)
-        calc_tests = int(round(float(new_kits) * tpk))
-        calc_total_val = round(calc_tests * float(new_unit_price), 2)
+        calc_tests = int(round(float(new_kits) * float(new_tpk)))
         c7, c8 = st.columns(2)
         c7.text_input(f"الكمية المتاحة ({sub_u}) — محسوبة تلقائياً", value=fmt_num_exact(calc_tests), disabled=True, key=f"dlg_u_ct_{inv_id}")
-        c8.text_input("إجمالي القيمة — محسوب تلقائياً", value=f"{calc_total_val:,.2f} ج.م", disabled=True, key=f"dlg_u_cv_{inv_id}")
+        new_unit_price = c8.number_input(f"سعر الوحدة ({sub_u}) بالجنيه", min_value=0.0, value=float(cur_unit_price), step=0.1, format="%.2f", key=f"dlg_u_up_{b_id}")
+
+        calc_total_val = round(calc_tests * float(new_unit_price), 2)
+        calc_kit_price = round(float(new_unit_price) * float(new_tpk), 2)
+        st.caption(f"إجمالي القيمة (محسوب تلقائياً): **{calc_total_val:,.2f} ج.م** &nbsp;|&nbsp; سعر الـ ({it['unit_name']}) المحسوب: **{calc_kit_price:,.2f} ج.م**")
 
         b_save, b_cancel = st.columns(2)
         with b_save:
@@ -1847,11 +1897,12 @@ if hasattr(st, "dialog"):
                     st.error("❌ برجاء إدخال رقم التشغيلة.")
                 else:
                     new_sup_id = int(sups_df[sups_df["name"] == new_sup_name].iloc[0]["id"]) if not sups_df.empty else int(sup["id"])
-                    new_kit_price = round(float(new_unit_price) * tpk, 2)
+                    new_kit_price = round(float(new_unit_price) * float(new_tpk), 2)
                     b_upd = {
                         "supplier_id": new_sup_id,
                         "lot_number": new_lot.strip(),
                         "expiry_date": str(new_exp),
+                        "tests_per_kit": int(new_tpk),
                         "unit_price_per_test": float(new_unit_price),
                         "kit_price": new_kit_price,
                         "manufacturer_name": new_manuf.strip()
@@ -1863,6 +1914,7 @@ if hasattr(st, "dialog"):
                             "supplier_id": new_sup_id,
                             "lot_number": new_lot.strip(),
                             "expiry_date": str(new_exp),
+                            "tests_per_kit": int(new_tpk),
                             "unit_price_per_test": float(new_unit_price),
                             "kit_price": new_kit_price
                         }).eq("id", b_id).execute()
@@ -1876,7 +1928,7 @@ if hasattr(st, "dialog"):
                         actor,
                         "تحديث بيانات تشغيلة",
                         "المخزن الرئيسي",
-                        f"تحديث تشغيلة #{b_id} لصنف ({it['name']}) | المورد: ({new_sup_name}) | المصنّع: ({new_manuf.strip() or '-'}) | اللوت: ({new_lot.strip()}) | الصلاحية: ({new_exp}) | العلب: ({fmt_num_exact(new_kits)}) | سعر الوحدة: ({new_unit_price:,.2f})",
+                        f"تحديث تشغيلة #{b_id} لصنف ({it['name']}) | المورد: ({new_sup_name}) | المصنّع: ({new_manuf.strip() or '-'}) | اللوت: ({new_lot.strip()}) | الصلاحية: ({new_exp}) | العلب: ({fmt_num_exact(new_kits)}) | داخل العلبة: ({new_tpk} {sub_u}) | سعر الوحدة: ({new_unit_price:,.2f})",
                         "المخزن الرئيسي"
                     )
                     st.success("✅ تم تحديث بيانات التشغيلة بنجاح!")
@@ -5992,13 +6044,22 @@ elif selected_page == "👥 الإعدادات والصلاحيات":
                 _, sv_cfg_mid, _ = st.columns([1.4, 1.6, 1.4])
                 with sv_cfg_mid:
                     if st.button("💾 حفظ إعدادات أذونات الصرف", type="primary", use_container_width=True, key="save_branch_pct_cfg_btn"):
-                        save_branch_pct_settings(new_pct_map)
+                        db_saved, db_info = save_branch_pct_settings(new_pct_map)
                         log_user_action(
                             user,
                             "تعديل إعدادات أذونات الصرف",
                             "الإعدادات والصلاحيات",
-                            "تحديث الفروع المعتمدة على النسبة المئوية في أذونات الصرف",
+                            f"تحديث الفروع المعتمدة على النسبة المئوية في أذونات الصرف (حفظ قاعدة البيانات: {db_saved})",
                             user_loc_name
                         )
-                        st.success("✅ تم حفظ إعدادات أذونات الصرف بنجاح!")
+                        if db_saved:
+                            st.success("✅ تم حفظ إعدادات أذونات الصرف في قاعدة البيانات بنجاح!")
+                        else:
+                            st.warning("⚠️ تم الحفظ مؤقتاً على السيرفر، لكن جدول `app_settings` غير موجود أو غير مهيأ في Supabase. نفّذ كود SQL بالأسفل لضمان بقاء الإعدادات بعد الخروج وإعادة التشغيل.")
+                            st.code("""CREATE TABLE IF NOT EXISTS public.app_settings (
+    id bigserial PRIMARY KEY,
+    setting_key text UNIQUE NOT NULL,
+    setting_value text NOT NULL,
+    updated_at timestamptz DEFAULT now()
+);""", language="sql")
                         st.rerun()
