@@ -2553,7 +2553,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
             filter_item = st.selectbox("فلترة باسم الصنف (اختياري):", ["الكل"] + sorted(list({r["batches"]["items"]["name"] for r in rows}), key=_alpha_key))
             sups_df_det = get_df("suppliers")
 
-            det_widths = [1.3, 1.15, 1.1, 0.9, 0.9, 0.7, 0.8, 0.7, 0.75, 0.95, 1.35]
+            det_widths = [1.25, 1.1, 1.05, 0.85, 0.85, 0.65, 0.75, 0.75, 0.65, 0.7, 0.9, 1.3]
             det_headers = [
                 "الصنف",
                 "المورد",
@@ -2561,6 +2561,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
                 "رقم التشغيلة",
                 "تاريخ الصلاحية",
                 "العلب المتاحة",
+                "سعة العلبة",
                 "الكمية المتاحة",
                 "الوحدة",
                 "سعر الوحدة",
@@ -2582,6 +2583,8 @@ elif selected_page == "🏢 المخزن الرئيسي":
                 m_info = b.get("manufacturer_name") or "-"
                 d_info = b.get("device_code") or "-"
                 md_disp = f"{m_info} ({d_info})" if (m_info != "-" or d_info != "-") else "-"
+                tpk_val = int(round(float(b.get("tests_per_kit") or 0)))
+                tpk_disp = f"{tpk_val:,} {sub_u}" if tpk_val > 0 else "-"
 
                 rc = st.columns(det_widths)
                 with rc[0]:
@@ -2597,14 +2600,16 @@ elif selected_page == "🏢 المخزن الرئيسي":
                 with rc[5]:
                     st.markdown(f"<div class='tbl-row-cell'>{fmt_num_exact(float(r['kits_available']))}</div>", unsafe_allow_html=True)
                 with rc[6]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{fmt_num_exact(float(r['tests_available']))}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{tpk_disp}</div>", unsafe_allow_html=True)
                 with rc[7]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{sub_u}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{fmt_num_exact(float(r['tests_available']))}</div>", unsafe_allow_html=True)
                 with rc[8]:
-                    st.markdown(f"<div class='tbl-row-cell'>{float(b['unit_price_per_test']):,.2f}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{sub_u}</div>", unsafe_allow_html=True)
                 with rc[9]:
-                    st.markdown(f"<div class='tbl-row-cell'>{tot_val:,.2f} ج.م</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell'>{float(b['unit_price_per_test']):,.2f}</div>", unsafe_allow_html=True)
                 with rc[10]:
+                    st.markdown(f"<div class='tbl-row-cell'>{tot_val:,.2f} ج.م</div>", unsafe_allow_html=True)
+                with rc[11]:
                     b_c1, b_c2 = st.columns(2, gap="small")
                     with b_c1:
                         if st.button("إعدام", key=f"det_dest_{r['id']}", use_container_width=True):
