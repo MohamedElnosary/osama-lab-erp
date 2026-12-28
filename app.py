@@ -160,39 +160,46 @@ p, span, label, h1, h2, h3, h4, h5, h6, div[data-testid="stMarkdownContainer"],
     gap: 10px !important;
     flex-wrap: wrap !important;
     direction: rtl !important;
-    background-color: #ffffff;
-    padding: 10px 12px;
-    border-radius: 16px;
-    border: 1.5px solid #cbd5e1;
-    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
-    margin-bottom: 14px;
+    justify-content: center !important;
+    align-items: center !important;
+    width: fit-content !important;
+    max-width: 100% !important;
+    margin: 0 auto 18px auto !important;
+    background-color: #f8fafc !important;
+    padding: 8px 12px !important;
+    border-radius: 22px !important;
+    border: 1.5px solid #cbd5e1 !important;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06) !important;
 }
 .stTabs [data-baseweb="tab"] {
-    background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
-    color: #0f172a;
-    border-radius: 12px;
-    padding: 10px 18px;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-radius: 14px !important;
+    padding: 9px 22px !important;
     font-weight: 800 !important;
     font-size: 16px !important;
-    border: 1.5px solid #94a3b8;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
-    transition: all 0.2s ease;
+    border: 1.5px solid #e2e8f0 !important;
+    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.05) !important;
+    transition: all 0.18s ease !important;
+    height: auto !important;
+    min-height: 44px !important;
 }
 .stTabs [data-baseweb="tab"] p {
     font-weight: 800 !important;
     font-size: 16px !important;
     margin: 0 !important;
+    color: inherit !important;
 }
 .stTabs [data-baseweb="tab"]:hover {
-    border-color: #0284c7;
-    background: #f0f9ff;
+    border-color: #cbd5e1 !important;
+    background: #f1f5f9 !important;
     transform: translateY(-1px);
 }
 .stTabs [aria-selected="true"] {
-    background: linear-gradient(90deg, #0e4d92 0%, #0284c7 100%) !important;
+    background: linear-gradient(135deg, #c23b4e 0%, #b92b3f 100%) !important;
     color: #ffffff !important;
-    border-color: #0e4d92 !important;
-    box-shadow: 0 5px 14px rgba(14, 77, 146, 0.28) !important;
+    border-color: #a62638 !important;
+    box-shadow: 0 5px 14px rgba(185, 43, 63, 0.28) !important;
 }
 .stTabs [aria-selected="true"] p {
     color: #ffffff !important;
@@ -2244,20 +2251,16 @@ elif selected_page == "📉 حساب الهدر":
 # 5. المخزن الرئيسي
 # =========================================================================
 elif selected_page == "🏢 المخزن الرئيسي":
-    render_page_header("🏢 المخزن الرئيسي")
-    
     inv_res = supabase.table("inventory").select("*, batches(*, items(id, name, variant, category, unit_name, sub_unit_name, monthly_consumption_rate), suppliers(name))").eq("location_id", 1).gt("tests_available", 0).execute()
     rows = inv_res.data or []
     
     if not rows:
         st.warning("المخزن الرئيسي فارغ حالياً. اذهب إلى '↳ 📥 إضافة فاتورة' لإضافة الأرصدة.")
     else:
-        tab1, tab2, tab5_dest, tab3, tab4 = st.tabs([
-            "📊 العرض التجميعي الذكي (كل الشركات معاً + مدة الكفاية)",
-            "🏢 العرض التفصيلي (مفصول حسب الشركة ورقم التشغيلة)",
-            "🔥 الإعدامات",
-            "🛠️ إجراءات المخزون (استرجاع / إعدام / تحديث الجرد)",
-            "✏️ تعديل بيانات التشغيلة"
+        tab1, tab2, tab5_dest = st.tabs([
+            "📊 الرصيد المجمع",
+            "📦 الرصيد التفصيلي",
+            "🔥 أرشيف الهالك"
         ])
         
         with tab1:
@@ -2373,7 +2376,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
                                 open_update_batch_dialog(r, sups_df_det, user)
 
         with tab5_dest:
-            st.markdown("<h3 class='section-center-title'>🔥 شاشة الإعدامات (الأصناف المُعدمة وأسبابها وإجمالي قيمتها)</h3>", unsafe_allow_html=True)
+            st.markdown("<h3 class='section-center-title'>🔥 أرشيف الهالك (الأصناف المُعدمة وأسبابها وإجمالي قيمتها)</h3>", unsafe_allow_html=True)
             dest_rows_db = []
             try:
                 dest_rows_db = supabase.table("destruction_logs").select("*").order("id", desc=True).execute().data or []
@@ -2421,214 +2424,6 @@ elif selected_page == "🏢 المخزن الرئيسي":
                 )
                 st.metric("🔥 إجمالي قيمة الإعدامات", f"{tot_dest_val:,.2f} ج.م")
 
-        with tab3:
-            st.markdown("<h3 class='section-center-title'>🛠️ استرجاع للمورد / إعدام / تحديث الجرد الدوري</h3>", unsafe_allow_html=True)
-            inv_choice_labels = [
-                f"{r['batches']['items']['name']} — مورد: {r['batches']['suppliers']['name']} | تشغيلة: {r['batches']['lot_number']} | المتاح: {fmt_num_exact(float(r['kits_available']))} {r['batches']['items']['unit_name']} | الصلاحية: {r['batches']['expiry_date']}"
-                for r in rows
-            ]
-            sel_inv_idx = st.selectbox("اختر الصنف والتشغيلة من المخزن الرئيسي:", range(len(rows)), format_func=lambda i: inv_choice_labels[i], key="m_act_inv_sel")
-            cur_inv_r = rows[sel_inv_idx]
-            cur_b = cur_inv_r["batches"]
-            cur_it = cur_b["items"]
-            cur_sup = cur_b["suppliers"]
-            cur_tpk = float(cur_b.get("tests_per_kit") or 1)
-            cur_kits_avail = float(cur_inv_r.get("kits_available") or 0)
-            sub_u = "اختبار" if cur_it["sub_unit_name"] == "تست" else cur_it["sub_unit_name"]
-
-            act_type = st.radio(
-                "اختر نوع الإجراء:",
-                ["return_supplier", "destroy_item", "stock_audit"],
-                format_func=lambda x: {
-                    "return_supplier": "↩️ استرجاع للمورد (خصم مرتجع/تالف/عدم احتياج)",
-                    "destroy_item": "🔥 إعدام (خصم منتهي الصلاحية أو تالف)",
-                    "stock_audit": "📋 تحديث الجرد (تسوية الرصيد الفعلي بعد الجرد)"
-                }[x],
-                horizontal=True,
-                key="m_act_type_radio"
-            )
-
-            with st.container(border=True):
-                if act_type in ["return_supplier", "destroy_item"]:
-                    max_k = max(1, int(cur_kits_avail))
-                    action_kits = st.number_input(
-                        f"الكمية المراد {'استرجاعها' if act_type == 'return_supplier' else 'إعدامها'} (عدد الـ {cur_it['unit_name']}):",
-                        min_value=1,
-                        max_value=max_k,
-                        value=1,
-                        step=1,
-                        key="m_act_kits_val"
-                    )
-                    reason_txt = st.text_input(
-                        "السبب / البيان (مثال: تلف أثناء الشحن، انتهاء صلاحية، عدم الحاجة للصنف):",
-                        key="m_act_reason"
-                    )
-                    btn_lbl = "↩️ تأكيد الاسترجاع وخصم الرصيد" if act_type == "return_supplier" else "🔥 تأكيد الإعدام وخصم الرصيد"
-                else:
-                    action_kits = st.number_input(
-                        f"الرصيد الفعلي بعد الجرد (عدد الـ {cur_it['unit_name']}):",
-                        min_value=0,
-                        value=int(cur_kits_avail),
-                        step=1,
-                        key="m_audit_kits_val"
-                    )
-                    reason_txt = st.text_input(
-                        "ملاحظات الجرد الدوري (مثال: جرد ربع سنوي):",
-                        value="جرد دوري",
-                        key="m_audit_reason"
-                    )
-                    btn_lbl = "📋 حفظ تحديث الجرد"
-
-                if st.button(btn_lbl, type="primary", key="exec_main_store_action_btn"):
-                    if act_type == "return_supplier":
-                        new_k = max(0.0, cur_kits_avail - float(action_kits))
-                        new_t = max(0.0, new_k * cur_tpk)
-                        supabase.table("inventory").update({"kits_available": new_k, "tests_available": new_t}).eq("id", int(cur_inv_r["id"])).execute()
-                        log_user_action(
-                            user,
-                            "استرجاع للمورد",
-                            "المخزن الرئيسي",
-                            f"استرجاع {action_kits} {cur_it['unit_name']} من صنف ({cur_it['name']}) تشغيلة ({cur_b['lot_number']}) لشركة ({cur_sup['name']}) | السبب: {reason_txt.strip() or '-'}",
-                            "المخزن الرئيسي"
-                        )
-                        st.success(f"✅ تم تسجيل استرجاع {action_kits} {cur_it['unit_name']} ({int(action_kits * cur_tpk)} {sub_u}) لشركة {cur_sup['name']} وتحديث الرصيد!")
-                        st.rerun()
-                    elif act_type == "destroy_item":
-                        new_k = max(0.0, cur_kits_avail - float(action_kits))
-                        new_t = max(0.0, new_k * cur_tpk)
-                        supabase.table("inventory").update({"kits_available": new_k, "tests_available": new_t}).eq("id", int(cur_inv_r["id"])).execute()
-                        log_user_action(
-                            user,
-                            "إعدام صنف",
-                            "المخزن الرئيسي",
-                            f"إعدام {action_kits} {cur_it['unit_name']} من صنف ({cur_it['name']}) تشغيلة ({cur_b['lot_number']}) | السبب: {reason_txt.strip() or '-'}",
-                            "المخزن الرئيسي"
-                        )
-                        st.success(f"🔥 تم إعدام {action_kits} {cur_it['unit_name']} ({int(action_kits * cur_tpk)} {sub_u}) وخصمها من المخزن الرئيسي!")
-                        st.rerun()
-                    else:
-                        new_k = float(action_kits)
-                        new_t = new_k * cur_tpk
-                        supabase.table("inventory").update({"kits_available": new_k, "tests_available": new_t}).eq("id", int(cur_inv_r["id"])).execute()
-                        log_user_action(
-                            user,
-                            "تحديث جرد",
-                            "المخزن الرئيسي",
-                            f"تحديث جرد صنف ({cur_it['name']}) تشغيلة ({cur_b['lot_number']}) من {int(cur_kits_avail)} إلى {int(new_k)} {cur_it['unit_name']} | ملاحظات: {reason_txt.strip() or '-'}",
-                            "المخزن الرئيسي"
-                        )
-                        st.success(f"📋 تم تحديث الجرد ليصبح الرصيد الفعلي {int(new_k)} {cur_it['unit_name']} ({int(new_t)} {sub_u})!")
-                        st.rerun()
-
-        with tab4:
-            st.markdown("<h3 class='section-center-title'>✏️ تعديل بيانات التشغيلة (الشركة الموردة / المصنعة / كود الجهاز / التشغيلة / الصلاحية / الكمية)</h3>", unsafe_allow_html=True)
-            sups_df_ed = get_df("suppliers")
-            if sups_df_ed.empty:
-                st.warning("لا توجد شركات موردة مسجلة.")
-            else:
-                ed_labels = [
-                    f"{r['batches']['items']['name']} — مورد: {r['batches']['suppliers']['name']} | تشغيلة: {r['batches']['lot_number']} | المتاح: {fmt_num_exact(float(r['kits_available']))} {r['batches']['items']['unit_name']} | الصلاحية: {r['batches']['expiry_date']}"
-                    for r in rows
-                ]
-                sel_ed_idx = st.selectbox("اختر الصنف والتشغيلة المراد تعديل بياناتها:", range(len(rows)), format_func=lambda i: ed_labels[i], key="m_ed_batch_sel")
-                ed_inv_r = rows[sel_ed_idx]
-                ed_b = ed_inv_r["batches"]
-                ed_it = ed_b["items"]
-                ed_sup = ed_b["suppliers"]
-                ed_b_id = int(ed_b["id"])
-                ed_inv_id = int(ed_inv_r["id"])
-                ed_tpk = float(ed_b.get("tests_per_kit") or 1.0)
-                ed_cur_kits = float(ed_inv_r.get("kits_available") or 0.0)
-                ed_sub_u = "اختبار" if ed_it["sub_unit_name"] == "تست" else ed_it["sub_unit_name"]
-
-                def _safe_num_ed(val):
-                    f_val = float(val)
-                    return int(round(f_val)) if abs(f_val - round(f_val)) < 1e-9 else f_val
-
-                with st.container(border=True):
-                    ec1, ec2, ec3 = st.columns(3, gap="small")
-                    sup_names_ed = sups_df_ed["name"].tolist()
-                    cur_sup_idx = sup_names_ed.index(ed_sup["name"]) if ed_sup["name"] in sup_names_ed else 0
-                    new_ed_sup_name = ec1.selectbox("الشركة الموردة", sup_names_ed, index=cur_sup_idx, key=f"ed_b_sup_{ed_b_id}")
-                    new_ed_manuf = ec2.text_input("الشركة المصنعة", value=str(ed_b.get("manufacturer_name") or ""), key=f"ed_b_manuf_{ed_b_id}")
-                    new_ed_dev = ec3.text_input("كود الجهاز", value=str(ed_b.get("device_code") or ""), key=f"ed_b_dev_{ed_b_id}")
-
-                    ec4, ec5, ec6, ec7 = st.columns(4, gap="small")
-                    new_ed_lot = ec4.text_input("رقم التشغيلة (Lot Number)", value=str(ed_b.get("lot_number") or ""), key=f"ed_b_lot_{ed_b_id}")
-                    try:
-                        cur_exp_dt = datetime.strptime(str(ed_b.get("expiry_date")), "%Y-%m-%d").date()
-                    except Exception:
-                        cur_exp_dt = date.today()
-                    new_ed_exp = ec5.date_input("تاريخ الصلاحية", value=cur_exp_dt, key=f"ed_b_exp_{ed_b_id}")
-                    new_ed_kits = ec6.number_input(
-                        f"الكمية المتاحة بالمخزن الرئيسي ({ed_it['unit_name']})",
-                        min_value=0.0,
-                        value=float(ed_cur_kits),
-                        step=0.25,
-                        format="%.2f",
-                        key=f"ed_b_kits_{ed_inv_id}"
-                    )
-                    new_ed_tpk = ec7.number_input(
-                        f"عدد الـ ({ed_sub_u}) داخل كل {ed_it['unit_name']}",
-                        min_value=1.0,
-                        value=float(ed_tpk),
-                        step=1.0,
-                        format="%.0f",
-                        key=f"ed_b_tpk_{ed_b_id}"
-                    )
-
-                    new_ed_reason = st.text_input("سبب التعديل (يُسجّل في سجل الحركات Audit Log):", value="تصحيح خطأ إدخال", key=f"ed_b_rsn_{ed_b_id}")
-
-                    if st.button("💾 حفظ تعديل بيانات التشغيلة", type="primary", key=f"save_ed_b_btn_{ed_b_id}"):
-                        if not new_ed_lot.strip():
-                            st.error("❌ برجاء إدخال رقم التشغيلة.")
-                        else:
-                            new_sup_id = int(sups_df_ed[sups_df_ed["name"] == new_ed_sup_name].iloc[0]["id"])
-                            try:
-                                # تحديث بيانات التشغيلة بأمان مع إعادة حساب سعر الوحدة الصغرى
-                                safe_tpk_val = _safe_num_ed(new_ed_tpk)
-                                cur_kit_price = float(ed_b.get("kit_price") or 0.0)
-                                new_unit_price = round(cur_kit_price / float(new_ed_tpk), 4) if float(new_ed_tpk) > 0 else float(ed_b.get("unit_price_per_test") or 0.0)
-
-                                b_upd_payload = {
-                                    "supplier_id": new_sup_id,
-                                    "lot_number": new_ed_lot.strip(),
-                                    "expiry_date": str(new_ed_exp),
-                                    "tests_per_kit": safe_tpk_val,
-                                    "unit_price_per_test": new_unit_price,
-                                    "manufacturer_name": new_ed_manuf.strip(),
-                                    "device_code": new_ed_dev.strip()
-                                }
-                                try:
-                                    supabase.table("batches").update(b_upd_payload).eq("id", ed_b_id).execute()
-                                except Exception:
-                                    supabase.table("batches").update({
-                                        "supplier_id": new_sup_id,
-                                        "lot_number": new_ed_lot.strip(),
-                                        "expiry_date": str(new_ed_exp),
-                                        "tests_per_kit": safe_tpk_val,
-                                        "unit_price_per_test": new_unit_price
-                                    }).eq("id", ed_b_id).execute()
-
-                                # تحديث الكمية المتاحة بالمخزن الرئيسي بأمان (تقبل الصحيح والكسور بدون خطأ)
-                                safe_k_val = _safe_num_ed(new_ed_kits)
-                                safe_t_val = _safe_num_ed(round(float(new_ed_kits) * float(new_ed_tpk), 2))
-                                supabase.table("inventory").update({
-                                    "kits_available": safe_k_val,
-                                    "tests_available": safe_t_val
-                                }).eq("id", ed_inv_id).execute()
-
-                                log_user_action(
-                                    user,
-                                    "تعديل بيانات تشغيلة",
-                                    "المخزن الرئيسي",
-                                    f"تعديل تشغيلة #{ed_b_id} لصنف ({ed_it['name']}) | المورد: ({ed_sup['name']} -> {new_ed_sup_name}) | المصنّع: ({new_ed_manuf.strip() or '-'}) | الجهاز: ({new_ed_dev.strip() or '-'}) | اللوت: ({new_ed_lot.strip()}) | الصلاحية: ({new_ed_exp}) | الكمية: ({fmt_num_exact(ed_cur_kits)} -> {fmt_num_exact(new_ed_kits)}) | داخل العلبة: ({fmt_num_exact(ed_tpk)} -> {fmt_num_exact(new_ed_tpk)}) | السبب: {new_ed_reason.strip() or '-'}",
-                                    "المخزن الرئيسي"
-                                )
-                                st.success("✅ تم حفظ تعديل بيانات التشغيلة وتحديث العرض التجميعي والتفصيلي بنجاح!")
-                                st.rerun()
-                            except Exception as e_upd:
-                                st.error(f"❌ تعذر حفظ التعديل بأمان، لم يتم تغيير البيانات: {e_upd}")
 
 # =========================================================================
 # 6. شاشة: الطلبيات (بدون بانر العنوان + فلاتر بنفس خط وتوسيط وبولد التكويد)
