@@ -2883,13 +2883,6 @@ elif selected_page == "↳ 🛒 الطلبيات":
 
             months_cover = st.slider("📅 حدد عدد الشهور المطلوب تغطيتها في الطلبية:", min_value=1, max_value=12, value=3)
 
-        ord_unit_mode = st.radio(
-            "📦 عرض الكمية المطلوبة في الطلبيات:",
-            ["بالوحدة الصغرى (اختبار / فايل)", "بالوحدات الكبرى (علبة / باقي)"],
-            horizontal=True,
-            key="ord_qty_unit_mode"
-        )
-
         if sel_order_loc == "الكل (إجمالي المعمل)":
             inv_res = supabase.table("inventory").select("tests_available, batches(item_id, tests_per_kit)").eq("location_id", 1).execute()
             stock_col_title = "الرصيد الحالي بالمخزن الرئيسي"
@@ -2955,13 +2948,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 continue
                             maj_u_lbl = str(it.get("unit_name") or "علبة")
                             tpk_it = tpk_by_item.get(iid, 0.0)
-                            if ord_unit_mode.startswith("بالوحدات الكبرى") and tpk_it > 0:
-                                boxes_25 = calc_boxes_25pct_rule(share_qty, tpk_it)
-                                disp_qty_lbl = f"{boxes_25} {maj_u_lbl}"
-                                disp_unit_lbl = maj_u_lbl
-                            else:
-                                disp_qty_lbl = f"{share_qty:,.0f}"
-                                disp_unit_lbl = str(unit_label)
+                            boxes_25 = calc_boxes_25pct_rule(share_qty, tpk_it) if tpk_it > 0 else 0
+                            box_note = f" ({boxes_25} {maj_u_lbl})" if boxes_25 > 0 else ""
+                            disp_qty_lbl = f"{share_qty:,.0f}{box_note}"
                             order_rows.append({
                                 "الصنف": str(it["name"]),
                                 "التصنيف": str(it_cat_ar),
@@ -2971,20 +2960,16 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 "النسبة %": f"{pct_val:g}%",
                                 "الكمية المطلوبة (حسب النسبة)": float(share_qty),
                                 "_disp_qty": disp_qty_lbl,
-                                "الوحدة": disp_unit_lbl
+                                "الوحدة": str(unit_label)
                             })
                     else:
                         if sel_order_sup == "الكل" and sel_order_manuf == "الكل" and sel_order_dev == "الكل":
                             qty_def_i = int(math.ceil(deficit - 1e-9))
                             maj_u_lbl = str(it.get("unit_name") or "علبة")
                             tpk_it = tpk_by_item.get(iid, 0.0)
-                            if ord_unit_mode.startswith("بالوحدات الكبرى") and tpk_it > 0:
-                                boxes_25 = calc_boxes_25pct_rule(qty_def_i, tpk_it)
-                                disp_qty_lbl = f"{boxes_25} {maj_u_lbl}"
-                                disp_unit_lbl = maj_u_lbl
-                            else:
-                                disp_qty_lbl = f"{qty_def_i:,.0f}"
-                                disp_unit_lbl = str(unit_label)
+                            boxes_25 = calc_boxes_25pct_rule(qty_def_i, tpk_it) if tpk_it > 0 else 0
+                            box_note = f" ({boxes_25} {maj_u_lbl})" if boxes_25 > 0 else ""
+                            disp_qty_lbl = f"{qty_def_i:,.0f}{box_note}"
                             order_rows.append({
                                 "الصنف": str(it["name"]),
                                 "التصنيف": str(it_cat_ar),
@@ -2994,7 +2979,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 "النسبة %": "100%",
                                 "الكمية المطلوبة (حسب النسبة)": qty_def_i,
                                 "_disp_qty": disp_qty_lbl,
-                                "الوحدة": disp_unit_lbl
+                                "الوحدة": str(unit_label)
                             })
 
         if order_rows:
@@ -3053,12 +3038,6 @@ elif selected_page == "↳ 🛒 الطلبيات":
 
         # Build raw company order rows (depends on allocation percentages)
         months_oc = st.slider("📅 عدد الشهور المطلوب تغطيتها في طلب الشركات:", min_value=1, max_value=12, value=3, key="oc_months_sld")
-        oc_unit_mode = st.radio(
-            "📦 عرض الكمية المطلوبة في طلب الشركات:",
-            ["بالوحدة الصغرى (اختبار / فايل)", "بالوحدات الكبرى (علبة / باقي)"],
-            horizontal=True,
-            key="oc_qty_unit_mode"
-        )
         inv_res_oc = supabase.table("inventory").select("tests_available, batches(item_id, tests_per_kit)").eq("location_id", 1).execute()
         stock_by_item_oc = {}
         tpk_by_item_oc = {}
@@ -3094,13 +3073,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
                     if qty_oc > 0:
                         maj_u_oc = str(it_oc.get("unit_name") or "علبة")
                         tpk_oc = tpk_by_item_oc.get(iid_oc, 0.0)
-                        if oc_unit_mode.startswith("بالوحدات الكبرى") and tpk_oc > 0:
-                            boxes_oc_25 = calc_boxes_25pct_rule(qty_oc, tpk_oc)
-                            qty_oc_disp = f"{boxes_oc_25} {maj_u_oc}"
-                            unit_oc_disp = maj_u_oc
-                        else:
-                            qty_oc_disp = f"{qty_oc:,}"
-                            unit_oc_disp = u_lbl_oc
+                        boxes_oc_25 = calc_boxes_25pct_rule(qty_oc, tpk_oc) if tpk_oc > 0 else 0
+                        box_note_oc = f" ({boxes_oc_25} {maj_u_oc})" if boxes_oc_25 > 0 else ""
+                        qty_oc_disp = f"{qty_oc:,}{box_note_oc}"
                         raw_oc_rows.append({
                             "key": f"{iid_oc}_{s_oc}_{m_oc}_{d_oc}",
                             "المورد": s_oc,
@@ -3110,21 +3085,16 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             "الصنف": str(it_oc["name"]),
                             "الكمية المطلوبة": qty_oc,
                             "الكمية المعروضة": qty_oc_disp,
-                            "الوحدة": unit_oc_disp
+                            "الوحدة": u_lbl_oc
                         })
             else:
                 qty_oc = int(math.ceil(def_oc - 1e-9))
                 if qty_oc > 0:
                     maj_u_oc = str(it_oc.get("unit_name") or "علبة")
                     tpk_oc = tpk_by_item_oc.get(iid_oc, 0.0)
-                    if oc_unit_mode.startswith("بالوحدات الكبرى") and tpk_oc > 0:
-                        k_w = int(qty_oc // tpk_oc)
-                        r_s = int(math.ceil(qty_oc - (k_w * tpk_oc) - 1e-9))
-                        qty_oc_disp = f"{k_w} {maj_u_oc}" + (f" + {r_s} {u_lbl_oc}" if r_s > 0 else "")
-                        unit_oc_disp = maj_u_oc
-                    else:
-                        qty_oc_disp = f"{qty_oc:,}"
-                        unit_oc_disp = u_lbl_oc
+                    boxes_oc_25 = calc_boxes_25pct_rule(qty_oc, tpk_oc) if tpk_oc > 0 else 0
+                    box_note_oc = f" ({boxes_oc_25} {maj_u_oc})" if boxes_oc_25 > 0 else ""
+                    qty_oc_disp = f"{qty_oc:,}{box_note_oc}"
                     raw_oc_rows.append({
                         "key": f"{iid_oc}_none_{len(raw_oc_rows)}",
                         "المورد": "-",
@@ -3134,7 +3104,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         "الصنف": str(it_oc["name"]),
                         "الكمية المطلوبة": qty_oc,
                         "الكمية المعروضة": qty_oc_disp,
-                        "الوحدة": unit_oc_disp
+                        "الوحدة": u_lbl_oc
                     })
 
         # Filters: الشركة الموردة، الشركة المصنعة، الشركة المصنعة وكود الجهاز، الصنف (all sorted alphabetically)
