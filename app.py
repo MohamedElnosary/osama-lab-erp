@@ -891,6 +891,211 @@ def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل
         return bytes(out)
     return str(out).encode("latin1", errors="replace")
 
+def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
+    """
+    توليد ملف PDF رسمي (طلبيات الشركات) بنفس الديباجة والخط والتقسيم:
+    - كل شركة موردة في صفحة مستقلة
+    - الديباجة على الجانبين (يمين: بيانات المعمل، يسار: البيانات الضريبية، الوسط فارغ للوجو)
+    - السادة شركة {المورد} المحترمين
+    - تحية طيبة وبعد، في منتصف السطر وتحتها خط
+    - نرجو من سيادتكم التكرم بتوريد الأصناف الموضحة في الجدول التالي:
+    - أعمدة الجدول: م | الصنف | الجهاز / الماركة | الكمية المطلوبة
+    - الفوتر: توقيع مدير المعمل على أقصى الشمال (يسار الصفحة) مع مسافة بين كلمة مدير المعمل والاسم، وتحته التاريخ، والعنوان في الأسفل
+    """
+    if df_po is None or df_po.empty:
+        return b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<< /Root 1 0 R >>\n%%EOF"
+
+    font_path = _find_local_arabic_font()
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=22)
+
+    use_ar_font = False
+    font_name = "ArFont"
+    if font_path and os.path.exists(font_path):
+        try:
+            pdf.add_font(font_name, "", font_path)
+            pdf.set_font(font_name, size=11)
+            use_ar_font = True
+        except Exception:
+            try:
+                pdf.add_font(font_name, "", font_path, uni=True)
+                pdf.set_font(font_name, size=11)
+                use_ar_font = True
+            except Exception:
+                use_ar_font = False
+                font_name = "Helvetica"
+                pdf.set_font(font_name, size=11)
+    else:
+        font_name = "Helvetica"
+        pdf.set_font(font_name, size=11)
+
+    def _f_sz(sz):
+        pdf.set_font(font_name, size=sz)
+
+    def _t(s):
+        return _safe_ar_cell_text(s, use_ar_font)
+
+    def _draw_two_sided_header():
+        top_y = 10
+        pdf.set_text_color(15, 23, 42)
+        left_lines = [
+            "تسجيل ضريبي: 761004653",
+            "تاريخ إصدارها: 2024/02/01",
+            "كود النشاط: 8690"
+        ]
+        right_lines = [
+            "معامل التحاليل الطبية",
+            "وأبحاث الدم والغدد",
+            "أ.د / أسامة عبد المتعال منصور",
+            "دكتوراه الكيمياء الحيوية"
+        ]
+        _f_sz(10.5)
+        for i in range(4):
+            pdf.set_y(top_y + (i * 5.8))
+            pdf.set_x(12)
+            if i < len(left_lines):
+                pdf.cell(62, 5.5, _t(left_lines[i]), align="L")
+            pdf.set_x(132)
+            if i < len(right_lines):
+                pdf.cell(66, 5.5, _t(right_lines[i]), align="R")
+
+        pdf.set_y(top_y + 26)
+        pdf.set_draw_color(14, 77, 146)
+        pdf.set_line_width(0.4)
+        pdf.line(12, pdf.get_y(), 198, pdf.get_y())
+        pdf.ln(5)
+
+    def _draw_signature_and_footer_left():
+        prev_apb = pdf.auto_page_break
+        prev_b_margin = pdf.b_margin
+        pdf.set_auto_page_break(auto=False, margin=5)
+
+        # على أقصى الشمال (يسار الصفحة)
+        sig_box_x = 12
+        sig_box_w = 78
+        sig_top_y = 240
+
+        pdf.set_text_color(15, 23, 42)
+        try:
+            pdf.set_font(font_name, "B", 11.5)
+        except Exception:
+            _f_sz(11.5)
+        pdf.set_xy(sig_box_x, sig_top_y)
+        pdf.cell(sig_box_w, 6, _t("مدير المعمل"), align="C")
+
+        # مسافة واضحة بين كلمة مدير المعمل والاسم للإمضاء
+        _f_sz(11)
+        pdf.set_xy(sig_box_x, sig_top_y + 15)
+        pdf.cell(sig_box_w, 6, _t("د. محمد النصيري عبده النصيري"), align="C")
+
+        _f_sz(10)
+        pdf.set_text_color(71, 85, 105)
+        pdf.set_xy(sig_box_x, sig_top_y + 21.5)
+        pdf.cell(sig_box_w, 5.5, _t(date.today().strftime("%Y-%m-%d")), align="C")
+
+        # Footer address
+        pdf.set_draw_color(203, 213, 225)
+        pdf.set_line_width(0.35)
+        pdf.line(12, 279, 198, 279)
+        _f_sz(9.5)
+        pdf.set_text_color(51, 65, 85)
+        pdf.set_xy(12, 281)
+        pdf.cell(186, 6, _t("78 شارع طلعت حرب، مدينة العمال، إمبابة، الجيزة"), align="C")
+
+        pdf.set_auto_page_break(auto=prev_apb, margin=prev_b_margin)
+
+    if "المورد" in df_po.columns:
+        sup_groups = [(str(sn), grp.copy()) for sn, grp in df_po.groupby("المورد", sort=True)]
+    else:
+        sup_groups = [("-", df_po.copy())]
+
+    # Table columns in RTL visual order for FPDF: الكمية المطلوبة | الجهاز / الماركة | الصنف | م
+    cols_po = ["الكمية المطلوبة", "الجهاز / الماركة", "الصنف", "م"]
+    col_widths_po = [36.0, 68.0, 68.0, 14.0]
+    row_h = 8.5
+
+    for sup_lbl, grp_df in sup_groups:
+        grp_df = grp_df.sort_values(by="الصنف", key=lambda s: s.astype(str).str.strip().str.casefold())
+
+        pdf.add_page()
+        _draw_two_sided_header()
+
+        pdf.set_text_color(14, 77, 146)
+        _f_sz(12.5)
+        pdf.cell(0, 7, _t(f"السادة شركة {sup_lbl} المحترمين"), new_x="LMARGIN", new_y="NEXT", align="R")
+
+        # تحية طيبة وبعد، في منتصف السطر وتحتها خط
+        pdf.set_text_color(30, 41, 59)
+        _f_sz(11.5)
+        greeting_y = pdf.get_y()
+        pdf.cell(0, 7, _t("تحية طيبة وبعد،"), new_x="LMARGIN", new_y="NEXT", align="C")
+        pdf.set_draw_color(14, 77, 146)
+        pdf.set_line_width(0.35)
+        pdf.line(86, greeting_y + 6.5, 124, greeting_y + 6.5)
+
+        pdf.ln(1)
+        _f_sz(11)
+        pdf.cell(0, 7, _t("نرجو من سيادتكم التكرم بتوريد الأصناف الموضحة في الجدول التالي:"), new_x="LMARGIN", new_y="NEXT", align="R")
+        pdf.ln(3)
+
+        # Table header
+        pdf.set_fill_color(14, 77, 146)
+        pdf.set_text_color(255, 255, 255)
+        _f_sz(11)
+        pdf.set_x(12)
+        for col_name, cw in zip(cols_po, col_widths_po):
+            pdf.cell(cw, row_h, _t(col_name), border=1, align="C", fill=True)
+        pdf.ln(row_h)
+
+        # Table rows
+        pdf.set_text_color(15, 23, 42)
+        _f_sz(10.5)
+        for i_r, (_, r_po) in enumerate(grp_df.iterrows(), start=1):
+            if pdf.get_y() > 228:
+                _draw_signature_and_footer_left()
+                pdf.add_page()
+                _draw_two_sided_header()
+                pdf.set_fill_color(14, 77, 146)
+                pdf.set_text_color(255, 255, 255)
+                _f_sz(11)
+                pdf.set_x(12)
+                for col_name, cw in zip(cols_po, col_widths_po):
+                    pdf.cell(cw, row_h, _t(col_name), border=1, align="C", fill=True)
+                pdf.ln(row_h)
+                pdf.set_text_color(15, 23, 42)
+                _f_sz(10.5)
+
+            fill_b = (i_r % 2 == 0)
+            pdf.set_fill_color(241, 245, 249) if fill_b else pdf.set_fill_color(255, 255, 255)
+            manuf_s = str(r_po.get("الشركة المصنعة") or "").strip()
+            dev_s = str(r_po.get("كود الجهاز") or "").strip()
+            if manuf_s and manuf_s != "-" and dev_s and dev_s != "-":
+                dev_brand = f"{manuf_s} - {dev_s}"
+            elif manuf_s and manuf_s != "-":
+                dev_brand = manuf_s
+            elif dev_s and dev_s != "-":
+                dev_brand = dev_s
+            else:
+                dev_brand = "-"
+
+            vals_rtl = [
+                str(r_po.get("الكمية المطلوبة") or "-"),
+                dev_brand,
+                str(r_po.get("الصنف") or "-"),
+                str(i_r)
+            ]
+            pdf.set_x(12)
+            for val_s, cw in zip(vals_rtl, col_widths_po):
+                pdf.cell(cw, row_h, _t(val_s), border=1, align="C", fill=True)
+            pdf.ln(row_h)
+
+        _draw_signature_and_footer_left()
+
+    out = pdf.output()
+    if isinstance(out, (bytes, bytearray)):
+        return bytes(out)
+    return str(out).encode("latin1", errors="replace")
+
 def build_supplier_po_excel_df(df_po: pd.DataFrame, supplier_name: str, months_cover: int) -> pd.DataFrame:
     rows_out = []
     for idx_i, (_, r_po) in enumerate(df_po.iterrows(), start=1):
@@ -3151,8 +3356,10 @@ elif selected_page == "↳ 🛒 الطلبيات":
                     f"الجهة: {sel_order_loc} | المدة: {months_cover} شهور | التاريخ: {date.today()}"
                 )
 
+                comp_pdf_bytes = generate_orders_company_po_pdf(df_ord)
+
                 st.markdown("<br>", unsafe_allow_html=True)
-                b_ex, b_pdf, b_rst = st.columns([1.2, 1.2, 0.9], gap="small")
+                b_ex, b_pdf, b_cpo, b_rst = st.columns([1.15, 1.05, 1.2, 0.85], gap="small")
                 with b_ex:
                     st.download_button(
                         "📥 تحميل التقرير (Excel / CSV)",
@@ -3171,6 +3378,16 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         mime="application/pdf",
                         type="secondary",
                         key="ord_dl_pdf",
+                        use_container_width=True
+                    )
+                with b_cpo:
+                    st.download_button(
+                        "🏢 طلبيات الشركات (PDF)",
+                        data=comp_pdf_bytes,
+                        file_name=f"company_orders_po_{file_tag}_{months_cover}_months.pdf",
+                        mime="application/pdf",
+                        type="secondary",
+                        key="ord_dl_comp_po_pdf",
                         use_container_width=True
                     )
                 with b_rst:
