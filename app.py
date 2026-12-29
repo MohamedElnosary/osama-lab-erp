@@ -819,9 +819,9 @@ def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل
     else:
         sup_groups = [(str(supplier_name), df_po.copy())]
 
-    # Table columns in RTL visual order for FPDF: الوحدة | الكمية | الجهاز | الصنف | م
-    cols_po = ["الوحدة", "الكمية", "الجهاز", "الصنف", "م"]
-    col_widths_po = [28.0, 26.0, 56.0, 62.0, 14.0]
+    # Table columns in RTL visual order for FPDF: العلب | الوحدة | الكمية | الجهاز | الصنف | م
+    cols_po = ["العلب", "الوحدة", "الكمية", "الجهاز", "الصنف", "م"]
+    col_widths_po = [26.0, 22.0, 22.0, 50.0, 62.0, 14.0]
     row_h = 8.5
 
     for sup_lbl, grp_df in sup_groups:
@@ -872,6 +872,7 @@ def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل
             pdf.set_fill_color(241, 245, 249) if fill_b else pdf.set_fill_color(255, 255, 255)
             dev_merged = str(r_po.get("الجهاز") or r_po.get("الشركة المصنعة وكود الجهاز") or "-").strip()
             vals_rtl = [
+                str(r_po.get("العلب المطلوبة") or "-"),
                 str(r_po.get("الوحدة") or "-"),
                 f"{int(round(float(r_po.get('الكمية المطلوبة') or 0))):,}",
                 dev_merged,
@@ -2949,8 +2950,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             maj_u_lbl = str(it.get("unit_name") or "علبة")
                             tpk_it = tpk_by_item.get(iid, 0.0)
                             boxes_25 = calc_boxes_25pct_rule(share_qty, tpk_it) if tpk_it > 0 else 0
-                            box_note = f" ({boxes_25} {maj_u_lbl})" if boxes_25 > 0 else ""
-                            disp_qty_lbl = f"{share_qty:,.0f}{box_note}"
+                            boxes_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else "-"
                             order_rows.append({
                                 "الصنف": str(it["name"]),
                                 "التصنيف": str(it_cat_ar),
@@ -2959,8 +2959,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 "كود الجهاز": d_code,
                                 "النسبة %": f"{pct_val:g}%",
                                 "الكمية المطلوبة (حسب النسبة)": float(share_qty),
-                                "_disp_qty": disp_qty_lbl,
-                                "الوحدة": str(unit_label)
+                                "_disp_qty": f"{share_qty:,.0f}",
+                                "الوحدة": str(unit_label),
+                                "العلب المطلوبة": boxes_lbl
                             })
                     else:
                         if sel_order_sup == "الكل" and sel_order_manuf == "الكل" and sel_order_dev == "الكل":
@@ -2968,8 +2969,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             maj_u_lbl = str(it.get("unit_name") or "علبة")
                             tpk_it = tpk_by_item.get(iid, 0.0)
                             boxes_25 = calc_boxes_25pct_rule(qty_def_i, tpk_it) if tpk_it > 0 else 0
-                            box_note = f" ({boxes_25} {maj_u_lbl})" if boxes_25 > 0 else ""
-                            disp_qty_lbl = f"{qty_def_i:,.0f}{box_note}"
+                            boxes_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else "-"
                             order_rows.append({
                                 "الصنف": str(it["name"]),
                                 "التصنيف": str(it_cat_ar),
@@ -2978,8 +2978,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 "كود الجهاز": "-",
                                 "النسبة %": "100%",
                                 "الكمية المطلوبة (حسب النسبة)": qty_def_i,
-                                "_disp_qty": disp_qty_lbl,
-                                "الوحدة": str(unit_label)
+                                "_disp_qty": f"{qty_def_i:,.0f}",
+                                "الوحدة": str(unit_label),
+                                "العلب المطلوبة": boxes_lbl
                             })
 
         if order_rows:
@@ -2993,7 +2994,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 "كود الجهاز",
                 "النسبة %",
                 "الكمية المطلوبة",
-                "الوحدة"
+                "الوحدة",
+                "العلب المطلوبة"
             ]
             styled_ord_rows = []
             for r_item in order_rows:
@@ -3005,7 +3007,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                     r_item["كود الجهاز"],
                     (r_item["النسبة %"], "color:#0284c7; font-weight:800;"),
                     (r_item.get("_disp_qty", f"{r_item['الكمية المطلوبة (حسب النسبة)']:,.0f}"), "color:#dc2626; font-weight:800;"),
-                    (r_item["الوحدة"], "color:#0d9488; font-weight:800;")
+                    (r_item["الوحدة"], "color:#0d9488; font-weight:800;"),
+                    (r_item.get("العلب المطلوبة", "-"), "color:#0e4d92; font-weight:800;")
                 ])
             render_styled_table(ord_headers, styled_ord_rows)
 
@@ -3074,8 +3077,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         maj_u_oc = str(it_oc.get("unit_name") or "علبة")
                         tpk_oc = tpk_by_item_oc.get(iid_oc, 0.0)
                         boxes_oc_25 = calc_boxes_25pct_rule(qty_oc, tpk_oc) if tpk_oc > 0 else 0
-                        box_note_oc = f" ({boxes_oc_25} {maj_u_oc})" if boxes_oc_25 > 0 else ""
-                        qty_oc_disp = f"{qty_oc:,}{box_note_oc}"
+                        boxes_oc_lbl = f"{boxes_oc_25} {maj_u_oc}" if boxes_oc_25 > 0 else "-"
                         raw_oc_rows.append({
                             "key": f"{iid_oc}_{s_oc}_{m_oc}_{d_oc}",
                             "المورد": s_oc,
@@ -3084,8 +3086,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             "الشركة المصنعة وكود الجهاز": md_oc,
                             "الصنف": str(it_oc["name"]),
                             "الكمية المطلوبة": qty_oc,
-                            "الكمية المعروضة": qty_oc_disp,
-                            "الوحدة": u_lbl_oc
+                            "الكمية المعروضة": f"{qty_oc:,}",
+                            "الوحدة": u_lbl_oc,
+                            "العلب المطلوبة": boxes_oc_lbl
                         })
             else:
                 qty_oc = int(math.ceil(def_oc - 1e-9))
@@ -3093,8 +3096,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                     maj_u_oc = str(it_oc.get("unit_name") or "علبة")
                     tpk_oc = tpk_by_item_oc.get(iid_oc, 0.0)
                     boxes_oc_25 = calc_boxes_25pct_rule(qty_oc, tpk_oc) if tpk_oc > 0 else 0
-                    box_note_oc = f" ({boxes_oc_25} {maj_u_oc})" if boxes_oc_25 > 0 else ""
-                    qty_oc_disp = f"{qty_oc:,}{box_note_oc}"
+                    boxes_oc_lbl = f"{boxes_oc_25} {maj_u_oc}" if boxes_oc_25 > 0 else "-"
                     raw_oc_rows.append({
                         "key": f"{iid_oc}_none_{len(raw_oc_rows)}",
                         "المورد": "-",
@@ -3103,8 +3105,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         "الشركة المصنعة وكود الجهاز": "-",
                         "الصنف": str(it_oc["name"]),
                         "الكمية المطلوبة": qty_oc,
-                        "الكمية المعروضة": qty_oc_disp,
-                        "الوحدة": u_lbl_oc
+                        "الكمية المعروضة": f"{qty_oc:,}",
+                        "الوحدة": u_lbl_oc,
+                        "العلب المطلوبة": boxes_oc_lbl
                     })
 
         # Filters: الشركة الموردة، الشركة المصنعة، الشركة المصنعة وكود الجهاز، الصنف (all sorted alphabetically)
@@ -3139,8 +3142,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
         else:
             st.markdown("<br>", unsafe_allow_html=True)
             # Table header: تضمين (Checkbox) | م | الصنف | الشركة المصنعة وكود الجهاز | الكمية المطلوبة | الوحدة
-            oc_w = [0.55, 0.45, 1.5, 1.5, 0.9, 0.8]
-            oc_hdrs = ["OK", "م", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة"]
+            oc_w = [0.55, 0.45, 1.5, 1.5, 0.85, 0.75, 0.9]
+            oc_hdrs = ["OK", "م", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة", "العلب المطلوبة"]
             oh_cols = st.columns(oc_w)
             for idx_oh, h_lbl in enumerate(oc_hdrs):
                 with oh_cols[idx_oh]:
@@ -3183,6 +3186,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                     st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{oc_q_disp}</div>", unsafe_allow_html=True)
                 with rc_oc[5]:
                     st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{_oc_clean_txt(r_oc['الوحدة'])}</div>", unsafe_allow_html=True)
+                with rc_oc[6]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{_oc_clean_txt(r_oc.get('العلب المطلوبة', '-'))}</div>", unsafe_allow_html=True)
 
                 if is_ok:
                     selected_oc_export.append({
@@ -3191,7 +3196,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         "الشركة المصنعة وكود الجهاز": r_oc["الشركة المصنعة وكود الجهاز"],
                         "الجهاز": r_oc["الشركة المصنعة وكود الجهاز"],
                         "الكمية المطلوبة": r_oc["الكمية المطلوبة"],
-                        "الوحدة": r_oc["الوحدة"]
+                        "الوحدة": r_oc["الوحدة"],
+                        "العلب المطلوبة": r_oc.get("العلب المطلوبة", "-")
                     })
 
             st.markdown("<br>", unsafe_allow_html=True)
@@ -3199,7 +3205,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 st.warning("⚠️ لم يتم تحديد أي صنف لإصداره في الطلبية.")
             else:
                 df_oc_exp = pd.DataFrame(selected_oc_export)
-                df_oc_xlsx = df_oc_exp[["المورد", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة"]].copy()
+                df_oc_xlsx = df_oc_exp[["المورد", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة", "العلب المطلوبة"]].copy()
                 oc_pdf_bytes = generate_supplier_po_pdf(df_oc_exp, sel_oc_sup, months_oc, "المخزن الرئيسي")
                 oc_csv_bytes = df_oc_xlsx.to_csv(index=False).encode("utf-8-sig")
 
