@@ -707,94 +707,166 @@ def _safe_ar_cell_text(text: str, use_ar_font: bool) -> str:
         return s
     return _ascii_safe(s)
 
-def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str, months_cover: int, scope_label: str) -> bytes:
+def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل", months_cover: int = 3, scope_label: str = "") -> bytes:
     if df_po is None or df_po.empty:
         return b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<< /Root 1 0 R >>\n%%EOF"
 
     font_path = _find_local_arabic_font()
     pdf = FPDF(orientation="P", unit="mm", format="A4")
-    pdf.set_auto_page_break(auto=True, margin=12)
-    pdf.add_page()
+    pdf.set_auto_page_break(auto=True, margin=22)
 
     use_ar_font = False
+    font_name = "ArFont"
     if font_path and os.path.exists(font_path):
         try:
-            pdf.add_font("ArFont", "", font_path)
-            pdf.set_font("ArFont", size=13)
+            pdf.add_font(font_name, "", font_path)
+            pdf.set_font(font_name, size=11)
             use_ar_font = True
         except Exception:
             try:
-                pdf.add_font("ArFont", "", font_path, uni=True)
-                pdf.set_font("ArFont", size=13)
+                pdf.add_font(font_name, "", font_path, uni=True)
+                pdf.set_font(font_name, size=11)
                 use_ar_font = True
             except Exception:
                 use_ar_font = False
-                pdf.set_font("Helvetica", size=12)
+                font_name = "Helvetica"
+                pdf.set_font(font_name, size=11)
     else:
-        pdf.set_font("Helvetica", size=12)
+        font_name = "Helvetica"
+        pdf.set_font(font_name, size=11)
 
-    # Top header block with lab tax/address details from letterhead (without drawing logo)
-    pdf.set_text_color(15, 23, 42)
-    hdr_lines = [
-        "معامل التحاليل الطبية وأبحاث الدم والغدد - أ.د/ أسامة عبدالمتعال منصور",
-        "تسجيل ضريبي: 761004653  |  تاريخ إصدارها: 2024/02/01  |  كود النشاط: 8690",
-        "العنوان: 78 ش طلعت حرب - إمبابة"
-    ]
-    for idx_l, hl in enumerate(hdr_lines):
-        if use_ar_font:
-            pdf.set_font("Amiri", size=13 if idx_l == 0 else 10)
-            pdf.cell(0, 7 if idx_l == 0 else 5.5, _safe_ar_cell_text(hl, use_ar_font), new_x="LMARGIN", new_y="NEXT", align="C")
-        else:
-            pdf.cell(0, 6, _ascii_safe(hl), new_x="LMARGIN", new_y="NEXT", align="C")
+    def _f_sz(sz):
+        pdf.set_font(font_name, size=sz)
 
-    pdf.ln(2)
-    pdf.set_draw_color(14, 77, 146)
-    pdf.line(10, pdf.get_y(), 200, pdf.get_y())
-    pdf.ln(3)
+    def _t(s):
+        return _safe_ar_cell_text(s, use_ar_font)
 
-    # PO Title & Supplier meta
-    if use_ar_font:
-        pdf.set_font("Amiri", size=14)
-    pdf.set_text_color(14, 77, 146)
-    title_po = f"طلب شراء (Purchase Order) - شركة: {supplier_name}"
-    pdf.cell(0, 8, _safe_ar_cell_text(title_po, use_ar_font), new_x="LMARGIN", new_y="NEXT", align="C")
+    def _draw_two_sided_header():
+        top_y = 10
+        pdf.set_text_color(15, 23, 42)
+        # Left side (tax details) — center left completely blank for pre-printed logo
+        left_lines = [
+            "تسجيل ضريبي: 761004653",
+            "تاريخ إصدارها: 2024/02/01",
+            "كود النشاط: 8690"
+        ]
+        # Right side (lab details — without "مدير وحدة دلالات الأورام في جامعة الأزهر")
+        right_lines = [
+            "معامل التحاليل الطبية",
+            "وأبحاث الدم والغدد",
+            "أ.د / أسامة عبد المتعال منصور",
+            "دكتوراه الكيمياء الحيوية"
+        ]
+        _f_sz(10.5)
+        for i in range(4):
+            pdf.set_y(top_y + (i * 5.8))
+            pdf.set_x(12)
+            if i < len(left_lines):
+                pdf.cell(62, 5.5, _t(left_lines[i]), align="L")
+            pdf.set_x(132)
+            if i < len(right_lines):
+                pdf.cell(66, 5.5, _t(right_lines[i]), align="R")
 
-    if use_ar_font:
-        pdf.set_font("Amiri", size=10)
-    pdf.set_text_color(51, 65, 85)
-    sub_po = f"التاريخ: {date.today()}  |  المدة المطلوبة: {months_cover} شهور  |  الجهة: {scope_label}"
-    pdf.cell(0, 6, _safe_ar_cell_text(sub_po, use_ar_font), new_x="LMARGIN", new_y="NEXT", align="C")
-    pdf.ln(3)
+        pdf.set_y(top_y + 26)
+        pdf.set_draw_color(14, 77, 146)
+        pdf.set_line_width(0.4)
+        pdf.line(12, pdf.get_y(), 198, pdf.get_y())
+        pdf.ln(5)
 
-    # Columns (RTL visual order for FPDF)
-    cols_po = ["ملاحظات / السعر", "الوحدة", "الكمية المطلوبة", "كود الجهاز", "الشركة المصنعة", "الصنف", "م"]
-    col_widths_po = [34.0, 20.0, 26.0, 26.0, 34.0, 38.0, 12.0]
+    def _draw_signature_and_footer():
+        # Signature block above footer with space for live signature
+        pdf.set_y(252)
+        pdf.set_text_color(15, 23, 42)
+        _f_sz(11)
+        pdf.set_x(12)
+        pdf.cell(186, 6, _t("مدير المعمل"), align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_x(12)
+        pdf.cell(186, 6, _t("د. محمد نصيري عبده النصيري"), align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(8)  # مساحة فارغة للإمضاء الحي
+        _f_sz(10)
+        pdf.set_text_color(71, 85, 105)
+        pdf.set_x(12)
+        pdf.cell(186, 5, _t(f"التاريخ: {date.today().strftime('%Y-%m-%d')}"), align="L", new_x="LMARGIN", new_y="NEXT")
+
+        # Footer address at the very bottom
+        pdf.set_y(280)
+        pdf.set_draw_color(203, 213, 225)
+        pdf.line(12, 279, 198, 279)
+        _f_sz(9.5)
+        pdf.set_text_color(51, 65, 85)
+        pdf.cell(0, 6, _t("78 شارع طلعت حرب، مدينة العمال، إمبابة، الجيزة"), align="C")
+
+    # Group by supplier so every supplier starts on a fresh page
+    if "المورد" in df_po.columns:
+        sup_groups = [(str(sn), grp.copy()) for sn, grp in df_po.groupby("المورد", sort=True)]
+    else:
+        sup_groups = [(str(supplier_name), df_po.copy())]
+
+    # Table columns in RTL visual order for FPDF: الوحدة | الكمية | الجهاز | الصنف | م
+    cols_po = ["الوحدة", "الكمية", "الجهاز", "الصنف", "م"]
+    col_widths_po = [28.0, 26.0, 56.0, 62.0, 14.0]
     row_h = 8.5
 
-    pdf.set_fill_color(14, 77, 146)
-    pdf.set_text_color(255, 255, 255)
-    for col_name, cw in zip(cols_po, col_widths_po):
-        lbl = _safe_ar_cell_text(col_name, use_ar_font)
-        pdf.cell(cw, row_h, lbl, border=1, align="C", fill=True)
-    pdf.ln(row_h)
+    for sup_lbl, grp_df in sup_groups:
+        # Sort alphabetically by item name and renumber 1..N
+        grp_df = grp_df.sort_values(by="الصنف", key=lambda s: s.astype(str).str.strip().str.casefold())
 
-    pdf.set_text_color(15, 23, 42)
-    for i_r, (_, r_po) in enumerate(df_po.iterrows(), start=1):
-        fill_b = (i_r % 2 == 0)
-        pdf.set_fill_color(241, 245, 249) if fill_b else pdf.set_fill_color(255, 255, 255)
-        vals_rtl = [
-            "",  # empty price/notes cell for supplier to fill
-            str(r_po.get("الوحدة") or "-"),
-            f"{float(r_po.get('الكمية المطلوبة') or 0):,.0f}",
-            str(r_po.get("كود الجهاز") or "-"),
-            str(r_po.get("الشركة المصنعة") or "-"),
-            str(r_po.get("الصنف") or "-"),
-            str(i_r)
-        ]
-        for val_s, cw in zip(vals_rtl, col_widths_po):
-            lbl = _safe_ar_cell_text(val_s, use_ar_font)
-            pdf.cell(cw, row_h, lbl, border=1, align="C", fill=True)
+        pdf.add_page()
+        _draw_two_sided_header()
+
+        # Formal request greeting paragraph (no slashes)
+        pdf.set_text_color(14, 77, 146)
+        _f_sz(12.5)
+        pdf.cell(0, 7, _t(f"السادة شركة {sup_lbl} المحترمين"), new_x="LMARGIN", new_y="NEXT", align="R")
+        pdf.set_text_color(30, 41, 59)
+        _f_sz(11)
+        pdf.cell(0, 7, _t("تحية طيبة وبعد،"), new_x="LMARGIN", new_y="NEXT", align="R")
+        pdf.cell(0, 7, _t("نرجو من سيادتكم التكرم بتوريد الأصناف الموضحة في الجدول التالي:"), new_x="LMARGIN", new_y="NEXT", align="R")
+        pdf.ln(3)
+
+        # Table header
+        pdf.set_fill_color(14, 77, 146)
+        pdf.set_text_color(255, 255, 255)
+        _f_sz(11)
+        pdf.set_x(12)
+        for col_name, cw in zip(cols_po, col_widths_po):
+            pdf.cell(cw, row_h, _t(col_name), border=1, align="C", fill=True)
         pdf.ln(row_h)
+
+        # Table rows
+        pdf.set_text_color(15, 23, 42)
+        _f_sz(10.5)
+        for i_r, (_, r_po) in enumerate(grp_df.iterrows(), start=1):
+            if pdf.get_y() > 240:
+                _draw_signature_and_footer()
+                pdf.add_page()
+                _draw_two_sided_header()
+                pdf.set_fill_color(14, 77, 146)
+                pdf.set_text_color(255, 255, 255)
+                _f_sz(11)
+                pdf.set_x(12)
+                for col_name, cw in zip(cols_po, col_widths_po):
+                    pdf.cell(cw, row_h, _t(col_name), border=1, align="C", fill=True)
+                pdf.ln(row_h)
+                pdf.set_text_color(15, 23, 42)
+                _f_sz(10.5)
+
+            fill_b = (i_r % 2 == 0)
+            pdf.set_fill_color(241, 245, 249) if fill_b else pdf.set_fill_color(255, 255, 255)
+            dev_merged = str(r_po.get("الجهاز") or r_po.get("الشركة المصنعة وكود الجهاز") or "-").strip()
+            vals_rtl = [
+                str(r_po.get("الوحدة") or "-"),
+                f"{int(round(float(r_po.get('الكمية المطلوبة') or 0))):,}",
+                dev_merged,
+                str(r_po.get("الصنف") or "-"),
+                str(i_r)
+            ]
+            pdf.set_x(12)
+            for val_s, cw in zip(vals_rtl, col_widths_po):
+                pdf.cell(cw, row_h, _t(val_s), border=1, align="C", fill=True)
+            pdf.ln(row_h)
+
+        _draw_signature_and_footer()
 
     out = pdf.output()
     if isinstance(out, (bytes, bytearray)):
@@ -2676,216 +2748,384 @@ elif selected_page == "🏢 المخزن الرئيسي":
 # 6. شاشة: الطلبيات (بدون بانر العنوان + فلاتر بنفس خط وتوسيط وبولد التكويد)
 # =========================================================================
 elif selected_page == "↳ 🛒 الطلبيات":
-    items_df = get_df("items")
-    locs_df = get_df("locations")
-    rates_df = get_df("location_consumption_rates")
-    sups_df = get_df("suppliers")
-    alloc_df = get_df("item_manufacturer_allocations")
+    ord_tab_main, ord_tab_comp = st.tabs([
+        "🛒 الطلبيات",
+        "📤 طلب الشركات"
+    ])
 
-    st.markdown("""
-    <style>
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) > div.element-container:has(.ord-flt-marker) {
-        display: none !important;
-        height: 0 !important;
-        margin: 0 !important;
-        padding: 0 !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] {
-        display: flex !important;
-        justify-content: center !important;
-        align-items: center !important;
-        width: 100% !important;
-        text-align: center !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] p,
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] label,
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] span {
-        text-align: center !important;
-        width: 100% !important;
-        font-family: 'Cairo', sans-serif !important;
-        font-size: 14px !important;
-        font-weight: 900 !important;
-        color: #000000 !important;
-        margin-bottom: 5px !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] p,
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] label,
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] span {
-        font-size: 12.5px !important;
-        white-space: nowrap !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] > div {
-        min-height: 38px !important;
-        padding-top: 2px !important;
-        padding-bottom: 2px !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] span,
-    div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] div {
-        font-size: 12px !important;
-        font-weight: 800 !important;
-        color: #000000 !important;
-        text-align: center !important;
-        justify-content: center !important;
-    }
-    </style>
-    """, unsafe_allow_html=True)
+    with ord_tab_main:
 
-    # تجهيز خيارات الفلاتر الستة لصف واحد متناسق
-    sup_filter_opts = ["الكل"] + (sorted(sups_df["name"].dropna().astype(str).unique().tolist(), key=_alpha_key) if not sups_df.empty else [])
-    manuf_filter_opts = ["الكل"] + (sorted(list({
-        str(x).strip() for x in alloc_df["manufacturer_name"].dropna().tolist() if str(x).strip()
-    }), key=_alpha_key) if (not alloc_df.empty and "manufacturer_name" in alloc_df.columns) else [])
-    dev_filter_opts = ["الكل"] + (sorted(list({
-        str(x).strip() for x in alloc_df["device_code"].dropna().tolist() if str(x).strip()
-    }), key=_alpha_key) if (not alloc_df.empty and "device_code" in alloc_df.columns) else [])
+        items_df = get_df("items")
+        locs_df = get_df("locations")
+        rates_df = get_df("location_consumption_rates")
+        sups_df = get_df("suppliers")
+        alloc_df = get_df("item_manufacturer_allocations")
 
-    with st.container():
-        st.markdown('<span class="ord-flt-marker"></span>', unsafe_allow_html=True)
-        f1, f2, f3, f4, f5, f6 = st.columns(6, gap="small")
-        with f1:
-            sub_locs = locs_df[locs_df["location_type"] != "main"] if not locs_df.empty else pd.DataFrame()
-            loc_options = ["الكل (إجمالي المعمل)"] + (sorted(sub_locs["name"].dropna().astype(str).tolist(), key=_alpha_key) if not sub_locs.empty else [])
-            sel_order_loc = st.selectbox("🏥 الوحدة أو الفرع", loc_options, key="ord_flt_loc")
-        with f2:
-            cat_filter = st.selectbox("📂 التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="ord_flt_cat")
-        with f3:
-            item_names_list = ["الكل"] + (sorted(items_df["name"].unique().tolist(), key=_alpha_key) if not items_df.empty else [])
-            sel_order_item = st.selectbox("🧪 الصنف أو الاختبار", item_names_list, key="ord_flt_item")
-        with f4:
-            sel_order_sup = st.selectbox("🏢 المورد", sup_filter_opts, key="ord_flt_sup")
-        with f5:
-            sel_order_manuf = st.selectbox("🏭 الشركة المصنعة", manuf_filter_opts, key="ord_flt_manuf")
-        with f6:
-            sel_order_dev = st.selectbox("🖥️ كود الجهاز", dev_filter_opts, key="ord_flt_dev")
+        st.markdown("""
+        <style>
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) > div.element-container:has(.ord-flt-marker) {
+            display: none !important;
+            height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] {
+            display: flex !important;
+            justify-content: center !important;
+            align-items: center !important;
+            width: 100% !important;
+            text-align: center !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] p,
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] label,
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] span {
+            text-align: center !important;
+            width: 100% !important;
+            font-family: 'Cairo', sans-serif !important;
+            font-size: 14px !important;
+            font-weight: 900 !important;
+            color: #000000 !important;
+            margin-bottom: 5px !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] p,
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] label,
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] span {
+            font-size: 12.5px !important;
+            white-space: nowrap !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] > div {
+            min-height: 38px !important;
+            padding-top: 2px !important;
+            padding-bottom: 2px !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] span,
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] div {
+            font-size: 12px !important;
+            font-weight: 800 !important;
+            color: #000000 !important;
+            text-align: center !important;
+            justify-content: center !important;
+        }
+        </style>
+        """, unsafe_allow_html=True)
 
-        months_cover = st.slider("📅 حدد عدد الشهور المطلوب تغطيتها في الطلبية:", min_value=1, max_value=12, value=3)
+        # تجهيز خيارات الفلاتر الستة لصف واحد متناسق
+        sup_filter_opts = ["الكل"] + (sorted(sups_df["name"].dropna().astype(str).unique().tolist(), key=_alpha_key) if not sups_df.empty else [])
+        manuf_filter_opts = ["الكل"] + (sorted(list({
+            str(x).strip() for x in alloc_df["manufacturer_name"].dropna().tolist() if str(x).strip()
+        }), key=_alpha_key) if (not alloc_df.empty and "manufacturer_name" in alloc_df.columns) else [])
+        dev_filter_opts = ["الكل"] + (sorted(list({
+            str(x).strip() for x in alloc_df["device_code"].dropna().tolist() if str(x).strip()
+        }), key=_alpha_key) if (not alloc_df.empty and "device_code" in alloc_df.columns) else [])
 
-    if sel_order_loc == "الكل (إجمالي المعمل)":
-        inv_res = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", 1).execute()
-        stock_col_title = "الرصيد الحالي بالمخزن الرئيسي"
-    else:
-        target_loc_id = int(sub_locs[sub_locs["name"] == sel_order_loc].iloc[0]["id"])
-        inv_res = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", target_loc_id).execute()
-        stock_col_title = f"الرصيد الحالي في ({sel_order_loc})"
-    
-    stock_by_item = {}
-    for r in (inv_res.data or []):
-        if r.get("batches"):
-            iid = r["batches"]["item_id"]
-            stock_by_item[iid] = stock_by_item.get(iid, 0) + float(r["tests_available"])
+        with st.container():
+            st.markdown('<span class="ord-flt-marker"></span>', unsafe_allow_html=True)
+            f1, f2, f3, f4, f5, f6 = st.columns(6, gap="small")
+            with f1:
+                sub_locs = locs_df[locs_df["location_type"] != "main"] if not locs_df.empty else pd.DataFrame()
+                loc_options = ["الكل (إجمالي المعمل)"] + (sorted(sub_locs["name"].dropna().astype(str).tolist(), key=_alpha_key) if not sub_locs.empty else [])
+                sel_order_loc = st.selectbox("🏥 الوحدة أو الفرع", loc_options, key="ord_flt_loc")
+            with f2:
+                cat_filter = st.selectbox("📂 التصنيف", ["الكل", "محاليل وكواشف", "مستهلكات"], key="ord_flt_cat")
+            with f3:
+                item_names_list = ["الكل"] + (sorted(items_df["name"].unique().tolist(), key=_alpha_key) if not items_df.empty else [])
+                sel_order_item = st.selectbox("🧪 الصنف أو الاختبار", item_names_list, key="ord_flt_item")
+            with f4:
+                sel_order_sup = st.selectbox("🏢 المورد", sup_filter_opts, key="ord_flt_sup")
+            with f5:
+                sel_order_manuf = st.selectbox("🏭 الشركة المصنعة", manuf_filter_opts, key="ord_flt_manuf")
+            with f6:
+                sel_order_dev = st.selectbox("🖥️ كود الجهاز", dev_filter_opts, key="ord_flt_dev")
 
-    sup_name_map = {}
-    if not sups_df.empty:
-        for _, sr in sups_df.iterrows():
-            sup_name_map[int(sr["id"])] = str(sr["name"])
+            months_cover = st.slider("📅 حدد عدد الشهور المطلوب تغطيتها في الطلبية:", min_value=1, max_value=12, value=3)
 
-    order_rows = []
-    for _, it in items_df.iterrows():
-        iid = int(it["id"])
-        it_cat_ar = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
-        
-        if cat_filter != "الكل" and it_cat_ar != cat_filter:
-            continue
-        if sel_order_item != "الكل" and it["name"] != sel_order_item:
-            continue
-        
         if sel_order_loc == "الكل (إجمالي المعمل)":
-            rate = float(it["monthly_consumption_rate"] or 0)
+            inv_res = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", 1).execute()
+            stock_col_title = "الرصيد الحالي بالمخزن الرئيسي"
         else:
-            if not rates_df.empty:
-                match_r = rates_df[(rates_df["location_id"] == target_loc_id) & (rates_df["item_id"] == iid)]
-                rate = float(match_r.iloc[0]["monthly_tests_rate"]) if not match_r.empty else 0.0
+            target_loc_id = int(sub_locs[sub_locs["name"] == sel_order_loc].iloc[0]["id"])
+            inv_res = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", target_loc_id).execute()
+            stock_col_title = f"الرصيد الحالي في ({sel_order_loc})"
+
+        stock_by_item = {}
+        for r in (inv_res.data or []):
+            if r.get("batches"):
+                iid = r["batches"]["item_id"]
+                stock_by_item[iid] = stock_by_item.get(iid, 0) + float(r["tests_available"])
+
+        sup_name_map = {}
+        if not sups_df.empty:
+            for _, sr in sups_df.iterrows():
+                sup_name_map[int(sr["id"])] = str(sr["name"])
+
+        order_rows = []
+        for _, it in items_df.iterrows():
+            iid = int(it["id"])
+            it_cat_ar = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
+
+            if cat_filter != "الكل" and it_cat_ar != cat_filter:
+                continue
+            if sel_order_item != "الكل" and it["name"] != sel_order_item:
+                continue
+
+            if sel_order_loc == "الكل (إجمالي المعمل)":
+                rate = float(it["monthly_consumption_rate"] or 0)
             else:
-                rate = 0.0
-
-        if rate > 0:
-            needed_total = rate * months_cover
-            current_stock = stock_by_item.get(iid, 0)
-            deficit = max(0, needed_total - current_stock)
-            unit_label = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
-            
-            if deficit > 0:
-                item_allocs = alloc_df[alloc_df["item_id"] == iid] if not alloc_df.empty else pd.DataFrame()
-                if not item_allocs.empty:
-                    for _, al in item_allocs.iterrows():
-                        pct_val = float(al.get("order_percentage") or 0)
-                        m_name = str(al.get("manufacturer_name") or "-")
-                        d_code = str(al.get("device_code") or "-")
-                        sup_n = sup_name_map.get(int(al["supplier_id"]), "-") if pd.notna(al.get("supplier_id")) else "-"
-                        share_qty = int(math.ceil(deficit * (pct_val / 100.0) - 1e-9))
-                        if sel_order_sup != "الكل" and sup_n != sel_order_sup:
-                            continue
-                        if sel_order_manuf != "الكل" and m_name.strip() != sel_order_manuf:
-                            continue
-                        if sel_order_dev != "الكل" and d_code.strip() != sel_order_dev:
-                            continue
-                        order_rows.append({
-                            "الصنف": str(it["name"]),
-                            "التصنيف": str(it_cat_ar),
-                            "المورد": sup_n,
-                            "الشركة المصنعة": m_name,
-                            "كود الجهاز": d_code,
-                            "النسبة %": f"{pct_val:g}%",
-                            "الكمية المطلوبة (حسب النسبة)": float(share_qty),
-                            "الوحدة": str(unit_label)
-                        })
+                if not rates_df.empty:
+                    match_r = rates_df[(rates_df["location_id"] == target_loc_id) & (rates_df["item_id"] == iid)]
+                    rate = float(match_r.iloc[0]["monthly_tests_rate"]) if not match_r.empty else 0.0
                 else:
-                    if sel_order_sup == "الكل" and sel_order_manuf == "الكل" and sel_order_dev == "الكل":
-                        order_rows.append({
-                            "الصنف": str(it["name"]),
-                            "التصنيف": str(it_cat_ar),
-                            "المورد": "-",
-                            "الشركة المصنعة": "-",
-                            "كود الجهاز": "-",
-                            "النسبة %": "100%",
-                            "الكمية المطلوبة (حسب النسبة)": int(math.ceil(deficit - 1e-9)),
-                            "الوحدة": str(unit_label)
+                    rate = 0.0
+
+            if rate > 0:
+                needed_total = rate * months_cover
+                current_stock = stock_by_item.get(iid, 0)
+                deficit = max(0, needed_total - current_stock)
+                unit_label = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
+
+                if deficit > 0:
+                    item_allocs = alloc_df[alloc_df["item_id"] == iid] if not alloc_df.empty else pd.DataFrame()
+                    if not item_allocs.empty:
+                        for _, al in item_allocs.iterrows():
+                            pct_val = float(al.get("order_percentage") or 0)
+                            m_name = str(al.get("manufacturer_name") or "-")
+                            d_code = str(al.get("device_code") or "-")
+                            sup_n = sup_name_map.get(int(al["supplier_id"]), "-") if pd.notna(al.get("supplier_id")) else "-"
+                            share_qty = int(math.ceil(deficit * (pct_val / 100.0) - 1e-9))
+                            if sel_order_sup != "الكل" and sup_n != sel_order_sup:
+                                continue
+                            if sel_order_manuf != "الكل" and m_name.strip() != sel_order_manuf:
+                                continue
+                            if sel_order_dev != "الكل" and d_code.strip() != sel_order_dev:
+                                continue
+                            order_rows.append({
+                                "الصنف": str(it["name"]),
+                                "التصنيف": str(it_cat_ar),
+                                "المورد": sup_n,
+                                "الشركة المصنعة": m_name,
+                                "كود الجهاز": d_code,
+                                "النسبة %": f"{pct_val:g}%",
+                                "الكمية المطلوبة (حسب النسبة)": float(share_qty),
+                                "الوحدة": str(unit_label)
+                            })
+                    else:
+                        if sel_order_sup == "الكل" and sel_order_manuf == "الكل" and sel_order_dev == "الكل":
+                            order_rows.append({
+                                "الصنف": str(it["name"]),
+                                "التصنيف": str(it_cat_ar),
+                                "المورد": "-",
+                                "الشركة المصنعة": "-",
+                                "كود الجهاز": "-",
+                                "النسبة %": "100%",
+                                "الكمية المطلوبة (حسب النسبة)": int(math.ceil(deficit - 1e-9)),
+                                "الوحدة": str(unit_label)
+                            })
+
+        if order_rows:
+            st.markdown("<br>", unsafe_allow_html=True)
+
+            ord_headers = [
+                "الصنف",
+                "التصنيف",
+                "المورد",
+                "الشركة المصنعة",
+                "كود الجهاز",
+                "النسبة %",
+                "الكمية المطلوبة",
+                "الوحدة"
+            ]
+            styled_ord_rows = []
+            for r_item in order_rows:
+                styled_ord_rows.append([
+                    (r_item["الصنف"], "color:#0e4d92; font-weight:800;"),
+                    r_item["التصنيف"],
+                    r_item["المورد"],
+                    (r_item["الشركة المصنعة"], "font-weight:800;"),
+                    r_item["كود الجهاز"],
+                    (r_item["النسبة %"], "color:#0284c7; font-weight:800;"),
+                    (f"{r_item['الكمية المطلوبة (حسب النسبة)']:,.0f}", "color:#dc2626; font-weight:800;"),
+                    (r_item["الوحدة"], "color:#0d9488; font-weight:800;")
+                ])
+            render_styled_table(ord_headers, styled_ord_rows)
+
+            df_ord = pd.DataFrame(order_rows)
+            file_tag = "all_lab" if sel_order_loc == "الكل (إجمالي المعمل)" else sel_order_loc
+            render_export_buttons(
+                df_ord,
+                f"order_{file_tag}_{months_cover}_months",
+                "طلبية شراء واحتياجات",
+                f"الجهة: {sel_order_loc} | المدة: {months_cover} شهور | التاريخ: {date.today()}",
+                key_prefix="ord_dl"
+            )
+
+
+        else:
+            st.success("✅ لا يوجد عجز مطلوب شراؤه بناءً على الفلاتر والمدة المحددة!")
+
+    # =========================================================================
+    # 6B. شاشة مستقلة: طلب من الشركات (معاينة البيانات قبل إصدار PDF / Excel)
+    # =========================================================================
+
+    with ord_tab_comp:
+        items_df_oc = get_df("items")
+        locs_df_oc = get_df("locations")
+        rates_df_oc = get_df("location_consumption_rates")
+        sups_df_oc = get_df("suppliers")
+        alloc_df_oc = get_df("item_manufacturer_allocations")
+
+        sup_map_oc = {int(sr["id"]): str(sr["name"]) for _, sr in sups_df_oc.iterrows()} if not sups_df_oc.empty else {}
+
+        # Build raw company order rows (depends on allocation percentages)
+        months_oc = st.slider("📅 عدد الشهور المطلوب تغطيتها في طلب الشركات:", min_value=1, max_value=12, value=3, key="oc_months_sld")
+        inv_res_oc = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", 1).execute()
+        stock_by_item_oc = {}
+        for r_oc in (inv_res_oc.data or []):
+            if r_oc.get("batches"):
+                iid_oc = r_oc["batches"]["item_id"]
+                stock_by_item_oc[iid_oc] = stock_by_item_oc.get(iid_oc, 0) + float(r_oc["tests_available"])
+
+        raw_oc_rows = []
+        for _, it_oc in items_df_oc.iterrows():
+            iid_oc = int(it_oc["id"])
+            rate_oc = float(it_oc["monthly_consumption_rate"] or 0)
+            if rate_oc <= 0:
+                continue
+            needed_oc = rate_oc * months_oc
+            cur_st_oc = stock_by_item_oc.get(iid_oc, 0)
+            def_oc = max(0, needed_oc - cur_st_oc)
+            if def_oc <= 0:
+                continue
+            u_lbl_oc = "اختبار" if it_oc["sub_unit_name"] == "تست" else str(it_oc["sub_unit_name"])
+            it_allocs_oc = alloc_df_oc[alloc_df_oc["item_id"] == iid_oc] if not alloc_df_oc.empty else pd.DataFrame()
+            if not it_allocs_oc.empty:
+                for _, al_oc in it_allocs_oc.iterrows():
+                    pct_oc = float(al_oc.get("order_percentage") or 0)
+                    m_oc = str(al_oc.get("manufacturer_name") or "").strip() or "-"
+                    d_oc = str(al_oc.get("device_code") or "").strip() or "-"
+                    s_oc = sup_map_oc.get(int(al_oc["supplier_id"]), "-") if pd.notna(al_oc.get("supplier_id")) else "-"
+                    md_oc = f"{m_oc} - {d_oc}" if (m_oc != "-" and d_oc != "-") else (m_oc if m_oc != "-" else d_oc)
+                    qty_oc = int(math.ceil(def_oc * (pct_oc / 100.0) - 1e-9))
+                    if qty_oc > 0:
+                        raw_oc_rows.append({
+                            "key": f"{iid_oc}_{s_oc}_{m_oc}_{d_oc}",
+                            "المورد": s_oc,
+                            "الشركة المصنعة": m_oc,
+                            "كود الجهاز": d_oc,
+                            "الشركة المصنعة وكود الجهاز": md_oc,
+                            "الصنف": str(it_oc["name"]),
+                            "الكمية المطلوبة": qty_oc,
+                            "الوحدة": u_lbl_oc
                         })
-    
-    if order_rows:
-        st.markdown("<br>", unsafe_allow_html=True)
+            else:
+                qty_oc = int(math.ceil(def_oc - 1e-9))
+                if qty_oc > 0:
+                    raw_oc_rows.append({
+                        "key": f"{iid_oc}_-_-_-",
+                        "المورد": "-",
+                        "الشركة المصنعة": "-",
+                        "كود الجهاز": "-",
+                        "الشركة المصنعة وكود الجهاز": "-",
+                        "الصنف": str(it_oc["name"]),
+                        "الكمية المطلوبة": qty_oc,
+                        "الوحدة": u_lbl_oc
+                    })
 
-        ord_headers = [
-            "الصنف",
-            "التصنيف",
-            "المورد",
-            "الشركة المصنعة",
-            "كود الجهاز",
-            "النسبة %",
-            "الكمية المطلوبة",
-            "الوحدة"
+        # Filters: الشركة الموردة، الشركة المصنعة، الشركة المصنعة وكود الجهاز، الصنف (all sorted alphabetically)
+        oc_sup_opts = ["الكل"] + sorted(list({r["المورد"] for r in raw_oc_rows}), key=_alpha_key)
+        oc_manuf_opts = ["الكل"] + sorted(list({r["الشركة المصنعة"] for r in raw_oc_rows}), key=_alpha_key)
+        oc_md_opts = ["الكل"] + sorted(list({r["الشركة المصنعة وكود الجهاز"] for r in raw_oc_rows}), key=_alpha_key)
+        oc_item_opts = ["الكل"] + sorted(list({r["الصنف"] for r in raw_oc_rows}), key=_alpha_key)
+
+        with st.container():
+            st.markdown('<span class="ord-flt-marker"></span>', unsafe_allow_html=True)
+            of1, of2, of3, of4 = st.columns(4, gap="small")
+            with of1:
+                sel_oc_sup = st.selectbox("🏢 الشركة الموردة", oc_sup_opts, key="oc_flt_sup")
+            with of2:
+                sel_oc_manuf = st.selectbox("🏭 الشركة المصنعة", oc_manuf_opts, key="oc_flt_manuf")
+            with of3:
+                sel_oc_md = st.selectbox("🖥️ الشركة المصنعة وكود الجهاز", oc_md_opts, key="oc_flt_md")
+            with of4:
+                sel_oc_item = st.selectbox("🧪 الصنف", oc_item_opts, key="oc_flt_item")
+
+        filt_oc_rows = [
+            r for r in raw_oc_rows
+            if (sel_oc_sup == "الكل" or r["المورد"] == sel_oc_sup)
+            and (sel_oc_manuf == "الكل" or r["الشركة المصنعة"] == sel_oc_manuf)
+            and (sel_oc_md == "الكل" or r["الشركة المصنعة وكود الجهاز"] == sel_oc_md)
+            and (sel_oc_item == "الكل" or r["الصنف"] == sel_oc_item)
         ]
-        styled_ord_rows = []
-        for r_item in order_rows:
-            styled_ord_rows.append([
-                (r_item["الصنف"], "color:#0e4d92; font-weight:800;"),
-                r_item["التصنيف"],
-                r_item["المورد"],
-                (r_item["الشركة المصنعة"], "font-weight:800;"),
-                r_item["كود الجهاز"],
-                (r_item["النسبة %"], "color:#0284c7; font-weight:800;"),
-                (f"{r_item['الكمية المطلوبة (حسب النسبة)']:,.0f}", "color:#dc2626; font-weight:800;"),
-                (r_item["الوحدة"], "color:#0d9488; font-weight:800;")
-            ])
-        render_styled_table(ord_headers, styled_ord_rows)
+        filt_oc_rows = sorted(filt_oc_rows, key=lambda x: (_alpha_key(x["المورد"]), _alpha_key(x["الصنف"])))
 
-        df_ord = pd.DataFrame(order_rows)
-        file_tag = "all_lab" if sel_order_loc == "الكل (إجمالي المعمل)" else sel_order_loc
-        render_export_buttons(
-            df_ord,
-            f"order_{file_tag}_{months_cover}_months",
-            "طلبية شراء واحتياجات",
-            f"الجهة: {sel_order_loc} | المدة: {months_cover} شهور | التاريخ: {date.today()}",
-            key_prefix="ord_dl"
-        )
+        if not filt_oc_rows:
+            st.success("✅ لا توجد أصناف مطلوبة للشركات بناءً على الفلاتر والمدة المحددة.")
+        else:
+            st.markdown("<br>", unsafe_allow_html=True)
+            # Table header: تضمين (Checkbox) | م | الصنف | الشركة المصنعة وكود الجهاز | الكمية المطلوبة | الوحدة
+            oc_w = [0.55, 0.45, 1.5, 1.5, 0.9, 0.8]
+            oc_hdrs = ["OK", "م", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة"]
+            oh_cols = st.columns(oc_w)
+            for idx_oh, h_lbl in enumerate(oc_hdrs):
+                with oh_cols[idx_oh]:
+                    st.markdown(f"<div class='tbl-hdr-cell'>{h_lbl}</div>", unsafe_allow_html=True)
 
+            selected_oc_export = []
+            for idx_oc, r_oc in enumerate(filt_oc_rows, start=1):
+                rc_oc = st.columns(oc_w)
+                with rc_oc[0]:
+                    is_ok = st.checkbox("", value=True, key=f"oc_chk_{r_oc['key']}")
+                with rc_oc[1]:
+                    st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{idx_oc}</div>", unsafe_allow_html=True)
+                with rc_oc[2]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{r_oc['الصنف']}</div>", unsafe_allow_html=True)
+                with rc_oc[3]:
+                    st.markdown(f"<div class='tbl-row-cell'>{r_oc['الشركة المصنعة وكود الجهاز']}</div>", unsafe_allow_html=True)
+                with rc_oc[4]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{r_oc['الكمية المطلوبة']:,}</div>", unsafe_allow_html=True)
+                with rc_oc[5]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{r_oc['الوحدة']}</div>", unsafe_allow_html=True)
 
-    else:
-        st.success("✅ لا يوجد عجز مطلوب شراؤه بناءً على الفلاتر والمدة المحددة!")
+                if is_ok:
+                    selected_oc_export.append({
+                        "المورد": r_oc["المورد"],
+                        "الصنف": r_oc["الصنف"],
+                        "الشركة المصنعة وكود الجهاز": r_oc["الشركة المصنعة وكود الجهاز"],
+                        "الجهاز": r_oc["الشركة المصنعة وكود الجهاز"],
+                        "الكمية المطلوبة": r_oc["الكمية المطلوبة"],
+                        "الوحدة": r_oc["الوحدة"]
+                    })
 
-# =========================================================================
-# 6B. شاشة مستقلة: طلب من الشركات (معاينة البيانات قبل إصدار PDF / Excel)
-# =========================================================================
+            st.markdown("<br>", unsafe_allow_html=True)
+            if not selected_oc_export:
+                st.warning("⚠️ لم يتم تحديد أي صنف لإصداره في الطلبية.")
+            else:
+                df_oc_exp = pd.DataFrame(selected_oc_export)
+                df_oc_xlsx = df_oc_exp[["المورد", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة"]].copy()
+                oc_pdf_bytes = generate_supplier_po_pdf(df_oc_exp, sel_oc_sup, months_oc, "المخزن الرئيسي")
+                oc_csv_bytes = df_oc_xlsx.to_csv(index=False).encode("utf-8-sig")
+
+                dl_oc1, dl_oc2 = st.columns(2)
+                with dl_oc1:
+                    st.download_button(
+                        f"📄 تحميل طلب الشركات (PDF) — {len(selected_oc_export)} صنف",
+                        data=oc_pdf_bytes,
+                        file_name=f"company_orders_{months_oc}M_{date.today()}.pdf",
+                        mime="application/pdf",
+                        type="secondary",
+                        key="oc_dl_pdf_btn",
+                        use_container_width=True
+                    )
+                with dl_oc2:
+                    st.download_button(
+                        f"📥 تحميل طلب الشركات (Excel / CSV) — {len(selected_oc_export)} صنف",
+                        data=oc_csv_bytes,
+                        file_name=f"company_orders_{months_oc}M_{date.today()}.csv",
+                        mime="text/csv",
+                        type="primary",
+                        key="oc_dl_csv_btn",
+                        use_container_width=True
+                    )
+
 elif selected_page == "↳ 📤 طلب من الشركات":
     render_page_header("📤 طلب من الشركات")
 
