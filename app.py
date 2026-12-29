@@ -774,27 +774,44 @@ def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل
         pdf.ln(5)
 
     def _draw_signature_and_footer():
-        # Signature block above footer with space for live signature
-        pdf.set_y(252)
+        # Temporarily pause auto page break so footer never spills onto an extra page
+        prev_apb = pdf.auto_page_break
+        prev_b_margin = pdf.b_margin
+        pdf.set_auto_page_break(auto=False, margin=5)
+
+        sig_box_x = 122
+        sig_box_w = 76
+        sig_top_y = 244
+
         pdf.set_text_color(15, 23, 42)
+        try:
+            pdf.set_font(font_name, "B", 11.5)
+        except Exception:
+            _f_sz(11.5)
+        pdf.set_xy(sig_box_x, sig_top_y)
+        pdf.cell(sig_box_w, 6, _t("مدير المعمل"), align="C")
+
+        # Blank line between "مدير المعمل" and the name
         _f_sz(11)
-        pdf.set_x(12)
-        pdf.cell(186, 6, _t("مدير المعمل"), align="L", new_x="LMARGIN", new_y="NEXT")
-        pdf.set_x(12)
-        pdf.cell(186, 6, _t("د. محمد نصيري عبده النصيري"), align="L", new_x="LMARGIN", new_y="NEXT")
-        pdf.ln(8)  # مساحة فارغة للإمضاء الحي
+        pdf.set_xy(sig_box_x, sig_top_y + 12)
+        pdf.cell(sig_box_w, 6, _t("د. محمد النصيري عبده النصيري"), align="C")
+
+        # Date directly below name without "التاريخ:" label
         _f_sz(10)
         pdf.set_text_color(71, 85, 105)
-        pdf.set_x(12)
-        pdf.cell(186, 5, _t(f"التاريخ: {date.today().strftime('%Y-%m-%d')}"), align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_xy(sig_box_x, sig_top_y + 18.5)
+        pdf.cell(sig_box_w, 5.5, _t(date.today().strftime("%Y-%m-%d")), align="C")
 
-        # Footer address at the very bottom
-        pdf.set_y(280)
+        # Footer address on every page at the bottom
         pdf.set_draw_color(203, 213, 225)
+        pdf.set_line_width(0.35)
         pdf.line(12, 279, 198, 279)
         _f_sz(9.5)
         pdf.set_text_color(51, 65, 85)
-        pdf.cell(0, 6, _t("78 شارع طلعت حرب، مدينة العمال، إمبابة، الجيزة"), align="C")
+        pdf.set_xy(12, 281)
+        pdf.cell(186, 6, _t("78 شارع طلعت حرب، مدينة العمال، إمبابة، الجيزة"), align="C")
+
+        pdf.set_auto_page_break(auto=prev_apb, margin=prev_b_margin)
 
     # Group by supplier so every supplier starts on a fresh page
     if "المورد" in df_po.columns:
@@ -837,7 +854,7 @@ def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل
         pdf.set_text_color(15, 23, 42)
         _f_sz(10.5)
         for i_r, (_, r_po) in enumerate(grp_df.iterrows(), start=1):
-            if pdf.get_y() > 240:
+            if pdf.get_y() > 232:
                 _draw_signature_and_footer()
                 pdf.add_page()
                 _draw_two_sided_header()
@@ -3073,7 +3090,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
             for idx_oc, r_oc in enumerate(filt_oc_rows, start=1):
                 rc_oc = st.columns(oc_w)
                 with rc_oc[0]:
-                    is_ok = st.checkbox("", value=True, key=f"oc_chk_{idx_oc}_{r_oc['key']}")
+                    is_ok = st.checkbox("تضمين", value=True, label_visibility="collapsed", key=f"oc_chk_{idx_oc}_{r_oc['key']}")
                 with rc_oc[1]:
                     st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{idx_oc}</div>", unsafe_allow_html=True)
                 with rc_oc[2]:
