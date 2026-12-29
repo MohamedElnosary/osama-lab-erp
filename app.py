@@ -2951,12 +2951,19 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             is_visible = ov.get("visible", True)
                             eff_pct = float(ov.get("pct", default_pct))
                             share_qty = int(math.ceil(deficit * (eff_pct / 100.0) - 1e-9))
+                            disp_mode = ov.get("disp_mode", "auto_25")
 
-                            if tpk_it > 0:
-                                boxes_25 = calc_boxes_25pct_rule(share_qty, tpk_it)
-                                final_qty_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else f"{share_qty:,.0f} {unit_label}"
-                            else:
+                            if disp_mode == "sub_unit":
                                 final_qty_lbl = f"{share_qty:,.0f} {unit_label}"
+                            elif disp_mode == "ceil_box":
+                                boxes_ceil = int(math.ceil(share_qty / tpk_it - 1e-9)) if (tpk_it > 0 and share_qty > 0) else 0
+                                final_qty_lbl = f"{boxes_ceil} {maj_u_lbl}" if boxes_ceil > 0 else f"{share_qty:,.0f} {unit_label}"
+                            else:
+                                if tpk_it > 0:
+                                    boxes_25 = calc_boxes_25pct_rule(share_qty, tpk_it)
+                                    final_qty_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else f"{share_qty:,.0f} {unit_label}"
+                                else:
+                                    final_qty_lbl = f"{share_qty:,.0f} {unit_label}"
 
                             if ov.get("custom_qty"):
                                 final_qty_lbl = str(ov["custom_qty"]).strip()
@@ -2987,12 +2994,19 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             is_visible = ov.get("visible", True)
                             eff_pct = float(ov.get("pct", 100.0))
                             qty_def_i = int(math.ceil(deficit * (eff_pct / 100.0) - 1e-9))
+                            disp_mode = ov.get("disp_mode", "auto_25")
 
-                            if tpk_it > 0:
-                                boxes_25 = calc_boxes_25pct_rule(qty_def_i, tpk_it)
-                                final_qty_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else f"{qty_def_i:,.0f} {unit_label}"
-                            else:
+                            if disp_mode == "sub_unit":
                                 final_qty_lbl = f"{qty_def_i:,.0f} {unit_label}"
+                            elif disp_mode == "ceil_box":
+                                boxes_ceil = int(math.ceil(qty_def_i / tpk_it - 1e-9)) if (tpk_it > 0 and qty_def_i > 0) else 0
+                                final_qty_lbl = f"{boxes_ceil} {maj_u_lbl}" if boxes_ceil > 0 else f"{qty_def_i:,.0f} {unit_label}"
+                            else:
+                                if tpk_it > 0:
+                                    boxes_25 = calc_boxes_25pct_rule(qty_def_i, tpk_it)
+                                    final_qty_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else f"{qty_def_i:,.0f} {unit_label}"
+                                else:
+                                    final_qty_lbl = f"{qty_def_i:,.0f} {unit_label}"
 
                             if ov.get("custom_qty"):
                                 final_qty_lbl = str(ov["custom_qty"]).strip()
@@ -3029,8 +3043,25 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 st.markdown(f"**الصنف:** {target_row['الصنف']} &nbsp;|&nbsp; **المورد:** {target_row['المورد']} &nbsp;|&nbsp; **الشركة المصنعة:** {target_row['الشركة المصنعة']}")
                 new_vis = st.checkbox("إظهار هذا البند في الطلبية", value=bool(target_row["_visible"]), key=f"ord_upd_vis_{rk}")
                 new_pct = st.number_input("تعديل النسبة % (لهذه الشاشة فقط)", min_value=0.0, max_value=100.0, value=float(target_row["_pct_num"]), step=5.0, key=f"ord_upd_pct_{rk}")
+
+                dm_opts = ["auto_25", "sub_unit", "ceil_box"]
+                dm_labels = {
+                    "auto_25": "الافتراضي (قاعدة 25% للعلب)",
+                    "sub_unit": f"عرض بالوحدة الصغرى فقط ({target_row['_unit_label']})",
+                    "ceil_box": f"إجبار علبة / وحدة كبرى كاملة ({target_row['_maj_u_lbl']})"
+                }
+                cur_dm = ov_cur.get("disp_mode", "auto_25")
+                dm_idx = dm_opts.index(cur_dm) if cur_dm in dm_opts else 0
+                new_disp_mode = st.radio(
+                    "طريقة عرض وحساب الكمية المطلوبة للمورد:",
+                    dm_opts,
+                    index=dm_idx,
+                    format_func=lambda x: dm_labels[x],
+                    key=f"ord_upd_dm_{rk}"
+                )
+
                 new_custom_qty = st.text_input(
-                    "تعديل الكمية المطلوبة النهائية للمورد (اختياري — اتركه فارغاً للحساب التلقائي):",
+                    "تعديل الكمية المطلوبة النهائية يدوياً (اختياري — اتركه فارغاً للتطبيق التلقائي للاختيار أعلاه):",
                     value=str(ov_cur.get("custom_qty", "")),
                     placeholder=f"مثال: {target_row['الكمية المطلوبة']}",
                     key=f"ord_upd_cq_{rk}"
@@ -3041,6 +3072,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         st.session_state["ord_main_overrides"][rk] = {
                             "visible": bool(new_vis),
                             "pct": float(new_pct),
+                            "disp_mode": new_disp_mode,
                             "custom_qty": new_custom_qty.strip()
                         }
                         st.session_state.pop("ord_active_edit_key", None)
