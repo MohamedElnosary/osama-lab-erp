@@ -559,7 +559,7 @@ def render_styled_table(headers: list, rows_data: list, row_bg_colors: list = No
             else:
                 raw_txt = cell_val
                 style_str = ""
-            safe_txt = "" if (raw_txt is None or str(raw_txt).strip() == "None") else str(raw_txt)
+            safe_txt = _clean_ui_text(raw_txt, "-")
             tds_list.append(f'<td style="background-color:{bg_color}; {style_str}">{safe_txt}</td>')
         trs_list.append("<tr>" + "".join(tds_list) + "</tr>")
 
@@ -890,6 +890,20 @@ def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل
     if isinstance(out, (bytes, bytearray)):
         return bytes(out)
     return str(out).encode("latin1", errors="replace")
+
+def _clean_ui_text(val, fallback: str = "-") -> str:
+    """تنظيف أي قيمة للعرض في الواجهة بحيث لا تظهر None أو NaN أو nan مطلقاً."""
+    if val is None:
+        return fallback
+    try:
+        if pd.isna(val):
+            return fallback
+    except Exception:
+        pass
+    s = str(val).strip()
+    if not s or s.lower() in ("none", "nan", "null", "nat"):
+        return fallback
+    return s
 
 def _clean_pdf_val(val, fallback: str = "-") -> str:
     """تنظيف أي قيمة قبل تمريرها للـ PDF لمنع ظهور NaN أو None أو nan."""
@@ -3328,23 +3342,23 @@ elif selected_page == "↳ 🛒 الطلبيات":
             for idx_ord_r, r_item in enumerate(visible_order_rows, start=1):
                 rc = st.columns(ord_w)
                 with rc[0]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{r_item['الصنف']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{_clean_ui_text(r_item.get('الصنف'))}</div>", unsafe_allow_html=True)
                 with rc[1]:
-                    st.markdown(f"<div class='tbl-row-cell'>{r_item['التصنيف']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell'>{_clean_ui_text(r_item.get('التصنيف'))}</div>", unsafe_allow_html=True)
                 with rc[2]:
-                    st.markdown(f"<div class='tbl-row-cell'>{r_item['المورد']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell'>{_clean_ui_text(r_item.get('المورد'))}</div>", unsafe_allow_html=True)
                 with rc[3]:
-                    st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{r_item['الشركة المصنعة']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{_clean_ui_text(r_item.get('الشركة المصنعة'))}</div>", unsafe_allow_html=True)
                 with rc[4]:
-                    st.markdown(f"<div class='tbl-row-cell'>{r_item['كود الجهاز']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell'>{_clean_ui_text(r_item.get('كود الجهاز'))}</div>", unsafe_allow_html=True)
                 with rc[5]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{r_item['النسبة %']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{_clean_ui_text(r_item.get('النسبة %'))}</div>", unsafe_allow_html=True)
                 with rc[6]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{r_item['الكمية المطلوبة (تفصيلي)']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{_clean_ui_text(r_item.get('الكمية المطلوبة (تفصيلي)'))}</div>", unsafe_allow_html=True)
                 with rc[7]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{r_item.get('سعة العلبة', '-')}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{_clean_ui_text(r_item.get('سعة العلبة'))}</div>", unsafe_allow_html=True)
                 with rc[8]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{r_item['الكمية المطلوبة']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{_clean_ui_text(r_item.get('الكمية المطلوبة'))}</div>", unsafe_allow_html=True)
                 with rc[9]:
                     if st.button("تحديث", key=f"ord_btn_upd_{idx_ord_r}_{r_item['_key']}", use_container_width=True):
                         st.session_state["ord_active_edit_key"] = r_item["_key"]
@@ -3365,15 +3379,15 @@ elif selected_page == "↳ 🛒 الطلبيات":
             # تجهيز ملف التصدير (Excel/CSV + PDF) مع زر Reset all بجانبهما
             if visible_order_rows:
                 df_ord = pd.DataFrame([{
-                    "الصنف": r["الصنف"],
-                    "التصنيف": r["التصنيف"],
-                    "المورد": r["المورد"],
-                    "الشركة المصنعة": r["الشركة المصنعة"],
-                    "كود الجهاز": r["كود الجهاز"],
-                    "النسبة %": r["النسبة %"],
-                    "الكمية (بالوحدة)": r["الكمية المطلوبة (تفصيلي)"],
-                    "سعة العلبة": r.get("سعة العلبة", "-"),
-                    "الكمية المطلوبة": r["الكمية المطلوبة"]
+                    "الصنف": _clean_ui_text(r.get("الصنف")),
+                    "التصنيف": _clean_ui_text(r.get("التصنيف")),
+                    "المورد": _clean_ui_text(r.get("المورد")),
+                    "الشركة المصنعة": _clean_ui_text(r.get("الشركة المصنعة")),
+                    "كود الجهاز": _clean_ui_text(r.get("كود الجهاز")),
+                    "النسبة %": _clean_ui_text(r.get("النسبة %")),
+                    "الكمية (بالوحدة)": _clean_ui_text(r.get("الكمية المطلوبة (تفصيلي)")),
+                    "سعة العلبة": _clean_ui_text(r.get("سعة العلبة")),
+                    "الكمية المطلوبة": _clean_ui_text(r.get("الكمية المطلوبة"))
                 } for r in visible_order_rows])
                 file_tag = "all_lab" if sel_order_loc == "الكل (إجمالي المعمل)" else sel_order_loc
                 csv_bytes = df_ord.to_csv(index=False).encode("utf-8-sig")
