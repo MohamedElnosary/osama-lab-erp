@@ -3086,42 +3086,21 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 with oh_cols[idx_oh]:
                     st.markdown(f"<div class='tbl-hdr-cell'>{h_lbl}</div>", unsafe_allow_html=True)
 
-            # إخفاء نص الليبل لأي Checkbox داخل جدول طلب الشركات لمنع ظهور أي نص إضافي أو None مع الحفاظ على نفس التصميم تماماً
-            st.markdown("""
-            <style>
-            div[data-testid="stCheckbox"] label > div:last-child {
-                display: none !important;
-            }
-            div[data-testid="stCheckbox"] {
-                display: flex !important;
-                justify-content: center !important;
-                align-items: center !important;
-                min-height: 46px !important;
-            }
-            </style>
-            """, unsafe_allow_html=True)
-
-            def _oc_clean_txt(v):
-                if v is None:
-                    return "-"
-                s = str(v).strip()
-                return "-" if (not s or s.lower() == "none" or s.lower() == "nan") else s
-
             selected_oc_export = []
             for idx_oc, r_oc in enumerate(filt_oc_rows, start=1):
                 rc_oc = st.columns(oc_w)
                 with rc_oc[0]:
-                    is_ok = st.checkbox("", value=True, key=f"oc_chk_{idx_oc}_{r_oc['key']}")
+                    is_ok = st.checkbox("تضمين", value=True, label_visibility="collapsed", key=f"oc_chk_{idx_oc}_{r_oc['key']}")
                 with rc_oc[1]:
                     st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{idx_oc}</div>", unsafe_allow_html=True)
                 with rc_oc[2]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{_oc_clean_txt(r_oc['الصنف'])}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{r_oc['الصنف']}</div>", unsafe_allow_html=True)
                 with rc_oc[3]:
-                    st.markdown(f"<div class='tbl-row-cell'>{_oc_clean_txt(r_oc['الشركة المصنعة وكود الجهاز'])}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell'>{r_oc['الشركة المصنعة وكود الجهاز']}</div>", unsafe_allow_html=True)
                 with rc_oc[4]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{int(r_oc['الكمية المطلوبة']):,}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{r_oc['الكمية المطلوبة']:,}</div>", unsafe_allow_html=True)
                 with rc_oc[5]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{_oc_clean_txt(r_oc['الوحدة'])}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{r_oc['الوحدة']}</div>", unsafe_allow_html=True)
 
                 if is_ok:
                     selected_oc_export.append({
