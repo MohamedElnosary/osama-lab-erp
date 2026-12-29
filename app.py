@@ -2856,19 +2856,30 @@ elif selected_page == "↳ 🛒 الطلبيات":
 
             months_cover = st.slider("📅 حدد عدد الشهور المطلوب تغطيتها في الطلبية:", min_value=1, max_value=12, value=3)
 
+        ord_unit_mode = st.radio(
+            "📦 عرض الكمية المطلوبة في الطلبيات:",
+            ["بالوحدة الصغرى (اختبار / فايل)", "بالوحدات الكبرى (علبة / باقي)"],
+            horizontal=True,
+            key="ord_qty_unit_mode"
+        )
+
         if sel_order_loc == "الكل (إجمالي المعمل)":
-            inv_res = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", 1).execute()
+            inv_res = supabase.table("inventory").select("tests_available, batches(item_id, tests_per_kit)").eq("location_id", 1).execute()
             stock_col_title = "الرصيد الحالي بالمخزن الرئيسي"
         else:
             target_loc_id = int(sub_locs[sub_locs["name"] == sel_order_loc].iloc[0]["id"])
-            inv_res = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", target_loc_id).execute()
+            inv_res = supabase.table("inventory").select("tests_available, batches(item_id, tests_per_kit)").eq("location_id", target_loc_id).execute()
             stock_col_title = f"الرصيد الحالي في ({sel_order_loc})"
 
         stock_by_item = {}
+        tpk_by_item = {}
         for r in (inv_res.data or []):
             if r.get("batches"):
                 iid = r["batches"]["item_id"]
                 stock_by_item[iid] = stock_by_item.get(iid, 0) + float(r["tests_available"])
+                tpk_v = float(r["batches"].get("tests_per_kit") or 0)
+                if tpk_v > 0 and iid not in tpk_by_item:
+                    tpk_by_item[iid] = tpk_v
 
         sup_name_map = {}
         if not sups_df.empty:
@@ -2915,6 +2926,16 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 continue
                             if sel_order_dev != "الكل" and d_code.strip() != sel_order_dev:
                                 continue
+                            maj_u_lbl = str(it.get("unit_name") or "علبة")
+                            tpk_it = tpk_by_item.get(iid, 0.0)
+                            if ord_unit_mode.startswith("بالوحدات الكبرى") and tpk_it > 0:
+                                kits_whole = int(share_qty // tpk_it)
+                                rem_sub = int(math.ceil(share_qty - (kits_whole * tpk_it) - 1e-9))
+                                disp_qty_lbl = f"{kits_whole} {maj_u_lbl}" + (f" + {rem_sub} {unit_label}" if rem_sub > 0 else "")
+                                disp_unit_lbl = maj_u_lbl
+                            else:
+                                disp_qty_lbl = f"{share_qty:,.0f}"
+                                disp_unit_lbl = str(unit_label)
                             order_rows.append({
                                 "الصنف": str(it["name"]),
                                 "التصنيف": str(it_cat_ar),
@@ -2923,10 +2944,22 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 "كود الجهاز": d_code,
                                 "النسبة %": f"{pct_val:g}%",
                                 "الكمية المطلوبة (حسب النسبة)": float(share_qty),
-                                "الوحدة": str(unit_label)
+                                "_disp_qty": disp_qty_lbl,
+                                "الوحدة": disp_unit_lbl
                             })
                     else:
                         if sel_order_sup == "الكل" and sel_order_manuf == "الكل" and sel_order_dev == "الكل":
+                            qty_def_i = int(math.ceil(deficit - 1e-9))
+                            maj_u_lbl = str(it.get("unit_name") or "علبة")
+                            tpk_it = tpk_by_item.get(iid, 0.0)
+                            if ord_unit_mode.startswith("بالوحدات الكبرى") and tpk_it > 0:
+                                kits_whole = int(qty_def_i // tpk_it)
+                                rem_sub = int(math.ceil(qty_def_i - (kits_whole * tpk_it) - 1e-9))
+                                disp_qty_lbl = f"{kits_whole} {maj_u_lbl}" + (f" + {rem_sub} {unit_label}" if rem_sub > 0 else "")
+                                disp_unit_lbl = maj_u_lbl
+                            else:
+                                disp_qty_lbl = f"{qty_def_i:,.0f}"
+                                disp_unit_lbl = str(unit_label)
                             order_rows.append({
                                 "الصنف": str(it["name"]),
                                 "التصنيف": str(it_cat_ar),
@@ -2934,8 +2967,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 "الشركة المصنعة": "-",
                                 "كود الجهاز": "-",
                                 "النسبة %": "100%",
-                                "الكمية المطلوبة (حسب النسبة)": int(math.ceil(deficit - 1e-9)),
-                                "الوحدة": str(unit_label)
+                                "الكمية المطلوبة (حسب النسبة)": qty_def_i,
+                                "_disp_qty": disp_qty_lbl,
+                                "الوحدة": disp_unit_lbl
                             })
 
         if order_rows:
@@ -2960,7 +2994,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                     (r_item["الشركة المصنعة"], "font-weight:800;"),
                     r_item["كود الجهاز"],
                     (r_item["النسبة %"], "color:#0284c7; font-weight:800;"),
-                    (f"{r_item['الكمية المطلوبة (حسب النسبة)']:,.0f}", "color:#dc2626; font-weight:800;"),
+                    (r_item.get("_disp_qty", f"{r_item['الكمية المطلوبة (حسب النسبة)']:,.0f}"), "color:#dc2626; font-weight:800;"),
                     (r_item["الوحدة"], "color:#0d9488; font-weight:800;")
                 ])
             render_styled_table(ord_headers, styled_ord_rows)
@@ -2994,12 +3028,22 @@ elif selected_page == "↳ 🛒 الطلبيات":
 
         # Build raw company order rows (depends on allocation percentages)
         months_oc = st.slider("📅 عدد الشهور المطلوب تغطيتها في طلب الشركات:", min_value=1, max_value=12, value=3, key="oc_months_sld")
-        inv_res_oc = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", 1).execute()
+        oc_unit_mode = st.radio(
+            "📦 عرض الكمية المطلوبة في طلب الشركات:",
+            ["بالوحدة الصغرى (اختبار / فايل)", "بالوحدات الكبرى (علبة / باقي)"],
+            horizontal=True,
+            key="oc_qty_unit_mode"
+        )
+        inv_res_oc = supabase.table("inventory").select("tests_available, batches(item_id, tests_per_kit)").eq("location_id", 1).execute()
         stock_by_item_oc = {}
+        tpk_by_item_oc = {}
         for r_oc in (inv_res_oc.data or []):
             if r_oc.get("batches"):
                 iid_oc = r_oc["batches"]["item_id"]
                 stock_by_item_oc[iid_oc] = stock_by_item_oc.get(iid_oc, 0) + float(r_oc["tests_available"])
+                tpk_v_oc = float(r_oc["batches"].get("tests_per_kit") or 0)
+                if tpk_v_oc > 0 and iid_oc not in tpk_by_item_oc:
+                    tpk_by_item_oc[iid_oc] = tpk_v_oc
 
         raw_oc_rows = []
         for _, it_oc in items_df_oc.iterrows():
@@ -3023,6 +3067,16 @@ elif selected_page == "↳ 🛒 الطلبيات":
                     md_oc = f"{m_oc} - {d_oc}" if (m_oc != "-" and d_oc != "-") else (m_oc if m_oc != "-" else d_oc)
                     qty_oc = int(math.ceil(def_oc * (pct_oc / 100.0) - 1e-9))
                     if qty_oc > 0:
+                        maj_u_oc = str(it_oc.get("unit_name") or "علبة")
+                        tpk_oc = tpk_by_item_oc.get(iid_oc, 0.0)
+                        if oc_unit_mode.startswith("بالوحدات الكبرى") and tpk_oc > 0:
+                            k_w = int(qty_oc // tpk_oc)
+                            r_s = int(math.ceil(qty_oc - (k_w * tpk_oc) - 1e-9))
+                            qty_oc_disp = f"{k_w} {maj_u_oc}" + (f" + {r_s} {u_lbl_oc}" if r_s > 0 else "")
+                            unit_oc_disp = maj_u_oc
+                        else:
+                            qty_oc_disp = f"{qty_oc:,}"
+                            unit_oc_disp = u_lbl_oc
                         raw_oc_rows.append({
                             "key": f"{iid_oc}_{s_oc}_{m_oc}_{d_oc}",
                             "المورد": s_oc,
@@ -3031,11 +3085,22 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             "الشركة المصنعة وكود الجهاز": md_oc,
                             "الصنف": str(it_oc["name"]),
                             "الكمية المطلوبة": qty_oc,
-                            "الوحدة": u_lbl_oc
+                            "الكمية المعروضة": qty_oc_disp,
+                            "الوحدة": unit_oc_disp
                         })
             else:
                 qty_oc = int(math.ceil(def_oc - 1e-9))
                 if qty_oc > 0:
+                    maj_u_oc = str(it_oc.get("unit_name") or "علبة")
+                    tpk_oc = tpk_by_item_oc.get(iid_oc, 0.0)
+                    if oc_unit_mode.startswith("بالوحدات الكبرى") and tpk_oc > 0:
+                        k_w = int(qty_oc // tpk_oc)
+                        r_s = int(math.ceil(qty_oc - (k_w * tpk_oc) - 1e-9))
+                        qty_oc_disp = f"{k_w} {maj_u_oc}" + (f" + {r_s} {u_lbl_oc}" if r_s > 0 else "")
+                        unit_oc_disp = maj_u_oc
+                    else:
+                        qty_oc_disp = f"{qty_oc:,}"
+                        unit_oc_disp = u_lbl_oc
                     raw_oc_rows.append({
                         "key": f"{iid_oc}_none_{len(raw_oc_rows)}",
                         "المورد": "-",
@@ -3044,7 +3109,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         "الشركة المصنعة وكود الجهاز": "-",
                         "الصنف": str(it_oc["name"]),
                         "الكمية المطلوبة": qty_oc,
-                        "الوحدة": u_lbl_oc
+                        "الكمية المعروضة": qty_oc_disp,
+                        "الوحدة": unit_oc_disp
                     })
 
         # Filters: الشركة الموردة، الشركة المصنعة، الشركة المصنعة وكود الجهاز، الصنف (all sorted alphabetically)
@@ -3086,21 +3152,43 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 with oh_cols[idx_oh]:
                     st.markdown(f"<div class='tbl-hdr-cell'>{h_lbl}</div>", unsafe_allow_html=True)
 
+            # إخفاء نص الليبل لأي Checkbox داخل جدول طلب الشركات لمنع ظهور أي نص إضافي أو None مع الحفاظ على نفس التصميم تماماً
+            st.markdown("""
+            <style>
+            div[data-testid="stCheckbox"] label > div:last-child {
+                display: none !important;
+            }
+            div[data-testid="stCheckbox"] {
+                display: flex !important;
+                justify-content: center !important;
+                align-items: center !important;
+                min-height: 46px !important;
+            }
+            </style>
+            """, unsafe_allow_html=True)
+
+            def _oc_clean_txt(v):
+                if v is None:
+                    return "-"
+                s = str(v).strip()
+                return "-" if (not s or s.lower() == "none" or s.lower() == "nan") else s
+
             selected_oc_export = []
             for idx_oc, r_oc in enumerate(filt_oc_rows, start=1):
                 rc_oc = st.columns(oc_w)
                 with rc_oc[0]:
-                    is_ok = st.checkbox("تضمين", value=True, label_visibility="collapsed", key=f"oc_chk_{idx_oc}_{r_oc['key']}")
+                    is_ok = st.checkbox("", value=True, key=f"oc_chk_{idx_oc}_{r_oc['key']}")
                 with rc_oc[1]:
                     st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{idx_oc}</div>", unsafe_allow_html=True)
                 with rc_oc[2]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{r_oc['الصنف']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{_oc_clean_txt(r_oc['الصنف'])}</div>", unsafe_allow_html=True)
                 with rc_oc[3]:
-                    st.markdown(f"<div class='tbl-row-cell'>{r_oc['الشركة المصنعة وكود الجهاز']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell'>{_oc_clean_txt(r_oc['الشركة المصنعة وكود الجهاز'])}</div>", unsafe_allow_html=True)
                 with rc_oc[4]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{r_oc['الكمية المطلوبة']:,}</div>", unsafe_allow_html=True)
+                    oc_q_disp = r_oc.get('الكمية المعروضة') or f"{int(r_oc['الكمية المطلوبة']):,}"
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{oc_q_disp}</div>", unsafe_allow_html=True)
                 with rc_oc[5]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{r_oc['الوحدة']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{_oc_clean_txt(r_oc['الوحدة'])}</div>", unsafe_allow_html=True)
 
                 if is_ok:
                     selected_oc_export.append({
