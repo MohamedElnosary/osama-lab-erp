@@ -559,7 +559,7 @@ def render_styled_table(headers: list, rows_data: list, row_bg_colors: list = No
             else:
                 raw_txt = cell_val
                 style_str = ""
-            safe_txt = _clean_ui_text(raw_txt, "-")
+            safe_txt = "" if (raw_txt is None or str(raw_txt).strip() == "None") else str(raw_txt)
             tds_list.append(f'<td style="background-color:{bg_color}; {style_str}">{safe_txt}</td>')
         trs_list.append("<tr>" + "".join(tds_list) + "</tr>")
 
@@ -885,252 +885,6 @@ def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل
             pdf.ln(row_h)
 
         _draw_signature_and_footer()
-
-    out = pdf.output()
-    if isinstance(out, (bytes, bytearray)):
-        return bytes(out)
-    return str(out).encode("latin1", errors="replace")
-
-def _clean_ui_text(val, fallback: str = "-") -> str:
-    """تنظيف أي قيمة للعرض في الواجهة بحيث لا تظهر None أو NaN أو nan مطلقاً."""
-    if val is None:
-        return fallback
-    try:
-        if pd.isna(val):
-            return fallback
-    except Exception:
-        pass
-    s = str(val).strip()
-    if not s or s.lower() in ("none", "nan", "null", "nat"):
-        return fallback
-    return s
-
-def _clean_pdf_val(val, fallback: str = "-") -> str:
-    """تنظيف أي قيمة قبل تمريرها للـ PDF لمنع ظهور NaN أو None أو nan."""
-    if val is None:
-        return fallback
-    try:
-        if pd.isna(val):
-            return fallback
-    except Exception:
-        pass
-    s = str(val).strip()
-    if not s or s.lower() in ("nan", "none", "null", "nat"):
-        return fallback
-    return s
-
-def _sanitize_po_dataframe(df_in: pd.DataFrame) -> pd.DataFrame:
-    """توحيد وتنظيف جدول طلبيات الشركات قبل الرسم داخل الـ PDF."""
-    if df_in is None or df_in.empty:
-        return pd.DataFrame(columns=["المورد", "الصنف", "الجهاز / الماركة", "الكمية المطلوبة"])
-
-    rows_clean = []
-    for _, r in df_in.iterrows():
-        sup_s = _clean_pdf_val(r.get("المورد"), "-")
-        item_s = _clean_pdf_val(r.get("الصنف"), "-")
-        manuf_s = _clean_pdf_val(r.get("الشركة المصنعة"), "")
-        dev_s = _clean_pdf_val(r.get("كود الجهاز"), "")
-        if manuf_s and manuf_s != "-" and dev_s and dev_s != "-":
-            dev_brand = f"{manuf_s} - {dev_s}"
-        elif manuf_s and manuf_s != "-":
-            dev_brand = manuf_s
-        elif dev_s and dev_s != "-":
-            dev_brand = dev_s
-        else:
-            dev_brand = _clean_pdf_val(r.get("الجهاز") or r.get("الشركة المصنعة وكود الجهاز"), "-")
-
-        qty_s = _clean_pdf_val(r.get("الكمية المطلوبة"), "-")
-        if item_s == "-" and qty_s == "-":
-            continue
-        rows_clean.append({
-            "المورد": sup_s,
-            "الصنف": item_s,
-            "الجهاز / الماركة": dev_brand,
-            "الكمية المطلوبة": qty_s
-        })
-    return pd.DataFrame(rows_clean)
-
-def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
-    """
-    توليد ملف PDF رسمي (طلبيات الشركات) بعد تمرير البيانات على _sanitize_po_dataframe:
-    - كل شركة موردة في صفحة مستقلة
-    - الديباجة على الجانبين (يمين: بيانات المعمل، يسار: البيانات الضريبية، الوسط فارغ للوجو)
-    - السادة شركة {المورد} المحترمين
-    - تحية طيبة وبعد، في منتصف السطر وتحتها خط
-    - نرجو من سيادتكم التكرم بتوريد الأصناف الموضحة في الجدول التالي:
-    - أعمدة الجدول: م | الصنف | الجهاز / الماركة | الكمية المطلوبة
-    - الفوتر: توقيع مدير المعمل على أقصى الشمال (يسار الصفحة) مع مسافة للإمضاء، وتحته التاريخ، والعنوان في الأسفل
-    """
-    df_clean = _sanitize_po_dataframe(df_po)
-    if df_clean.empty:
-        return b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<< /Root 1 0 R >>\n%%EOF"
-
-    font_path = _find_local_arabic_font()
-    pdf = FPDF(orientation="P", unit="mm", format="A4")
-    pdf.set_auto_page_break(auto=True, margin=22)
-
-    use_ar_font = False
-    font_name = "ArFont"
-    if font_path and os.path.exists(font_path):
-        try:
-            pdf.add_font(font_name, "", font_path)
-            pdf.set_font(font_name, size=11)
-            use_ar_font = True
-        except Exception:
-            try:
-                pdf.add_font(font_name, "", font_path, uni=True)
-                pdf.set_font(font_name, size=11)
-                use_ar_font = True
-            except Exception:
-                use_ar_font = False
-                font_name = "Helvetica"
-                pdf.set_font(font_name, size=11)
-    else:
-        font_name = "Helvetica"
-        pdf.set_font(font_name, size=11)
-
-    def _f_sz(sz):
-        pdf.set_font(font_name, size=sz)
-
-    def _t(s):
-        return _safe_ar_cell_text(_clean_pdf_val(s, "-"), use_ar_font)
-
-    def _draw_two_sided_header():
-        top_y = 10
-        pdf.set_text_color(15, 23, 42)
-        left_lines = [
-            "تسجيل ضريبي: 761004653",
-            "تاريخ إصدارها: 2024/02/01",
-            "كود النشاط: 8690"
-        ]
-        right_lines = [
-            "معامل التحاليل الطبية",
-            "وأبحاث الدم والغدد",
-            "أ.د / أسامة عبد المتعال منصور",
-            "دكتوراه الكيمياء الحيوية"
-        ]
-        _f_sz(10.5)
-        for i in range(4):
-            pdf.set_y(top_y + (i * 5.8))
-            pdf.set_x(12)
-            if i < len(left_lines):
-                pdf.cell(62, 5.5, _t(left_lines[i]), align="L")
-            pdf.set_x(132)
-            if i < len(right_lines):
-                pdf.cell(66, 5.5, _t(right_lines[i]), align="R")
-
-        pdf.set_y(top_y + 26)
-        pdf.set_draw_color(14, 77, 146)
-        pdf.set_line_width(0.4)
-        pdf.line(12, pdf.get_y(), 198, pdf.get_y())
-        pdf.ln(5)
-
-    def _draw_signature_and_footer_left():
-        prev_apb = pdf.auto_page_break
-        prev_b_margin = pdf.b_margin
-        pdf.set_auto_page_break(auto=False, margin=5)
-
-        sig_box_x = 12
-        sig_box_w = 78
-        sig_top_y = 240
-
-        pdf.set_text_color(15, 23, 42)
-        try:
-            pdf.set_font(font_name, "B", 11.5)
-        except Exception:
-            _f_sz(11.5)
-        pdf.set_xy(sig_box_x, sig_top_y)
-        pdf.cell(sig_box_w, 6, _t("مدير المعمل"), align="C")
-
-        _f_sz(11)
-        pdf.set_xy(sig_box_x, sig_top_y + 15)
-        pdf.cell(sig_box_w, 6, _t("د. محمد النصيري عبده النصيري"), align="C")
-
-        _f_sz(10)
-        pdf.set_text_color(71, 85, 105)
-        pdf.set_xy(sig_box_x, sig_top_y + 21.5)
-        pdf.cell(sig_box_w, 5.5, _t(date.today().strftime("%Y-%m-%d")), align="C")
-
-        pdf.set_draw_color(203, 213, 225)
-        pdf.set_line_width(0.35)
-        pdf.line(12, 279, 198, 279)
-        _f_sz(9.5)
-        pdf.set_text_color(51, 65, 85)
-        pdf.set_xy(12, 281)
-        pdf.cell(186, 6, _t("78 شارع طلعت حرب، مدينة العمال، إمبابة، الجيزة"), align="C")
-
-        pdf.set_auto_page_break(auto=prev_apb, margin=prev_b_margin)
-
-    sup_groups = [(str(sn), grp.copy()) for sn, grp in df_clean.groupby("المورد", sort=True)]
-
-    # Table columns in RTL visual order for FPDF: الكمية المطلوبة | الجهاز / الماركة | الصنف | م
-    cols_po = ["الكمية المطلوبة", "الجهاز / الماركة", "الصنف", "م"]
-    col_widths_po = [36.0, 68.0, 68.0, 14.0]
-    row_h = 8.5
-
-    for sup_lbl, grp_df in sup_groups:
-        grp_df = grp_df.sort_values(by="الصنف", key=lambda s: s.astype(str).str.strip().str.casefold())
-
-        pdf.add_page()
-        _draw_two_sided_header()
-
-        pdf.set_text_color(14, 77, 146)
-        _f_sz(12.5)
-        pdf.cell(0, 7, _t(f"السادة شركة {sup_lbl} المحترمين"), new_x="LMARGIN", new_y="NEXT", align="R")
-
-        pdf.set_text_color(30, 41, 59)
-        _f_sz(11.5)
-        greeting_y = pdf.get_y()
-        pdf.cell(0, 7, _t("تحية طيبة وبعد،"), new_x="LMARGIN", new_y="NEXT", align="C")
-        pdf.set_draw_color(14, 77, 146)
-        pdf.set_line_width(0.35)
-        pdf.line(86, greeting_y + 6.5, 124, greeting_y + 6.5)
-
-        pdf.ln(1)
-        _f_sz(11)
-        pdf.cell(0, 7, _t("نرجو من سيادتكم التكرم بتوريد الأصناف الموضحة في الجدول التالي:"), new_x="LMARGIN", new_y="NEXT", align="R")
-        pdf.ln(3)
-
-        pdf.set_fill_color(14, 77, 146)
-        pdf.set_text_color(255, 255, 255)
-        _f_sz(11)
-        pdf.set_x(12)
-        for col_name, cw in zip(cols_po, col_widths_po):
-            pdf.cell(cw, row_h, _t(col_name), border=1, align="C", fill=True)
-        pdf.ln(row_h)
-
-        pdf.set_text_color(15, 23, 42)
-        _f_sz(10.5)
-        for i_r, (_, r_po) in enumerate(grp_df.iterrows(), start=1):
-            if pdf.get_y() > 228:
-                _draw_signature_and_footer_left()
-                pdf.add_page()
-                _draw_two_sided_header()
-                pdf.set_fill_color(14, 77, 146)
-                pdf.set_text_color(255, 255, 255)
-                _f_sz(11)
-                pdf.set_x(12)
-                for col_name, cw in zip(cols_po, col_widths_po):
-                    pdf.cell(cw, row_h, _t(col_name), border=1, align="C", fill=True)
-                pdf.ln(row_h)
-                pdf.set_text_color(15, 23, 42)
-                _f_sz(10.5)
-
-            fill_b = (i_r % 2 == 0)
-            pdf.set_fill_color(241, 245, 249) if fill_b else pdf.set_fill_color(255, 255, 255)
-
-            vals_rtl = [
-                _clean_pdf_val(r_po.get("الكمية المطلوبة"), "-"),
-                _clean_pdf_val(r_po.get("الجهاز / الماركة"), "-"),
-                _clean_pdf_val(r_po.get("الصنف"), "-"),
-                str(i_r)
-            ]
-            pdf.set_x(12)
-            for val_s, cw in zip(vals_rtl, col_widths_po):
-                pdf.cell(cw, row_h, _t(val_s), border=1, align="C", fill=True)
-            pdf.ln(row_h)
-
-        _draw_signature_and_footer_left()
 
     out = pdf.output()
     if isinstance(out, (bytes, bytearray)):
@@ -3272,7 +3026,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
             def _render_ord_update_form(target_row):
                 rk = target_row["_key"]
                 ov_cur = st.session_state["ord_main_overrides"].get(rk, {})
-                st.markdown(f"**الصنف:** {_clean_ui_text(target_row.get('الصنف'))} &nbsp;|&nbsp; **المورد:** {_clean_ui_text(target_row.get('المورد'))} &nbsp;|&nbsp; **الشركة المصنعة:** {_clean_ui_text(target_row.get('الشركة المصنعة'))}")
+                st.markdown(f"**الصنف:** {target_row['الصنف']} &nbsp;|&nbsp; **المورد:** {target_row['المورد']} &nbsp;|&nbsp; **الشركة المصنعة:** {target_row['الشركة المصنعة']}")
                 new_vis = st.checkbox("إظهار هذا البند في الطلبية", value=bool(target_row["_visible"]), key=f"ord_upd_vis_{rk}")
                 new_pct = st.number_input("تعديل النسبة % (لهذه الشاشة فقط)", min_value=0.0, max_value=100.0, value=float(target_row["_pct_num"]), step=5.0, key=f"ord_upd_pct_{rk}")
 
@@ -3339,26 +3093,28 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 with oh_c[idx_oh]:
                     st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
 
-            # جدول موحّد للصفوف + أزرار التحديث بدون أي عناصر فارغة أو None
             for idx_ord_r, r_item in enumerate(visible_order_rows, start=1):
-                rc = st.columns(ord_w, gap="small")
-                vals_row = [
-                    (_clean_ui_text(r_item.get('الصنف')), "color:#0e4d92; font-weight:800;"),
-                    (_clean_ui_text(r_item.get('التصنيف')), ""),
-                    (_clean_ui_text(r_item.get('المورد')), ""),
-                    (_clean_ui_text(r_item.get('الشركة المصنعة')), "font-weight:800;"),
-                    (_clean_ui_text(r_item.get('كود الجهاز')), ""),
-                    (_clean_ui_text(r_item.get('النسبة %')), "color:#0284c7; font-weight:800;"),
-                    (_clean_ui_text(r_item.get('الكمية المطلوبة (تفصيلي)')), "color:#dc2626; font-weight:800;"),
-                    (_clean_ui_text(r_item.get('سعة العلبة')), "color:#475569; font-weight:800;"),
-                    (_clean_ui_text(r_item.get('الكمية المطلوبة')), "color:#0e4d92; font-weight:900;"),
-                ]
-                for c_i, (txt_v, st_v) in enumerate(vals_row):
-                    with rc[c_i]:
-                        st.markdown(f"<div class='tbl-row-cell' style='{st_v}'>{txt_v}</div>", unsafe_allow_html=True)
+                rc = st.columns(ord_w)
+                with rc[0]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{r_item['الصنف']}</div>", unsafe_allow_html=True)
+                with rc[1]:
+                    st.markdown(f"<div class='tbl-row-cell'>{r_item['التصنيف']}</div>", unsafe_allow_html=True)
+                with rc[2]:
+                    st.markdown(f"<div class='tbl-row-cell'>{r_item['المورد']}</div>", unsafe_allow_html=True)
+                with rc[3]:
+                    st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{r_item['الشركة المصنعة']}</div>", unsafe_allow_html=True)
+                with rc[4]:
+                    st.markdown(f"<div class='tbl-row-cell'>{r_item['كود الجهاز']}</div>", unsafe_allow_html=True)
+                with rc[5]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{r_item['النسبة %']}</div>", unsafe_allow_html=True)
+                with rc[6]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{r_item['الكمية المطلوبة (تفصيلي)']}</div>", unsafe_allow_html=True)
+                with rc[7]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{r_item.get('سعة العلبة', '-')}</div>", unsafe_allow_html=True)
+                with rc[8]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{r_item['الكمية المطلوبة']}</div>", unsafe_allow_html=True)
                 with rc[9]:
-                    safe_rk = str(r_item.get('_key') or '').replace(' ', '_')
-                    if st.button("تحديث", key=f"ord_btn_upd_{idx_ord_r}_{safe_rk}", use_container_width=True):
+                    if st.button("تحديث", key=f"ord_btn_upd_{idx_ord_r}_{r_item['_key']}", use_container_width=True):
                         st.session_state["ord_active_edit_key"] = r_item["_key"]
                         if hasattr(st, "dialog"):
                             open_ord_update_dialog(r_item)
@@ -3377,15 +3133,15 @@ elif selected_page == "↳ 🛒 الطلبيات":
             # تجهيز ملف التصدير (Excel/CSV + PDF) مع زر Reset all بجانبهما
             if visible_order_rows:
                 df_ord = pd.DataFrame([{
-                    "الصنف": _clean_ui_text(r.get("الصنف")),
-                    "التصنيف": _clean_ui_text(r.get("التصنيف")),
-                    "المورد": _clean_ui_text(r.get("المورد")),
-                    "الشركة المصنعة": _clean_ui_text(r.get("الشركة المصنعة")),
-                    "كود الجهاز": _clean_ui_text(r.get("كود الجهاز")),
-                    "النسبة %": _clean_ui_text(r.get("النسبة %")),
-                    "الكمية (بالوحدة)": _clean_ui_text(r.get("الكمية المطلوبة (تفصيلي)")),
-                    "سعة العلبة": _clean_ui_text(r.get("سعة العلبة")),
-                    "الكمية المطلوبة": _clean_ui_text(r.get("الكمية المطلوبة"))
+                    "الصنف": r["الصنف"],
+                    "التصنيف": r["التصنيف"],
+                    "المورد": r["المورد"],
+                    "الشركة المصنعة": r["الشركة المصنعة"],
+                    "كود الجهاز": r["كود الجهاز"],
+                    "النسبة %": r["النسبة %"],
+                    "الكمية (بالوحدة)": r["الكمية المطلوبة (تفصيلي)"],
+                    "سعة العلبة": r.get("سعة العلبة", "-"),
+                    "الكمية المطلوبة": r["الكمية المطلوبة"]
                 } for r in visible_order_rows])
                 file_tag = "all_lab" if sel_order_loc == "الكل (إجمالي المعمل)" else sel_order_loc
                 csv_bytes = df_ord.to_csv(index=False).encode("utf-8-sig")
@@ -3395,10 +3151,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                     f"الجهة: {sel_order_loc} | المدة: {months_cover} شهور | التاريخ: {date.today()}"
                 )
 
-                comp_pdf_bytes = generate_orders_company_po_pdf(df_ord)
-
                 st.markdown("<br>", unsafe_allow_html=True)
-                b_ex, b_pdf, b_cpo, b_rst = st.columns([1.15, 1.05, 1.2, 0.85], gap="small")
+                b_ex, b_pdf, b_rst = st.columns([1.2, 1.2, 0.9], gap="small")
                 with b_ex:
                     st.download_button(
                         "📥 تحميل التقرير (Excel / CSV)",
@@ -3417,16 +3171,6 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         mime="application/pdf",
                         type="secondary",
                         key="ord_dl_pdf",
-                        use_container_width=True
-                    )
-                with b_cpo:
-                    st.download_button(
-                        "🏢 طلبيات الشركات (PDF)",
-                        data=comp_pdf_bytes,
-                        file_name=f"company_orders_po_{file_tag}_{months_cover}_months.pdf",
-                        mime="application/pdf",
-                        type="secondary",
-                        key="ord_dl_comp_po_pdf",
                         use_container_width=True
                     )
                 with b_rst:
@@ -3558,7 +3302,20 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 with oh_cols[idx_oh]:
                     st.markdown(f"<div class='tbl-hdr-cell'>{h_lbl}</div>", unsafe_allow_html=True)
 
-
+            # إخفاء نص الليبل لأي Checkbox داخل جدول طلب الشركات لمنع ظهور أي نص إضافي أو None مع الحفاظ على نفس التصميم تماماً
+            st.markdown("""
+            <style>
+            div[data-testid="stCheckbox"] label > div:last-child {
+                display: none !important;
+            }
+            div[data-testid="stCheckbox"] {
+                display: flex !important;
+                justify-content: center !important;
+                align-items: center !important;
+                min-height: 46px !important;
+            }
+            </style>
+            """, unsafe_allow_html=True)
 
             def _oc_clean_txt(v):
                 if v is None:
