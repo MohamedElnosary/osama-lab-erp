@@ -3073,7 +3073,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 with oh_c[idx_oh]:
                     st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
 
-            for r_item in visible_order_rows:
+            for idx_ord_r, r_item in enumerate(visible_order_rows, start=1):
                 rc = st.columns(ord_w)
                 with rc[0]:
                     st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{r_item['الصنف']}</div>", unsafe_allow_html=True)
@@ -3092,7 +3092,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 with rc[7]:
                     st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{r_item['الكمية المطلوبة']}</div>", unsafe_allow_html=True)
                 with rc[8]:
-                    if st.button("تحديث", key=f"ord_btn_upd_{r_item['_key']}", use_container_width=True):
+                    if st.button("تحديث", key=f"ord_btn_upd_{idx_ord_r}_{r_item['_key']}", use_container_width=True):
                         st.session_state["ord_active_edit_key"] = r_item["_key"]
                         if hasattr(st, "dialog"):
                             open_ord_update_dialog(r_item)
