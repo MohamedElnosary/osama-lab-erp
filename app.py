@@ -891,18 +891,64 @@ def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل
         return bytes(out)
     return str(out).encode("latin1", errors="replace")
 
+def _clean_pdf_val(val, fallback: str = "-") -> str:
+    """تنظيف أي قيمة قبل تمريرها للـ PDF لمنع ظهور NaN أو None أو nan."""
+    if val is None:
+        return fallback
+    try:
+        if pd.isna(val):
+            return fallback
+    except Exception:
+        pass
+    s = str(val).strip()
+    if not s or s.lower() in ("nan", "none", "null", "nat"):
+        return fallback
+    return s
+
+def _sanitize_po_dataframe(df_in: pd.DataFrame) -> pd.DataFrame:
+    """توحيد وتنظيف جدول طلبيات الشركات قبل الرسم داخل الـ PDF."""
+    if df_in is None or df_in.empty:
+        return pd.DataFrame(columns=["المورد", "الصنف", "الجهاز / الماركة", "الكمية المطلوبة"])
+
+    rows_clean = []
+    for _, r in df_in.iterrows():
+        sup_s = _clean_pdf_val(r.get("المورد"), "-")
+        item_s = _clean_pdf_val(r.get("الصنف"), "-")
+        manuf_s = _clean_pdf_val(r.get("الشركة المصنعة"), "")
+        dev_s = _clean_pdf_val(r.get("كود الجهاز"), "")
+        if manuf_s and manuf_s != "-" and dev_s and dev_s != "-":
+            dev_brand = f"{manuf_s} - {dev_s}"
+        elif manuf_s and manuf_s != "-":
+            dev_brand = manuf_s
+        elif dev_s and dev_s != "-":
+            dev_brand = dev_s
+        else:
+            dev_brand = _clean_pdf_val(r.get("الجهاز") or r.get("الشركة المصنعة وكود الجهاز"), "-")
+
+        qty_s = _clean_pdf_val(r.get("الكمية المطلوبة"), "-")
+        if item_s == "-" and qty_s == "-":
+            continue
+        rows_clean.append({
+            "المورد": sup_s,
+            "الصنف": item_s,
+            "الجهاز / الماركة": dev_brand,
+            "الكمية المطلوبة": qty_s
+        })
+    return pd.DataFrame(rows_clean)
+
 def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
     """
-    توليد ملف PDF رسمي (طلبيات الشركات) بنفس الديباجة والخط والتقسيم:
+    توليد ملف PDF رسمي (طلبيات الشركات) بعد تمرير البيانات على _sanitize_po_dataframe:
     - كل شركة موردة في صفحة مستقلة
     - الديباجة على الجانبين (يمين: بيانات المعمل، يسار: البيانات الضريبية، الوسط فارغ للوجو)
     - السادة شركة {المورد} المحترمين
     - تحية طيبة وبعد، في منتصف السطر وتحتها خط
     - نرجو من سيادتكم التكرم بتوريد الأصناف الموضحة في الجدول التالي:
     - أعمدة الجدول: م | الصنف | الجهاز / الماركة | الكمية المطلوبة
-    - الفوتر: توقيع مدير المعمل على أقصى الشمال (يسار الصفحة) مع مسافة بين كلمة مدير المعمل والاسم، وتحته التاريخ، والعنوان في الأسفل
+    - الفوتر: توقيع مدير المعمل على أقصى الشمال (يسار الصفحة) مع مسافة للإمضاء، وتحته التاريخ، والعنوان في الأسفل
     """
-    if df_po is None or df_po.empty:
+    df_clean = _sanitize_po_dataframe(df_po)
+    if df_clean.empty:
         return b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<< /Root 1 0 R >>\n%%EOF"
 
     font_path = _find_local_arabic_font()
@@ -933,7 +979,7 @@ def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
         pdf.set_font(font_name, size=sz)
 
     def _t(s):
-        return _safe_ar_cell_text(s, use_ar_font)
+        return _safe_ar_cell_text(_clean_pdf_val(s, "-"), use_ar_font)
 
     def _draw_two_sided_header():
         top_y = 10
@@ -970,7 +1016,6 @@ def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
         prev_b_margin = pdf.b_margin
         pdf.set_auto_page_break(auto=False, margin=5)
 
-        # على أقصى الشمال (يسار الصفحة)
         sig_box_x = 12
         sig_box_w = 78
         sig_top_y = 240
@@ -983,7 +1028,6 @@ def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
         pdf.set_xy(sig_box_x, sig_top_y)
         pdf.cell(sig_box_w, 6, _t("مدير المعمل"), align="C")
 
-        # مسافة واضحة بين كلمة مدير المعمل والاسم للإمضاء
         _f_sz(11)
         pdf.set_xy(sig_box_x, sig_top_y + 15)
         pdf.cell(sig_box_w, 6, _t("د. محمد النصيري عبده النصيري"), align="C")
@@ -993,7 +1037,6 @@ def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
         pdf.set_xy(sig_box_x, sig_top_y + 21.5)
         pdf.cell(sig_box_w, 5.5, _t(date.today().strftime("%Y-%m-%d")), align="C")
 
-        # Footer address
         pdf.set_draw_color(203, 213, 225)
         pdf.set_line_width(0.35)
         pdf.line(12, 279, 198, 279)
@@ -1004,10 +1047,7 @@ def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
 
         pdf.set_auto_page_break(auto=prev_apb, margin=prev_b_margin)
 
-    if "المورد" in df_po.columns:
-        sup_groups = [(str(sn), grp.copy()) for sn, grp in df_po.groupby("المورد", sort=True)]
-    else:
-        sup_groups = [("-", df_po.copy())]
+    sup_groups = [(str(sn), grp.copy()) for sn, grp in df_clean.groupby("المورد", sort=True)]
 
     # Table columns in RTL visual order for FPDF: الكمية المطلوبة | الجهاز / الماركة | الصنف | م
     cols_po = ["الكمية المطلوبة", "الجهاز / الماركة", "الصنف", "م"]
@@ -1024,7 +1064,6 @@ def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
         _f_sz(12.5)
         pdf.cell(0, 7, _t(f"السادة شركة {sup_lbl} المحترمين"), new_x="LMARGIN", new_y="NEXT", align="R")
 
-        # تحية طيبة وبعد، في منتصف السطر وتحتها خط
         pdf.set_text_color(30, 41, 59)
         _f_sz(11.5)
         greeting_y = pdf.get_y()
@@ -1038,7 +1077,6 @@ def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
         pdf.cell(0, 7, _t("نرجو من سيادتكم التكرم بتوريد الأصناف الموضحة في الجدول التالي:"), new_x="LMARGIN", new_y="NEXT", align="R")
         pdf.ln(3)
 
-        # Table header
         pdf.set_fill_color(14, 77, 146)
         pdf.set_text_color(255, 255, 255)
         _f_sz(11)
@@ -1047,7 +1085,6 @@ def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
             pdf.cell(cw, row_h, _t(col_name), border=1, align="C", fill=True)
         pdf.ln(row_h)
 
-        # Table rows
         pdf.set_text_color(15, 23, 42)
         _f_sz(10.5)
         for i_r, (_, r_po) in enumerate(grp_df.iterrows(), start=1):
@@ -1067,21 +1104,11 @@ def generate_orders_company_po_pdf(df_po: pd.DataFrame) -> bytes:
 
             fill_b = (i_r % 2 == 0)
             pdf.set_fill_color(241, 245, 249) if fill_b else pdf.set_fill_color(255, 255, 255)
-            manuf_s = str(r_po.get("الشركة المصنعة") or "").strip()
-            dev_s = str(r_po.get("كود الجهاز") or "").strip()
-            if manuf_s and manuf_s != "-" and dev_s and dev_s != "-":
-                dev_brand = f"{manuf_s} - {dev_s}"
-            elif manuf_s and manuf_s != "-":
-                dev_brand = manuf_s
-            elif dev_s and dev_s != "-":
-                dev_brand = dev_s
-            else:
-                dev_brand = "-"
 
             vals_rtl = [
-                str(r_po.get("الكمية المطلوبة") or "-"),
-                dev_brand,
-                str(r_po.get("الصنف") or "-"),
+                _clean_pdf_val(r_po.get("الكمية المطلوبة"), "-"),
+                _clean_pdf_val(r_po.get("الجهاز / الماركة"), "-"),
+                _clean_pdf_val(r_po.get("الصنف"), "-"),
                 str(i_r)
             ]
             pdf.set_x(12)
