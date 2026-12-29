@@ -2977,6 +2977,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 "كود الجهاز": d_code,
                                 "النسبة %": f"{eff_pct:g}%",
                                 "الكمية المطلوبة (تفصيلي)": f"{share_qty:,.0f} {unit_label}",
+                                "سعة العلبة": f"{int(round(tpk_it)):,} {unit_label}" if tpk_it > 0 else "-",
                                 "الكمية المطلوبة": final_qty_lbl
                             })
                     else:
@@ -3012,6 +3013,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 "كود الجهاز": "-",
                                 "النسبة %": f"{eff_pct:g}%",
                                 "الكمية المطلوبة (تفصيلي)": f"{qty_def_i:,.0f} {unit_label}",
+                                "سعة العلبة": f"{int(round(tpk_it)):,} {unit_label}" if tpk_it > 0 else "-",
                                 "الكمية المطلوبة": final_qty_lbl
                             })
 
@@ -3055,8 +3057,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
 
             st.markdown("<br>", unsafe_allow_html=True)
 
-            # رأس الجدول: الصنف | التصنيف | المورد | الشركة المصنعة | كود الجهاز | النسبة % | الكمية المطلوبة (بالوحدة) | الكمية المطلوبة | تحديث
-            ord_w = [1.2, 0.9, 1.0, 1.0, 0.85, 0.65, 1.15, 1.05, 0.75]
+            # رأس الجدول: الصنف | التصنيف | المورد | الشركة المصنعة | كود الجهاز | النسبة % | الكمية (بالوحدة) | سعة العلبة | الكمية المطلوبة | تحديث
+            ord_w = [1.15, 0.85, 0.95, 0.95, 0.8, 0.6, 1.05, 0.85, 1.0, 0.7]
             ord_hdrs = [
                 "الصنف",
                 "التصنيف",
@@ -3065,6 +3067,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 "كود الجهاز",
                 "النسبة %",
                 "الكمية (بالوحدة)",
+                "سعة العلبة",
                 "الكمية المطلوبة",
                 "تحديث"
             ]
@@ -3090,8 +3093,10 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 with rc[6]:
                     st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{r_item['الكمية المطلوبة (تفصيلي)']}</div>", unsafe_allow_html=True)
                 with rc[7]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{r_item['الكمية المطلوبة']}</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{r_item.get('سعة العلبة', '-')}</div>", unsafe_allow_html=True)
                 with rc[8]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{r_item['الكمية المطلوبة']}</div>", unsafe_allow_html=True)
+                with rc[9]:
                     if st.button("تحديث", key=f"ord_btn_upd_{idx_ord_r}_{r_item['_key']}", use_container_width=True):
                         st.session_state["ord_active_edit_key"] = r_item["_key"]
                         if hasattr(st, "dialog"):
@@ -3118,6 +3123,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                     "كود الجهاز": r["كود الجهاز"],
                     "النسبة %": r["النسبة %"],
                     "الكمية (بالوحدة)": r["الكمية المطلوبة (تفصيلي)"],
+                    "سعة العلبة": r.get("سعة العلبة", "-"),
                     "الكمية المطلوبة": r["الكمية المطلوبة"]
                 } for r in visible_order_rows])
                 file_tag = "all_lab" if sel_order_loc == "الكل (إجمالي المعمل)" else sel_order_loc
