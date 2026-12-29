@@ -2806,6 +2806,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
         sups_df = get_df("suppliers")
         alloc_df = get_df("item_manufacturer_allocations")
 
+        if "ord_main_overrides" not in st.session_state:
+            st.session_state["ord_main_overrides"] = {}
+
         st.markdown("""
         <style>
         div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) > div.element-container:has(.ord-flt-marker) {
@@ -2827,15 +2830,10 @@ elif selected_page == "↳ 🛒 الطلبيات":
             text-align: center !important;
             width: 100% !important;
             font-family: 'Cairo', sans-serif !important;
-            font-size: 14px !important;
+            font-size: 12.5px !important;
             font-weight: 900 !important;
             color: #000000 !important;
             margin-bottom: 5px !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] p,
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] label,
-        div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-testid="stWidgetLabel"] span {
-            font-size: 12.5px !important;
             white-space: nowrap !important;
         }
         div[data-testid="stVerticalBlock"]:has(> div.element-container .ord-flt-marker) [data-baseweb="select"] > div {
@@ -2886,11 +2884,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
 
         if sel_order_loc == "الكل (إجمالي المعمل)":
             inv_res = supabase.table("inventory").select("tests_available, batches(item_id, tests_per_kit)").eq("location_id", 1).execute()
-            stock_col_title = "الرصيد الحالي بالمخزن الرئيسي"
         else:
             target_loc_id = int(sub_locs[sub_locs["name"] == sel_order_loc].iloc[0]["id"])
             inv_res = supabase.table("inventory").select("tests_available, batches(item_id, tests_per_kit)").eq("location_id", target_loc_id).execute()
-            stock_col_title = f"الرصيد الحالي في ({sel_order_loc})"
 
         stock_by_item = {}
         tpk_by_item = {}
@@ -2907,6 +2903,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
             for _, sr in sups_df.iterrows():
                 sup_name_map[int(sr["id"])] = str(sr["name"])
 
+        overrides = st.session_state["ord_main_overrides"]
         order_rows = []
         for _, it in items_df.iterrows():
             iid = int(it["id"])
@@ -2930,101 +2927,234 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 needed_total = rate * months_cover
                 current_stock = stock_by_item.get(iid, 0)
                 deficit = max(0, needed_total - current_stock)
-                unit_label = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
+                unit_label = "اختبار" if it["sub_unit_name"] == "تست" else str(it["sub_unit_name"])
+                maj_u_lbl = str(it.get("unit_name") or "علبة")
+                tpk_it = tpk_by_item.get(iid, 0.0)
 
                 if deficit > 0:
                     item_allocs = alloc_df[alloc_df["item_id"] == iid] if not alloc_df.empty else pd.DataFrame()
                     if not item_allocs.empty:
                         for _, al in item_allocs.iterrows():
-                            pct_val = float(al.get("order_percentage") or 0)
+                            default_pct = float(al.get("order_percentage") or 0)
                             m_name = str(al.get("manufacturer_name") or "-")
                             d_code = str(al.get("device_code") or "-")
                             sup_n = sup_name_map.get(int(al["supplier_id"]), "-") if pd.notna(al.get("supplier_id")) else "-"
-                            share_qty = int(math.ceil(deficit * (pct_val / 100.0) - 1e-9))
                             if sel_order_sup != "الكل" and sup_n != sel_order_sup:
                                 continue
                             if sel_order_manuf != "الكل" and m_name.strip() != sel_order_manuf:
                                 continue
                             if sel_order_dev != "الكل" and d_code.strip() != sel_order_dev:
                                 continue
-                            maj_u_lbl = str(it.get("unit_name") or "علبة")
-                            tpk_it = tpk_by_item.get(iid, 0.0)
-                            boxes_25 = calc_boxes_25pct_rule(share_qty, tpk_it) if tpk_it > 0 else 0
-                            boxes_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else "-"
+
+                            row_key = f"{iid}|{sup_n}|{m_name}|{d_code}"
+                            ov = overrides.get(row_key, {})
+                            is_visible = ov.get("visible", True)
+                            eff_pct = float(ov.get("pct", default_pct))
+                            share_qty = int(math.ceil(deficit * (eff_pct / 100.0) - 1e-9))
+
+                            if tpk_it > 0:
+                                boxes_25 = calc_boxes_25pct_rule(share_qty, tpk_it)
+                                final_qty_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else f"{share_qty:,.0f} {unit_label}"
+                            else:
+                                final_qty_lbl = f"{share_qty:,.0f} {unit_label}"
+
+                            if ov.get("custom_qty"):
+                                final_qty_lbl = str(ov["custom_qty"]).strip()
+
                             order_rows.append({
+                                "_key": row_key,
+                                "_visible": is_visible,
+                                "_pct_num": eff_pct,
+                                "_default_pct": default_pct,
+                                "_share_qty": share_qty,
+                                "_unit_label": unit_label,
+                                "_maj_u_lbl": maj_u_lbl,
+                                "_tpk": tpk_it,
                                 "الصنف": str(it["name"]),
                                 "التصنيف": str(it_cat_ar),
                                 "المورد": sup_n,
                                 "الشركة المصنعة": m_name,
                                 "كود الجهاز": d_code,
-                                "النسبة %": f"{pct_val:g}%",
-                                "الكمية المطلوبة (حسب النسبة)": float(share_qty),
-                                "_disp_qty": f"{share_qty:,.0f}",
-                                "الوحدة": str(unit_label),
-                                "العلب المطلوبة": boxes_lbl
+                                "النسبة %": f"{eff_pct:g}%",
+                                "الكمية المطلوبة (تفصيلي)": f"{share_qty:,.0f} {unit_label}",
+                                "الكمية المطلوبة": final_qty_lbl
                             })
                     else:
                         if sel_order_sup == "الكل" and sel_order_manuf == "الكل" and sel_order_dev == "الكل":
-                            qty_def_i = int(math.ceil(deficit - 1e-9))
-                            maj_u_lbl = str(it.get("unit_name") or "علبة")
-                            tpk_it = tpk_by_item.get(iid, 0.0)
-                            boxes_25 = calc_boxes_25pct_rule(qty_def_i, tpk_it) if tpk_it > 0 else 0
-                            boxes_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else "-"
+                            row_key = f"{iid}|-|-|-"
+                            ov = overrides.get(row_key, {})
+                            is_visible = ov.get("visible", True)
+                            eff_pct = float(ov.get("pct", 100.0))
+                            qty_def_i = int(math.ceil(deficit * (eff_pct / 100.0) - 1e-9))
+
+                            if tpk_it > 0:
+                                boxes_25 = calc_boxes_25pct_rule(qty_def_i, tpk_it)
+                                final_qty_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else f"{qty_def_i:,.0f} {unit_label}"
+                            else:
+                                final_qty_lbl = f"{qty_def_i:,.0f} {unit_label}"
+
+                            if ov.get("custom_qty"):
+                                final_qty_lbl = str(ov["custom_qty"]).strip()
+
                             order_rows.append({
+                                "_key": row_key,
+                                "_visible": is_visible,
+                                "_pct_num": eff_pct,
+                                "_default_pct": 100.0,
+                                "_share_qty": qty_def_i,
+                                "_unit_label": unit_label,
+                                "_maj_u_lbl": maj_u_lbl,
+                                "_tpk": tpk_it,
                                 "الصنف": str(it["name"]),
                                 "التصنيف": str(it_cat_ar),
                                 "المورد": "-",
                                 "الشركة المصنعة": "-",
                                 "كود الجهاز": "-",
-                                "النسبة %": "100%",
-                                "الكمية المطلوبة (حسب النسبة)": qty_def_i,
-                                "_disp_qty": f"{qty_def_i:,.0f}",
-                                "الوحدة": str(unit_label),
-                                "العلب المطلوبة": boxes_lbl
+                                "النسبة %": f"{eff_pct:g}%",
+                                "الكمية المطلوبة (تفصيلي)": f"{qty_def_i:,.0f} {unit_label}",
+                                "الكمية المطلوبة": final_qty_lbl
                             })
 
-        if order_rows:
+        visible_order_rows = [r for r in order_rows if r.get("_visible", True)]
+
+        if not order_rows:
+            st.success("✅ لا يوجد عجز مطلوب شراؤه بناءً على الفلاتر والمدة المحددة!")
+        else:
+            # نافذة/دياوج التحديث لبند محدد (تعديل النسبة، إظهار/إخفاء في الطلبية، تعديل الكمية النهائية المرسلة للمورد)
+            def _render_ord_update_form(target_row):
+                rk = target_row["_key"]
+                ov_cur = st.session_state["ord_main_overrides"].get(rk, {})
+                st.markdown(f"**الصنف:** {target_row['الصنف']} &nbsp;|&nbsp; **المورد:** {target_row['المورد']} &nbsp;|&nbsp; **الشركة المصنعة:** {target_row['الشركة المصنعة']}")
+                new_vis = st.checkbox("إظهار هذا البند في الطلبية", value=bool(target_row["_visible"]), key=f"ord_upd_vis_{rk}")
+                new_pct = st.number_input("تعديل النسبة % (لهذه الشاشة فقط)", min_value=0.0, max_value=100.0, value=float(target_row["_pct_num"]), step=5.0, key=f"ord_upd_pct_{rk}")
+                new_custom_qty = st.text_input(
+                    "تعديل الكمية المطلوبة النهائية للمورد (اختياري — اتركه فارغاً للحساب التلقائي):",
+                    value=str(ov_cur.get("custom_qty", "")),
+                    placeholder=f"مثال: {target_row['الكمية المطلوبة']}",
+                    key=f"ord_upd_cq_{rk}"
+                )
+                uc1, uc2 = st.columns(2)
+                with uc1:
+                    if st.button("💾 حفظ التحديث", type="primary", use_container_width=True, key=f"ord_upd_save_{rk}"):
+                        st.session_state["ord_main_overrides"][rk] = {
+                            "visible": bool(new_vis),
+                            "pct": float(new_pct),
+                            "custom_qty": new_custom_qty.strip()
+                        }
+                        st.session_state.pop("ord_active_edit_key", None)
+                        st.rerun()
+                with uc2:
+                    if st.button("إلغاء", use_container_width=True, key=f"ord_upd_cancel_{rk}"):
+                        st.session_state.pop("ord_active_edit_key", None)
+                        st.rerun()
+
+            if hasattr(st, "dialog"):
+                @st.dialog("✏️ تحديث بند في الطلبية")
+                def open_ord_update_dialog(target_row):
+                    _render_ord_update_form(target_row)
+
             st.markdown("<br>", unsafe_allow_html=True)
 
-            ord_headers = [
+            # رأس الجدول: الصنف | التصنيف | المورد | الشركة المصنعة | كود الجهاز | النسبة % | الكمية المطلوبة (بالوحدة) | الكمية المطلوبة | تحديث
+            ord_w = [1.2, 0.9, 1.0, 1.0, 0.85, 0.65, 1.15, 1.05, 0.75]
+            ord_hdrs = [
                 "الصنف",
                 "التصنيف",
                 "المورد",
                 "الشركة المصنعة",
                 "كود الجهاز",
                 "النسبة %",
+                "الكمية (بالوحدة)",
                 "الكمية المطلوبة",
-                "الوحدة",
-                "العلب المطلوبة"
+                "تحديث"
             ]
-            styled_ord_rows = []
-            for r_item in order_rows:
-                styled_ord_rows.append([
-                    (r_item["الصنف"], "color:#0e4d92; font-weight:800;"),
-                    r_item["التصنيف"],
-                    r_item["المورد"],
-                    (r_item["الشركة المصنعة"], "font-weight:800;"),
-                    r_item["كود الجهاز"],
-                    (r_item["النسبة %"], "color:#0284c7; font-weight:800;"),
-                    (r_item.get("_disp_qty", f"{r_item['الكمية المطلوبة (حسب النسبة)']:,.0f}"), "color:#dc2626; font-weight:800;"),
-                    (r_item["الوحدة"], "color:#0d9488; font-weight:800;"),
-                    (r_item.get("العلب المطلوبة", "-"), "color:#0e4d92; font-weight:800;")
-                ])
-            render_styled_table(ord_headers, styled_ord_rows)
+            oh_c = st.columns(ord_w)
+            for idx_oh, h_t in enumerate(ord_hdrs):
+                with oh_c[idx_oh]:
+                    st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
 
-            df_ord = pd.DataFrame(order_rows)
-            file_tag = "all_lab" if sel_order_loc == "الكل (إجمالي المعمل)" else sel_order_loc
-            render_export_buttons(
-                df_ord,
-                f"order_{file_tag}_{months_cover}_months",
-                "طلبية شراء واحتياجات",
-                f"الجهة: {sel_order_loc} | المدة: {months_cover} شهور | التاريخ: {date.today()}",
-                key_prefix="ord_dl"
-            )
+            for r_item in visible_order_rows:
+                rc = st.columns(ord_w)
+                with rc[0]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{r_item['الصنف']}</div>", unsafe_allow_html=True)
+                with rc[1]:
+                    st.markdown(f"<div class='tbl-row-cell'>{r_item['التصنيف']}</div>", unsafe_allow_html=True)
+                with rc[2]:
+                    st.markdown(f"<div class='tbl-row-cell'>{r_item['المورد']}</div>", unsafe_allow_html=True)
+                with rc[3]:
+                    st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{r_item['الشركة المصنعة']}</div>", unsafe_allow_html=True)
+                with rc[4]:
+                    st.markdown(f"<div class='tbl-row-cell'>{r_item['كود الجهاز']}</div>", unsafe_allow_html=True)
+                with rc[5]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{r_item['النسبة %']}</div>", unsafe_allow_html=True)
+                with rc[6]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{r_item['الكمية المطلوبة (تفصيلي)']}</div>", unsafe_allow_html=True)
+                with rc[7]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{r_item['الكمية المطلوبة']}</div>", unsafe_allow_html=True)
+                with rc[8]:
+                    if st.button("تحديث", key=f"ord_btn_upd_{r_item['_key']}", use_container_width=True):
+                        st.session_state["ord_active_edit_key"] = r_item["_key"]
+                        if hasattr(st, "dialog"):
+                            open_ord_update_dialog(r_item)
 
+            hidden_count = len(order_rows) - len(visible_order_rows)
+            if hidden_count > 0:
+                st.caption(f"ℹ️ يوجد **{hidden_count}** بند مخفي مؤقتاً من الطلبية — اضغط **Reset all** بالأسفل لإعادة إظهار جميع البنود والنسب الافتراضية.")
 
-        else:
-            st.success("✅ لا يوجد عجز مطلوب شراؤه بناءً على الفلاتر والمدة المحددة!")
+            if not hasattr(st, "dialog") and st.session_state.get("ord_active_edit_key"):
+                t_key = st.session_state["ord_active_edit_key"]
+                t_row = next((x for x in order_rows if x["_key"] == t_key), None)
+                if t_row:
+                    with st.container(border=True):
+                        _render_ord_update_form(t_row)
+
+            # تجهيز ملف التصدير (Excel/CSV + PDF) مع زر Reset all بجانبهما
+            if visible_order_rows:
+                df_ord = pd.DataFrame([{
+                    "الصنف": r["الصنف"],
+                    "التصنيف": r["التصنيف"],
+                    "المورد": r["المورد"],
+                    "الشركة المصنعة": r["الشركة المصنعة"],
+                    "كود الجهاز": r["كود الجهاز"],
+                    "النسبة %": r["النسبة %"],
+                    "الكمية (بالوحدة)": r["الكمية المطلوبة (تفصيلي)"],
+                    "الكمية المطلوبة": r["الكمية المطلوبة"]
+                } for r in visible_order_rows])
+                file_tag = "all_lab" if sel_order_loc == "الكل (إجمالي المعمل)" else sel_order_loc
+                csv_bytes = df_ord.to_csv(index=False).encode("utf-8-sig")
+                pdf_bytes = generate_pdf_report(
+                    df_ord,
+                    "طلبية شراء واحتياجات",
+                    f"الجهة: {sel_order_loc} | المدة: {months_cover} شهور | التاريخ: {date.today()}"
+                )
+
+                st.markdown("<br>", unsafe_allow_html=True)
+                b_ex, b_pdf, b_rst = st.columns([1.2, 1.2, 0.9], gap="small")
+                with b_ex:
+                    st.download_button(
+                        "📥 تحميل التقرير (Excel / CSV)",
+                        data=csv_bytes,
+                        file_name=f"order_{file_tag}_{months_cover}_months.csv",
+                        mime="text/csv",
+                        type="primary",
+                        key="ord_dl_csv",
+                        use_container_width=True
+                    )
+                with b_pdf:
+                    st.download_button(
+                        "📄 تحميل التقرير (PDF)",
+                        data=pdf_bytes,
+                        file_name=f"order_{file_tag}_{months_cover}_months.pdf",
+                        mime="application/pdf",
+                        type="secondary",
+                        key="ord_dl_pdf",
+                        use_container_width=True
+                    )
+                with b_rst:
+                    if st.button("🔄 Reset all", key="ord_reset_all_btn", use_container_width=True):
+                        st.session_state["ord_main_overrides"] = {}
+                        st.session_state.pop("ord_active_edit_key", None)
+                        st.rerun()
 
     # =========================================================================
     # 6B. شاشة مستقلة: طلب من الشركات (معاينة البيانات قبل إصدار PDF / Excel)
