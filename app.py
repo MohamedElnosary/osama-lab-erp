@@ -1714,29 +1714,15 @@ def _alpha_key(val):
 
 def calc_boxes_25pct_rule(qty_sub: float, tpk: float) -> int:
     """
-    قاعدة تحويل الكمية المطلوبة (بالوحدة الصغرى) إلى وحدات كبرى (علب) بعتبة 25%:
-    - لو qty_sub <= 0: 0
-    - لو tpk <= 0: math.ceil(qty_sub)
-    - whole = int(qty_sub // tpk)
-    - frac = (qty_sub - whole * tpk) / tpk
-    - لو whole == 0 (أقل من علبة كاملة وأكبر من صفر): تجبر إلى 1 علبة
-    - لو frac > 0.25: تجبر إلى whole + 1
-    - وإلا (frac <= 0.25): تبقى whole
+    حساب عدد العلب الكاملة فقط بدون أي جبر كسور (تم إلغاء قاعدة الـ 25%):
+    - لو qty_sub <= 0 أو tpk <= 0: 0
+    - غير ذلك: القسمة الصحيحة (qty_sub // tpk)
     """
     q = float(qty_sub or 0.0)
-    if q <= 0:
-        return 0
     t = float(tpk or 0.0)
-    if t <= 0:
-        return int(math.ceil(q - 1e-9))
-    whole = int(q // t)
-    rem = max(0.0, q - (whole * t))
-    frac = rem / t
-    if whole == 0:
-        return 1
-    if frac > 0.25 + 1e-9:
-        return whole + 1
-    return whole
+    if q <= 0 or t <= 0:
+        return 0
+    return int(q // t)
 
 def fmt_num_exact(val: float) -> str:
     f_val = float(val or 0.0)
@@ -2951,7 +2937,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             is_visible = ov.get("visible", True)
                             eff_pct = float(ov.get("pct", default_pct))
                             share_qty = int(math.ceil(deficit * (eff_pct / 100.0) - 1e-9))
-                            disp_mode = ov.get("disp_mode", "auto_25")
+                            disp_mode = ov.get("disp_mode", "sub_unit" if (tpk_it <= 0) else "major_floor")
 
                             if disp_mode == "sub_unit":
                                 final_qty_lbl = f"{share_qty:,.0f} {unit_label}"
@@ -2960,8 +2946,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 final_qty_lbl = f"{boxes_ceil} {maj_u_lbl}" if boxes_ceil > 0 else f"{share_qty:,.0f} {unit_label}"
                             else:
                                 if tpk_it > 0:
-                                    boxes_25 = calc_boxes_25pct_rule(share_qty, tpk_it)
-                                    final_qty_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else f"{share_qty:,.0f} {unit_label}"
+                                    boxes_whole = calc_boxes_25pct_rule(share_qty, tpk_it)
+                                    final_qty_lbl = f"{boxes_whole} {maj_u_lbl}"
                                 else:
                                     final_qty_lbl = f"{share_qty:,.0f} {unit_label}"
 
@@ -2994,7 +2980,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             is_visible = ov.get("visible", True)
                             eff_pct = float(ov.get("pct", 100.0))
                             qty_def_i = int(math.ceil(deficit * (eff_pct / 100.0) - 1e-9))
-                            disp_mode = ov.get("disp_mode", "auto_25")
+                            disp_mode = ov.get("disp_mode", "sub_unit" if (tpk_it <= 0) else "major_floor")
 
                             if disp_mode == "sub_unit":
                                 final_qty_lbl = f"{qty_def_i:,.0f} {unit_label}"
@@ -3003,8 +2989,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                                 final_qty_lbl = f"{boxes_ceil} {maj_u_lbl}" if boxes_ceil > 0 else f"{qty_def_i:,.0f} {unit_label}"
                             else:
                                 if tpk_it > 0:
-                                    boxes_25 = calc_boxes_25pct_rule(qty_def_i, tpk_it)
-                                    final_qty_lbl = f"{boxes_25} {maj_u_lbl}" if boxes_25 > 0 else f"{qty_def_i:,.0f} {unit_label}"
+                                    boxes_whole = calc_boxes_25pct_rule(qty_def_i, tpk_it)
+                                    final_qty_lbl = f"{boxes_whole} {maj_u_lbl}"
                                 else:
                                     final_qty_lbl = f"{qty_def_i:,.0f} {unit_label}"
 
@@ -3044,13 +3030,12 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 new_vis = st.checkbox("إظهار هذا البند في الطلبية", value=bool(target_row["_visible"]), key=f"ord_upd_vis_{rk}")
                 new_pct = st.number_input("تعديل النسبة % (لهذه الشاشة فقط)", min_value=0.0, max_value=100.0, value=float(target_row["_pct_num"]), step=5.0, key=f"ord_upd_pct_{rk}")
 
-                dm_opts = ["auto_25", "sub_unit", "ceil_box"]
+                dm_opts = ["sub_unit", "ceil_box"]
                 dm_labels = {
-                    "auto_25": "الافتراضي (قاعدة 25% للعلب)",
-                    "sub_unit": f"عرض بالوحدة الصغرى فقط ({target_row['_unit_label']})",
-                    "ceil_box": f"إجبار علبة / وحدة كبرى كاملة ({target_row['_maj_u_lbl']})"
+                    "sub_unit": f"عرض بالوحدة الصغرى ({target_row['_unit_label']})",
+                    "ceil_box": f"عرض بالوحدة الكبرى ({target_row['_maj_u_lbl']})"
                 }
-                cur_dm = ov_cur.get("disp_mode", "auto_25")
+                cur_dm = ov_cur.get("disp_mode", "sub_unit")
                 dm_idx = dm_opts.index(cur_dm) if cur_dm in dm_opts else 0
                 new_disp_mode = st.radio(
                     "طريقة عرض وحساب الكمية المطلوبة للمورد:",
