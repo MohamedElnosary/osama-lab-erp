@@ -3078,48 +3078,59 @@ elif selected_page == "↳ 🛒 الطلبيات":
             st.success("✅ لا توجد أصناف مطلوبة للشركات بناءً على الفلاتر والمدة المحددة.")
         else:
             st.markdown("<br>", unsafe_allow_html=True)
-            df_oc_editor_src = pd.DataFrame([
-                {
-                    "OK": True,
-                    "م": idx_oc,
-                    "الصنف": r_oc["الصنف"],
-                    "الشركة المصنعة وكود الجهاز": r_oc["الشركة المصنعة وكود الجهاز"],
-                    "الكمية المطلوبة": int(r_oc["الكمية المطلوبة"]),
-                    "الوحدة": r_oc["الوحدة"],
-                    "_supplier": r_oc["المورد"],
-                }
-                for idx_oc, r_oc in enumerate(filt_oc_rows, start=1)
-            ])
+            # Table header: تضمين (Checkbox) | م | الصنف | الشركة المصنعة وكود الجهاز | الكمية المطلوبة | الوحدة
+            oc_w = [0.55, 0.45, 1.5, 1.5, 0.9, 0.8]
+            oc_hdrs = ["OK", "م", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة"]
+            oh_cols = st.columns(oc_w)
+            for idx_oh, h_lbl in enumerate(oc_hdrs):
+                with oh_cols[idx_oh]:
+                    st.markdown(f"<div class='tbl-hdr-cell'>{h_lbl}</div>", unsafe_allow_html=True)
 
-            # ضبط ارتفاع الجدول تلقائياً ليعرض جميع الأصناف كاملة بدون اقتصاص على 10 صفوف
-            oc_tbl_height = min(2000, max(160, (len(df_oc_editor_src) + 1) * 36 + 10))
-            st.caption(f"إجمالي الأصناف المعروضة: **{len(df_oc_editor_src)}** صنف")
+            # إخفاء نص الليبل لأي Checkbox داخل جدول طلب الشركات لمنع ظهور أي نص إضافي أو None مع الحفاظ على نفس التصميم تماماً
+            st.markdown("""
+            <style>
+            div[data-testid="stCheckbox"] label > div:last-child {
+                display: none !important;
+            }
+            div[data-testid="stCheckbox"] {
+                display: flex !important;
+                justify-content: center !important;
+                align-items: center !important;
+                min-height: 46px !important;
+            }
+            </style>
+            """, unsafe_allow_html=True)
 
-            edited_oc_df = st.data_editor(
-                df_oc_editor_src[["OK", "م", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة"]],
-                hide_index=True,
-                use_container_width=True,
-                height=oc_tbl_height,
-                disabled=["م", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة"],
-                column_config={
-                    "OK": st.column_config.CheckboxColumn("OK", default=True, width="small"),
-                    "م": st.column_config.NumberColumn("م", width="small"),
-                    "الكمية المطلوبة": st.column_config.NumberColumn("الكمية المطلوبة", format="%d"),
-                },
-                key=f"oc_editor_{sel_oc_sup}_{sel_oc_manuf}_{sel_oc_md}_{sel_oc_item}_{months_oc}",
-            )
+            def _oc_clean_txt(v):
+                if v is None:
+                    return "-"
+                s = str(v).strip()
+                return "-" if (not s or s.lower() == "none" or s.lower() == "nan") else s
 
             selected_oc_export = []
-            for row_i, ed_row in edited_oc_df.iterrows():
-                if bool(ed_row.get("OK", True)):
-                    src_r = df_oc_editor_src.iloc[row_i]
+            for idx_oc, r_oc in enumerate(filt_oc_rows, start=1):
+                rc_oc = st.columns(oc_w)
+                with rc_oc[0]:
+                    is_ok = st.checkbox("", value=True, key=f"oc_chk_{idx_oc}_{r_oc['key']}")
+                with rc_oc[1]:
+                    st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{idx_oc}</div>", unsafe_allow_html=True)
+                with rc_oc[2]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{_oc_clean_txt(r_oc['الصنف'])}</div>", unsafe_allow_html=True)
+                with rc_oc[3]:
+                    st.markdown(f"<div class='tbl-row-cell'>{_oc_clean_txt(r_oc['الشركة المصنعة وكود الجهاز'])}</div>", unsafe_allow_html=True)
+                with rc_oc[4]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{int(r_oc['الكمية المطلوبة']):,}</div>", unsafe_allow_html=True)
+                with rc_oc[5]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{_oc_clean_txt(r_oc['الوحدة'])}</div>", unsafe_allow_html=True)
+
+                if is_ok:
                     selected_oc_export.append({
-                        "المورد": src_r["_supplier"],
-                        "الصنف": src_r["الصنف"],
-                        "الشركة المصنعة وكود الجهاز": src_r["الشركة المصنعة وكود الجهاز"],
-                        "الجهاز": src_r["الشركة المصنعة وكود الجهاز"],
-                        "الكمية المطلوبة": int(src_r["الكمية المطلوبة"]),
-                        "الوحدة": src_r["الوحدة"],
+                        "المورد": r_oc["المورد"],
+                        "الصنف": r_oc["الصنف"],
+                        "الشركة المصنعة وكود الجهاز": r_oc["الشركة المصنعة وكود الجهاز"],
+                        "الجهاز": r_oc["الشركة المصنعة وكود الجهاز"],
+                        "الكمية المطلوبة": r_oc["الكمية المطلوبة"],
+                        "الوحدة": r_oc["الوحدة"]
                     })
 
             st.markdown("<br>", unsafe_allow_html=True)
