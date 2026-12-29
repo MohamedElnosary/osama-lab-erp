@@ -3020,7 +3020,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 qty_oc = int(math.ceil(def_oc - 1e-9))
                 if qty_oc > 0:
                     raw_oc_rows.append({
-                        "key": f"{iid_oc}_-_-_-",
+                        "key": f"{iid_oc}_none_{len(raw_oc_rows)}",
                         "المورد": "-",
                         "الشركة المصنعة": "-",
                         "كود الجهاز": "-",
@@ -3073,7 +3073,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
             for idx_oc, r_oc in enumerate(filt_oc_rows, start=1):
                 rc_oc = st.columns(oc_w)
                 with rc_oc[0]:
-                    is_ok = st.checkbox("", value=True, key=f"oc_chk_{r_oc['key']}")
+                    is_ok = st.checkbox("", value=True, key=f"oc_chk_{idx_oc}_{r_oc['key']}")
                 with rc_oc[1]:
                     st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{idx_oc}</div>", unsafe_allow_html=True)
                 with rc_oc[2]:
