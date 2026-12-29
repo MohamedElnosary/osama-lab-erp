@@ -1710,6 +1710,33 @@ with st.container():
 def _alpha_key(val):
     return str(val or "").strip().casefold()
 
+
+def calc_boxes_25pct_rule(qty_sub: float, tpk: float) -> int:
+    """
+    قاعدة تحويل الكمية المطلوبة (بالوحدة الصغرى) إلى وحدات كبرى (علب) بعتبة 25%:
+    - لو qty_sub <= 0: 0
+    - لو tpk <= 0: math.ceil(qty_sub)
+    - whole = int(qty_sub // tpk)
+    - frac = (qty_sub - whole * tpk) / tpk
+    - لو whole == 0 (أقل من علبة كاملة وأكبر من صفر): تجبر إلى 1 علبة
+    - لو frac > 0.25: تجبر إلى whole + 1
+    - وإلا (frac <= 0.25): تبقى whole
+    """
+    q = float(qty_sub or 0.0)
+    if q <= 0:
+        return 0
+    t = float(tpk or 0.0)
+    if t <= 0:
+        return int(math.ceil(q - 1e-9))
+    whole = int(q // t)
+    rem = max(0.0, q - (whole * t))
+    frac = rem / t
+    if whole == 0:
+        return 1
+    if frac > 0.25 + 1e-9:
+        return whole + 1
+    return whole
+
 def fmt_num_exact(val: float) -> str:
     f_val = float(val or 0.0)
     if abs(f_val - round(f_val)) < 1e-9:
@@ -2929,9 +2956,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             maj_u_lbl = str(it.get("unit_name") or "علبة")
                             tpk_it = tpk_by_item.get(iid, 0.0)
                             if ord_unit_mode.startswith("بالوحدات الكبرى") and tpk_it > 0:
-                                kits_whole = int(share_qty // tpk_it)
-                                rem_sub = int(math.ceil(share_qty - (kits_whole * tpk_it) - 1e-9))
-                                disp_qty_lbl = f"{kits_whole} {maj_u_lbl}" + (f" + {rem_sub} {unit_label}" if rem_sub > 0 else "")
+                                boxes_25 = calc_boxes_25pct_rule(share_qty, tpk_it)
+                                disp_qty_lbl = f"{boxes_25} {maj_u_lbl}"
                                 disp_unit_lbl = maj_u_lbl
                             else:
                                 disp_qty_lbl = f"{share_qty:,.0f}"
@@ -2953,9 +2979,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                             maj_u_lbl = str(it.get("unit_name") or "علبة")
                             tpk_it = tpk_by_item.get(iid, 0.0)
                             if ord_unit_mode.startswith("بالوحدات الكبرى") and tpk_it > 0:
-                                kits_whole = int(qty_def_i // tpk_it)
-                                rem_sub = int(math.ceil(qty_def_i - (kits_whole * tpk_it) - 1e-9))
-                                disp_qty_lbl = f"{kits_whole} {maj_u_lbl}" + (f" + {rem_sub} {unit_label}" if rem_sub > 0 else "")
+                                boxes_25 = calc_boxes_25pct_rule(qty_def_i, tpk_it)
+                                disp_qty_lbl = f"{boxes_25} {maj_u_lbl}"
                                 disp_unit_lbl = maj_u_lbl
                             else:
                                 disp_qty_lbl = f"{qty_def_i:,.0f}"
@@ -3070,9 +3095,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         maj_u_oc = str(it_oc.get("unit_name") or "علبة")
                         tpk_oc = tpk_by_item_oc.get(iid_oc, 0.0)
                         if oc_unit_mode.startswith("بالوحدات الكبرى") and tpk_oc > 0:
-                            k_w = int(qty_oc // tpk_oc)
-                            r_s = int(math.ceil(qty_oc - (k_w * tpk_oc) - 1e-9))
-                            qty_oc_disp = f"{k_w} {maj_u_oc}" + (f" + {r_s} {u_lbl_oc}" if r_s > 0 else "")
+                            boxes_oc_25 = calc_boxes_25pct_rule(qty_oc, tpk_oc)
+                            qty_oc_disp = f"{boxes_oc_25} {maj_u_oc}"
                             unit_oc_disp = maj_u_oc
                         else:
                             qty_oc_disp = f"{qty_oc:,}"
