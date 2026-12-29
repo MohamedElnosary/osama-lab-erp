@@ -3272,7 +3272,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
             def _render_ord_update_form(target_row):
                 rk = target_row["_key"]
                 ov_cur = st.session_state["ord_main_overrides"].get(rk, {})
-                st.markdown(f"**الصنف:** {target_row['الصنف']} &nbsp;|&nbsp; **المورد:** {target_row['المورد']} &nbsp;|&nbsp; **الشركة المصنعة:** {target_row['الشركة المصنعة']}")
+                st.markdown(f"**الصنف:** {_clean_ui_text(target_row.get('الصنف'))} &nbsp;|&nbsp; **المورد:** {_clean_ui_text(target_row.get('المورد'))} &nbsp;|&nbsp; **الشركة المصنعة:** {_clean_ui_text(target_row.get('الشركة المصنعة'))}")
                 new_vis = st.checkbox("إظهار هذا البند في الطلبية", value=bool(target_row["_visible"]), key=f"ord_upd_vis_{rk}")
                 new_pct = st.number_input("تعديل النسبة % (لهذه الشاشة فقط)", min_value=0.0, max_value=100.0, value=float(target_row["_pct_num"]), step=5.0, key=f"ord_upd_pct_{rk}")
 
@@ -3339,28 +3339,26 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 with oh_c[idx_oh]:
                     st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
 
+            # جدول موحّد للصفوف + أزرار التحديث بدون أي عناصر فارغة أو None
             for idx_ord_r, r_item in enumerate(visible_order_rows, start=1):
-                rc = st.columns(ord_w)
-                with rc[0]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{_clean_ui_text(r_item.get('الصنف'))}</div>", unsafe_allow_html=True)
-                with rc[1]:
-                    st.markdown(f"<div class='tbl-row-cell'>{_clean_ui_text(r_item.get('التصنيف'))}</div>", unsafe_allow_html=True)
-                with rc[2]:
-                    st.markdown(f"<div class='tbl-row-cell'>{_clean_ui_text(r_item.get('المورد'))}</div>", unsafe_allow_html=True)
-                with rc[3]:
-                    st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{_clean_ui_text(r_item.get('الشركة المصنعة'))}</div>", unsafe_allow_html=True)
-                with rc[4]:
-                    st.markdown(f"<div class='tbl-row-cell'>{_clean_ui_text(r_item.get('كود الجهاز'))}</div>", unsafe_allow_html=True)
-                with rc[5]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{_clean_ui_text(r_item.get('النسبة %'))}</div>", unsafe_allow_html=True)
-                with rc[6]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{_clean_ui_text(r_item.get('الكمية المطلوبة (تفصيلي)'))}</div>", unsafe_allow_html=True)
-                with rc[7]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{_clean_ui_text(r_item.get('سعة العلبة'))}</div>", unsafe_allow_html=True)
-                with rc[8]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{_clean_ui_text(r_item.get('الكمية المطلوبة'))}</div>", unsafe_allow_html=True)
+                rc = st.columns(ord_w, gap="small")
+                vals_row = [
+                    (_clean_ui_text(r_item.get('الصنف')), "color:#0e4d92; font-weight:800;"),
+                    (_clean_ui_text(r_item.get('التصنيف')), ""),
+                    (_clean_ui_text(r_item.get('المورد')), ""),
+                    (_clean_ui_text(r_item.get('الشركة المصنعة')), "font-weight:800;"),
+                    (_clean_ui_text(r_item.get('كود الجهاز')), ""),
+                    (_clean_ui_text(r_item.get('النسبة %')), "color:#0284c7; font-weight:800;"),
+                    (_clean_ui_text(r_item.get('الكمية المطلوبة (تفصيلي)')), "color:#dc2626; font-weight:800;"),
+                    (_clean_ui_text(r_item.get('سعة العلبة')), "color:#475569; font-weight:800;"),
+                    (_clean_ui_text(r_item.get('الكمية المطلوبة')), "color:#0e4d92; font-weight:900;"),
+                ]
+                for c_i, (txt_v, st_v) in enumerate(vals_row):
+                    with rc[c_i]:
+                        st.markdown(f"<div class='tbl-row-cell' style='{st_v}'>{txt_v}</div>", unsafe_allow_html=True)
                 with rc[9]:
-                    if st.button("تحديث", key=f"ord_btn_upd_{idx_ord_r}_{r_item['_key']}", use_container_width=True):
+                    safe_rk = str(r_item.get('_key') or '').replace(' ', '_')
+                    if st.button("تحديث", key=f"ord_btn_upd_{idx_ord_r}_{safe_rk}", use_container_width=True):
                         st.session_state["ord_active_edit_key"] = r_item["_key"]
                         if hasattr(st, "dialog"):
                             open_ord_update_dialog(r_item)
@@ -3560,20 +3558,7 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 with oh_cols[idx_oh]:
                     st.markdown(f"<div class='tbl-hdr-cell'>{h_lbl}</div>", unsafe_allow_html=True)
 
-            # إخفاء نص الليبل لأي Checkbox داخل جدول طلب الشركات لمنع ظهور أي نص إضافي أو None مع الحفاظ على نفس التصميم تماماً
-            st.markdown("""
-            <style>
-            div[data-testid="stCheckbox"] label > div:last-child {
-                display: none !important;
-            }
-            div[data-testid="stCheckbox"] {
-                display: flex !important;
-                justify-content: center !important;
-                align-items: center !important;
-                min-height: 46px !important;
-            }
-            </style>
-            """, unsafe_allow_html=True)
+
 
             def _oc_clean_txt(v):
                 if v is None:
