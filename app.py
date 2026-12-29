@@ -3078,15 +3078,6 @@ elif selected_page == "↳ 🛒 الطلبيات":
             st.success("✅ لا توجد أصناف مطلوبة للشركات بناءً على الفلاتر والمدة المحددة.")
         else:
             st.markdown("<br>", unsafe_allow_html=True)
-            # Table header: تضمين (Checkbox) | م | الصنف | الشركة المصنعة وكود الجهاز | الكمية المطلوبة | الوحدة
-            oc_w = [0.55, 0.45, 1.5, 1.5, 0.9, 0.8]
-            oc_hdrs = ["OK", "م", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة"]
-            oh_cols = st.columns(oc_w)
-            for idx_oh, h_lbl in enumerate(oc_hdrs):
-                with oh_cols[idx_oh]:
-                    st.markdown(f"<div class='tbl-hdr-cell'>{h_lbl}</div>", unsafe_allow_html=True)
-
-            # جدول اختيار الأصناف (st.data_editor مثل شاشات الطلبيات/التقارير بدون أي عمود None)
             df_oc_editor_src = pd.DataFrame([
                 {
                     "OK": True,
@@ -3100,10 +3091,15 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 for idx_oc, r_oc in enumerate(filt_oc_rows, start=1)
             ])
 
+            # ضبط ارتفاع الجدول تلقائياً ليعرض جميع الأصناف كاملة بدون اقتصاص على 10 صفوف
+            oc_tbl_height = min(2000, max(160, (len(df_oc_editor_src) + 1) * 36 + 10))
+            st.caption(f"إجمالي الأصناف المعروضة: **{len(df_oc_editor_src)}** صنف")
+
             edited_oc_df = st.data_editor(
                 df_oc_editor_src[["OK", "م", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة"]],
                 hide_index=True,
                 use_container_width=True,
+                height=oc_tbl_height,
                 disabled=["م", "الصنف", "الشركة المصنعة وكود الجهاز", "الكمية المطلوبة", "الوحدة"],
                 column_config={
                     "OK": st.column_config.CheckboxColumn("OK", default=True, width="small"),
