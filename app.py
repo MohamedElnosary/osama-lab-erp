@@ -2942,6 +2942,22 @@ elif selected_page == "🏢 المخزن الرئيسي":
     if not rows:
         st.warning("المخزن الرئيسي فارغ حالياً. اذهب إلى '↳ 📥 إضافة فاتورة' لإضافة الأرصدة.")
     else:
+        locs_df_m = get_df("locations")
+        rates_df_m = get_df("location_consumption_rates")
+        sub_locs_m = locs_df_m[locs_df_m["location_type"] != "main"] if not locs_df_m.empty else pd.DataFrame()
+        loc_id_to_name_m = {int(lr["id"]): str(lr["name"]) for _, lr in sub_locs_m.iterrows()} if not sub_locs_m.empty else {}
+        item_to_locs_m = {}
+        if not rates_df_m.empty:
+            for _, rr in rates_df_m.iterrows():
+                iid_m = int(rr["item_id"])
+                lid_m = int(rr["location_id"])
+                if lid_m in loc_id_to_name_m:
+                    item_to_locs_m.setdefault(iid_m, set()).add(loc_id_to_name_m[lid_m])
+
+        all_items_m = sorted(list({r["batches"]["items"]["name"] for r in rows if r.get("batches") and r["batches"].get("items")}), key=_alpha_key)
+        all_cats_m = ["الكل", "محاليل وكواشف", "مستهلكات"]
+        all_units_m = ["الكل"] + sorted(list({ln for s in item_to_locs_m.values() for ln in s}), key=_alpha_key)
+
         tab1, tab2, tab5_dest = st.tabs([
             "📊 الرصيد المجمع",
             "📦 الرصيد التفصيلي",
@@ -2950,9 +2966,26 @@ elif selected_page == "🏢 المخزن الرئيسي":
         
         with tab1:
             st.markdown("<h3 class='section-center-title'>إجمالي الرصيد الكلي لكل تحليل/صنف ومدة كفايته</h3>", unsafe_allow_html=True)
+            f1_a, f2_a, f3_a = st.columns(3, gap="small")
+            with f1_a:
+                flt_item_agg = st.selectbox("🧪 الصنف", ["الكل"] + all_items_m, key="agg_flt_item")
+            with f2_a:
+                flt_cat_agg = st.selectbox("📂 التصنيف", all_cats_m, key="agg_flt_cat")
+            with f3_a:
+                flt_unit_agg = st.selectbox("🏥 الوحدة", all_units_m, key="agg_flt_unit")
+
             agg = {}
             for r in rows:
                 it = r["batches"]["items"]
+                iid_m = int(it["id"])
+                cat_ar_m = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
+                if flt_item_agg != "الكل" and it["name"] != flt_item_agg:
+                    continue
+                if flt_cat_agg != "الكل" and cat_ar_m != flt_cat_agg:
+                    continue
+                if flt_unit_agg != "الكل" and flt_unit_agg not in item_to_locs_m.get(iid_m, set()):
+                    continue
+
                 sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
                 key = (it["id"], it["name"], it["category"], sub_u, float(it["monthly_consumption_rate"] or 0))
                 if key not in agg:
@@ -2988,38 +3021,48 @@ elif selected_page == "🏢 المخزن الرئيسي":
                 "يكفي لمدة",
                 "القيمة المالية"
             ]
-            render_styled_table(agg_headers, agg_list)
-            df_agg_pdf = pd.DataFrame([
-                {
-                    "الصنف": r[0][0] if isinstance(r[0], tuple) else r[0],
-                    "التصنيف": r[1],
-                    "الشركات الموردة": r[2],
-                    "إجمالي العلب/الباكيت": r[3],
-                    "إجمالي الرصيد": r[4][0] if isinstance(r[4], tuple) else r[4],
-                    "الوحدة": r[5][0] if isinstance(r[5], tuple) else r[5],
-                    "الاستهلاك الشهري": r[6],
-                    "يكفي لمدة": r[7],
-                }
-                for r in agg_list
-            ])
-            st.markdown("<br>", unsafe_allow_html=True)
-            st.download_button(
-                "📄 تحميل الرصيد المجمع (PDF)",
-                data=generate_pdf_report(
-                    df_agg_pdf,
-                    "المخزن الرئيسي - الرصيد المجمع",
-                    f"تاريخ الطباعة: {date.today()}"
-                ),
-                file_name=f"main_inventory_aggregated_{date.today()}.pdf",
-                mime="application/pdf",
-                type="secondary",
-                key="main_agg_pdf_btn"
-            )
+            if agg_list:
+                render_styled_table(agg_headers, agg_list)
+                df_agg_pdf = pd.DataFrame([
+                    {
+                        "الصنف": r[0][0] if isinstance(r[0], tuple) else r[0],
+                        "التصنيف": r[1],
+                        "الشركات الموردة": r[2],
+                        "إجمالي العلب/الباكيت": r[3],
+                        "إجمالي الرصيد": r[4][0] if isinstance(r[4], tuple) else r[4],
+                        "الوحدة": r[5][0] if isinstance(r[5], tuple) else r[5],
+                        "الاستهلاك الشهري": r[6],
+                        "يكفي لمدة": r[7],
+                    }
+                    for r in agg_list
+                ])
+                st.markdown("<br>", unsafe_allow_html=True)
+                st.download_button(
+                    "📄 تحميل الرصيد المجمع (PDF)",
+                    data=generate_pdf_report(
+                        df_agg_pdf,
+                        "المخزن الرئيسي - الرصيد المجمع",
+                        f"الصنف: {flt_item_agg} | التصنيف: {flt_cat_agg} | الوحدة: {flt_unit_agg} | تاريخ الطباعة: {date.today()}"
+                    ),
+                    file_name=f"main_inventory_aggregated_{date.today()}.pdf",
+                    mime="application/pdf",
+                    type="secondary",
+                    key="main_agg_pdf_btn"
+                )
+            else:
+                st.info("لا توجد أصناف مطابقة للفلاتر المختارة.")
 
         with tab2:
             st.markdown("<h3 class='section-center-title'>تفاصيل الأرصدة حسب الشركة الموردة ورقم التشغيلة</h3>", unsafe_allow_html=True)
+            f1_d, f2_d, f3_d = st.columns(3, gap="small")
+            with f1_d:
+                filter_item = st.selectbox("🧪 الصنف", ["الكل"] + all_items_m, key="det_flt_item")
+            with f2_d:
+                flt_cat_det = st.selectbox("📂 التصنيف", all_cats_m, key="det_flt_cat")
+            with f3_d:
+                flt_unit_det = st.selectbox("🏥 الوحدة", all_units_m, key="det_flt_unit")
+
             sorted_rows = sorted(rows, key=lambda x: (_alpha_key(x["batches"]["items"]["name"]), str(x["batches"]["expiry_date"])))
-            filter_item = st.selectbox("فلترة باسم الصنف (اختياري):", ["الكل"] + sorted(list({r["batches"]["items"]["name"] for r in rows}), key=_alpha_key))
             sups_df_det = get_df("suppliers")
 
             det_widths = [1.25, 1.1, 1.05, 0.85, 0.85, 0.65, 0.75, 0.75, 0.65, 0.7, 0.9, 1.3]
@@ -3046,8 +3089,15 @@ elif selected_page == "🏢 المخزن الرئيسي":
             for r in sorted_rows:
                 b = r["batches"]
                 it = b["items"]
+                iid_m = int(it["id"])
+                cat_ar_m = "محاليل وكواشف" if it["category"] == "reagent" else "مستهلكات"
                 if filter_item != "الكل" and it["name"] != filter_item:
                     continue
+                if flt_cat_det != "الكل" and cat_ar_m != flt_cat_det:
+                    continue
+                if flt_unit_det != "الكل" and flt_unit_det not in item_to_locs_m.get(iid_m, set()):
+                    continue
+
                 sub_u = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
                 tot_val = float(r["tests_available"]) * float(b["unit_price_per_test"])
                 m_info = b.get("manufacturer_name") or "-"
@@ -3111,7 +3161,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
                     data=generate_pdf_report(
                         df_det_pdf,
                         "المخزن الرئيسي - الرصيد التفصيلي",
-                        f"الفلتر: {filter_item} | تاريخ الطباعة: {date.today()}"
+                        f"الصنف: {filter_item} | التصنيف: {flt_cat_det} | الوحدة: {flt_unit_det} | تاريخ الطباعة: {date.today()}"
                     ),
                     file_name=f"main_inventory_detailed_{date.today()}.pdf",
                     mime="application/pdf",
