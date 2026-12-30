@@ -891,6 +891,20 @@ def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل
         return bytes(out)
     return str(out).encode("latin1", errors="replace")
 
+def _clean_ui_text(val, fallback: str = "-") -> str:
+    """تنظيف أي قيمة للعرض في الواجهة بحيث لا تظهر None أو NaN أو nan مطلقاً."""
+    if val is None:
+        return fallback
+    try:
+        if pd.isna(val):
+            return fallback
+    except Exception:
+        pass
+    s = str(val).strip()
+    if not s or s.lower() in ("none", "nan", "null", "nat"):
+        return fallback
+    return s
+
 def _pdf_safe_str(val, fallback: str = "-") -> str:
     if val is None:
         return fallback
