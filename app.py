@@ -1056,7 +1056,9 @@ def generate_orders_pdf_by_supplier(df_ord_in: pd.DataFrame) -> bytes:
 
         pdf.set_text_color(14, 77, 146)
         _f_sz(12.5)
-        pdf.cell(0, 7, _t(f"السادة شركة {sup_lbl}"), new_x="LMARGIN", new_y="NEXT", align="R")
+        sup_clean_hdr = "" if (not sup_lbl or str(sup_lbl).strip() in ("-", "None", "nan")) else str(sup_lbl).strip()
+        greeting_txt = f"السادة شركة {sup_clean_hdr}" if sup_clean_hdr else "السادة"
+        pdf.cell(0, 7, _t(greeting_txt), new_x="LMARGIN", new_y="NEXT", align="R")
 
         pdf.set_text_color(30, 41, 59)
         _f_sz(11.5)
