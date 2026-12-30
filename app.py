@@ -969,40 +969,38 @@ def generate_orders_pdf_by_supplier(df_ord_in: pd.DataFrame) -> bytes:
         pdf.set_line_width(0.45)
         pdf.set_text_color(15, 23, 42)
 
-        # Left 3-row mini table (Tax info)
+        # Left 3-row mini table (Tax info) — pulled to the left edge
         tax_rows = [
             ("تسجيل ضريبي", "761004653"),
             ("تاريخ الإصدار", "2024/02/01"),
             ("كود النشاط", "8690"),
         ]
         r_h = box_h / 3.0
-        _f_sz(9.5)
+        _f_sz(9.2)
         for idx_r, (lbl, val) in enumerate(tax_rows):
             y_cur = top_y + idx_r * r_h
-            pdf.rect(12, y_cur, 36, r_h)
-            pdf.rect(48, y_cur, 32, r_h)
+            pdf.rect(12, y_cur, 31, r_h)
+            pdf.rect(43, y_cur, 29, r_h)
             pdf.set_xy(12, y_cur + 1.2)
-            pdf.cell(36, r_h - 2, _t(lbl), align="C")
-            pdf.set_xy(48, y_cur + 1.2)
-            pdf.cell(32, r_h - 2, _t(val), align="C")
+            pdf.cell(31, r_h - 2, _t(lbl), align="C")
+            pdf.set_xy(43, y_cur + 1.2)
+            pdf.cell(29, r_h - 2, _t(val), align="C")
 
-        # Center blank box reserved for pre-printed logo
-        pdf.set_draw_color(203, 213, 225)
-        pdf.rect(84, top_y, 38, box_h)
+        # Center area intentionally left open (no border box) for pre-printed logo
 
-        # Right 3-row mini table (Lab info)
+        # Right 3-row mini table (Lab info) — pulled to the right edge for wider logo gap
         pdf.set_draw_color(14, 77, 146)
         lab_rows = [
             "معامل التحاليل الطبية وأبحاث الدم والغدد",
             "أ.د / أسامة عبد المتعال منصور",
             "دكتوراه الكيمياء الحيوية",
         ]
-        _f_sz(9.5)
+        _f_sz(9.2)
         for idx_r, txt_r in enumerate(lab_rows):
             y_cur = top_y + idx_r * r_h
-            pdf.rect(126, y_cur, 72, r_h)
-            pdf.set_xy(126, y_cur + 1.2)
-            pdf.cell(72, r_h - 2, _t(txt_r), align="C")
+            pdf.rect(134, y_cur, 64, r_h)
+            pdf.set_xy(134, y_cur + 1.2)
+            pdf.cell(64, r_h - 2, _t(txt_r), align="C")
 
         pdf.set_y(top_y + box_h + 6)
 
@@ -3103,8 +3101,20 @@ elif selected_page == "↳ 🛒 الطلبيات":
         }
         </style>
         """, unsafe_allow_html=True)
+        st.markdown("""
+        <style>
+        .ord-3d-bar .stButton > button,
+        .ord-3d-bar [data-testid="stDownloadButton"] > button {
+            height: 33px !important;
+            min-height: 33px !important;
+            max-height: 33px !important;
+            padding: 3px 10px !important;
+            font-size: 12px !important;
+        }
+        </style>
+        """, unsafe_allow_html=True)
         st.markdown('<div class="ord-3d-bar">', unsafe_allow_html=True)
-        b3_1, b3_2, b3_3, _ = st.columns([1.0, 1.35, 1.35, 3.3], gap="small")
+        _, b3_1, b3_2, b3_3, _ = st.columns([2.2, 0.85, 1.25, 1.25, 2.2], gap="small")
         with b3_1:
             if st.button("🔄 Reset all", key="ord_top_reset_all_btn", use_container_width=True):
                 st.session_state["ord_main_overrides"] = {}
