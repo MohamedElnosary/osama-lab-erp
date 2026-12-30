@@ -3381,8 +3381,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
 
             st.markdown("<br>", unsafe_allow_html=True)
 
-                        # جدول موحد متكامل بدون حلقات أعمدة يدوية لمنع ظهور أي None فوق الأزرار
-            ord_tbl_headers = [
+                        # رأس الجدول مع عمود "تحديث" قصاد كل صف
+            ord_w = [1.15, 0.85, 0.95, 0.95, 0.8, 0.6, 1.05, 0.85, 1.0, 0.7]
+            ord_hdrs = [
                 "الصنف",
                 "التصنيف",
                 "المورد",
@@ -3392,65 +3393,45 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 "الكمية (بالوحدة)",
                 "سعة العلبة",
                 "الكمية المطلوبة",
+                "تحديث",
             ]
-            ord_tbl_rows = []
-            for r_item in visible_order_rows:
-                ord_tbl_rows.append([
-                    (_clean_ui_text(r_item.get("الصنف")), "color:#0e4d92; font-weight:800;"),
-                    _clean_ui_text(r_item.get("التصنيف")),
-                    _clean_ui_text(r_item.get("المورد")),
-                    (_clean_ui_text(r_item.get("الشركة المصنعة")), "font-weight:800;"),
-                    _clean_ui_text(r_item.get("كود الجهاز")),
-                    (_clean_ui_text(r_item.get("النسبة %")), "color:#0284c7; font-weight:800;"),
-                    (_clean_ui_text(r_item.get("الكمية المطلوبة (تفصيلي)")), "color:#dc2626; font-weight:800;"),
-                    (_clean_ui_text(r_item.get("سعة العلبة")), "color:#475569; font-weight:800;"),
-                    (_clean_ui_text(r_item.get("الكمية المطلوبة")), "color:#0e4d92; font-weight:900;"),
-                ])
-            render_styled_table(ord_tbl_headers, ord_tbl_rows)
+            oh_c = st.columns(ord_w)
+            for idx_oh, h_t in enumerate(ord_hdrs):
+                with oh_c[idx_oh]:
+                    st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
 
-            # تحديث بند خارج الجدول (بدون أي عناصر داخل الحلقة)
-            with st.expander("✏️ تحديث بند في الطلبية (النسبة / الإظهار / الكمية)", expanded=False):
-                upd_labels = [
-                    f"{_clean_ui_text(r.get('الصنف'))} | {_clean_ui_text(r.get('المورد'))} | {_clean_ui_text(r.get('الشركة المصنعة'))} ({_clean_ui_text(r.get('كود الجهاز'))})"
-                    for r in order_rows
-                ]
-                sel_upd_idx = st.selectbox("اختر البند:", range(len(order_rows)), format_func=lambda i: upd_labels[i], key="ord_upd_pick_sel")
-                target_row = order_rows[sel_upd_idx]
-                rk = target_row["_key"]
-                ov_cur = st.session_state["ord_main_overrides"].get(rk, {})
+            for idx_ord_r, r_item in enumerate(visible_order_rows, start=1):
+                rc = st.columns(ord_w)
+                with rc[0]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{_clean_ui_text(r_item.get('الصنف'))}</div>", unsafe_allow_html=True)
+                with rc[1]:
+                    st.markdown(f"<div class='tbl-row-cell'>{_clean_ui_text(r_item.get('التصنيف'))}</div>", unsafe_allow_html=True)
+                with rc[2]:
+                    st.markdown(f"<div class='tbl-row-cell'>{_clean_ui_text(r_item.get('المورد'))}</div>", unsafe_allow_html=True)
+                with rc[3]:
+                    st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{_clean_ui_text(r_item.get('الشركة المصنعة'))}</div>", unsafe_allow_html=True)
+                with rc[4]:
+                    st.markdown(f"<div class='tbl-row-cell'>{_clean_ui_text(r_item.get('كود الجهاز'))}</div>", unsafe_allow_html=True)
+                with rc[5]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{_clean_ui_text(r_item.get('النسبة %'))}</div>", unsafe_allow_html=True)
+                with rc[6]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#dc2626; font-weight:800;'>{_clean_ui_text(r_item.get('الكمية المطلوبة (تفصيلي)'))}</div>", unsafe_allow_html=True)
+                with rc[7]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{_clean_ui_text(r_item.get('سعة العلبة'))}</div>", unsafe_allow_html=True)
+                with rc[8]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{_clean_ui_text(r_item.get('الكمية المطلوبة'))}</div>", unsafe_allow_html=True)
+                with rc[9]:
+                    if st.button("تحديث", key=f"ord_btn_upd_{idx_ord_r}_{r_item['_key']}", use_container_width=True):
+                        st.session_state["ord_active_edit_key"] = r_item["_key"]
+                        if hasattr(st, "dialog"):
+                            open_ord_update_dialog(r_item)
 
-                uc_a, uc_b = st.columns(2, gap="small")
-                new_vis = uc_a.checkbox("إظهار هذا البند في الطلبية", value=bool(target_row.get("_visible", True)), key=f"ord_exp_vis_{rk}")
-                new_pct = uc_b.number_input("تعديل النسبة % (لهذه الشاشة فقط)", min_value=0.0, max_value=100.0, value=float(target_row.get("_pct_num", 0.0)), step=5.0, key=f"ord_exp_pct_{rk}")
-
-                dm_opts = ["sub_unit", "ceil_box"]
-                dm_labels = {
-                    "sub_unit": f"عرض بالوحدة الصغرى ({target_row.get('_unit_label', 'وحدة')})",
-                    "ceil_box": f"عرض بالوحدة الكبرى ({target_row.get('_maj_u_lbl', 'علبة')})",
-                }
-                cur_dm = ov_cur.get("disp_mode", "sub_unit")
-                dm_idx = dm_opts.index(cur_dm) if cur_dm in dm_opts else 0
-                new_disp_mode = st.radio(
-                    "طريقة عرض وحساب الكمية المطلوبة للمورد:",
-                    dm_opts,
-                    index=dm_idx,
-                    format_func=lambda x: dm_labels[x],
-                    key=f"ord_exp_dm_{rk}",
-                )
-                new_custom_qty = st.text_input(
-                    "تعديل الكمية المطلوبة النهائية يدوياً (اختياري):",
-                    value=str(ov_cur.get("custom_qty", "")),
-                    placeholder=f"مثال: {_clean_ui_text(target_row.get('الكمية المطلوبة'))}",
-                    key=f"ord_exp_cq_{rk}",
-                )
-                if st.button("💾 حفظ التحديث", type="primary", key=f"ord_exp_save_{rk}"):
-                    st.session_state["ord_main_overrides"][rk] = {
-                        "visible": bool(new_vis),
-                        "pct": float(new_pct),
-                        "disp_mode": new_disp_mode,
-                        "custom_qty": new_custom_qty.strip(),
-                    }
-                    st.rerun()
+            if not hasattr(st, "dialog") and st.session_state.get("ord_active_edit_key"):
+                t_key = st.session_state["ord_active_edit_key"]
+                t_row = next((x for x in order_rows if x["_key"] == t_key), None)
+                if t_row:
+                    with st.container(border=True):
+                        _render_ord_update_form(t_row)
 
             hidden_count = len(order_rows) - len(visible_order_rows)
             if hidden_count > 0:
