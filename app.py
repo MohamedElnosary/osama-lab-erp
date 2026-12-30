@@ -980,12 +980,13 @@ def generate_orders_pdf_by_supplier(df_ord_in: pd.DataFrame) -> bytes:
         ]
         r_h = box_h / 3.0
         _f_sz(9.0)
+        # Swap label and value columns while keeping exact outer alignment for pre-printed logo
         for idx_r, (lbl, val) in enumerate(tax_rows):
             y_cur = top_y + idx_r * r_h
             pdf.set_xy(10, y_cur + 1.2)
-            pdf.cell(28, r_h - 2, _t(lbl), align="R")
-            pdf.set_xy(38, y_cur + 1.2)
-            pdf.cell(28, r_h - 2, _t(f": {val}"), align="L")
+            pdf.cell(30, r_h - 2, _t(f"{val} :"), align="R")
+            pdf.set_xy(40, y_cur + 1.2)
+            pdf.cell(28, r_h - 2, _t(lbl), align="L")
 
         # Center area left completely open (no box) for pre-printed logo
 
