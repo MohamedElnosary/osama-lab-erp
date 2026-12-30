@@ -1407,7 +1407,7 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
         list({r["locations"]["name"] for r in all_approved if r.get("locations") and r["locations"].get("name")}),
         key=_alpha_key
     )
-    is_restricted_user = (user.get("role") in ["unit_supervisor", "employee"] and int(user.get("location_id") or 0) != 1)
+    is_restricted_user = is_branch_scoped_user(user)
     if is_restricted_user:
         loc_opts = [ln for ln in all_loc_names if ln == user_loc_name]
         if not loc_opts:
@@ -2243,6 +2243,27 @@ def save_branch_pct_settings(pct_map: dict):
         except Exception as e_db:
             return False, str(e_db)
 
+def is_branch_scoped_user(u_obj: dict) -> bool:
+    """
+    تحديد ما إذا كان المستخدم مقيداً بفرعه/وحدته فقط وليس له صلاحية رؤية كل الفروع.
+    الأدوار الإدارية وأمين المخزن الرئيسي (أو location_id == 1) ترى الكل؛
+    أي دور فرعي/تشغيلي مثل branch_manager, unit_supervisor, employee (عندما location_id != 1) يُقيد بموقعه.
+    """
+    if not u_obj:
+        return False
+    r_val = str(u_obj.get("role") or "").strip().lower()
+    loc_raw = u_obj.get("location_id")
+    try:
+        loc_val = int(loc_raw) if loc_raw is not None else None
+    except Exception:
+        loc_val = None
+
+    if r_val in ("chairman", "general_manager", "main_storekeeper"):
+        return False
+    if loc_val == 1:
+        return False
+    return loc_val is not None
+
 def get_df(table_name, select_query="*"):
     try:
         res = supabase.table(table_name).select(select_query).order("id").execute()
@@ -2659,7 +2680,7 @@ elif selected_page == "↳ ⏳ تنبيهات تاريخ الصلاحية":
     ).gt("tests_available", 0).execute()
     all_inv_rows = inv_res.data or []
 
-    if role in ["unit_supervisor", "employee"] and user_loc_id != 1:
+    if is_branch_scoped_user(user):
         scoped_rows = [r for r in all_inv_rows if int(r["location_id"]) == int(user_loc_id)]
         st.markdown(f"<h3 class='section-center-title'>🏥 صلاحيات مخزن: {user_loc_name}</h3>", unsafe_allow_html=True)
         ef2, ef3 = st.columns(2)
@@ -2752,7 +2773,7 @@ elif selected_page == "↳ ⏳ تنبيهات تاريخ الصلاحية":
 # 3. شاشة: التنبؤ بكفاية المخزون الرئيسي / المخزن الفرعي
 # =========================================================================
 elif selected_page == "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي":
-    is_sub_only = (role in ["unit_supervisor", "employee"] and user_loc_id != 1)
+    is_sub_only = is_branch_scoped_user(user)
     header_title = f"🔮 التنبؤ بكفاية مخزن ({user_loc_name})" if is_sub_only else "🔮 التنبؤ بكفاية المخزون الرئيسي"
     render_page_header(header_title)
 
@@ -2897,7 +2918,7 @@ elif selected_page == "📉 حساب الهدر":
                 w_item_id = int(sel_w_item["id"])
                 w_sub_u = "اختبار" if sel_w_item["sub_unit_name"] == "تست" else sel_w_item["sub_unit_name"]
 
-                if role in ["unit_supervisor", "employee"] and user_loc_id != 1:
+                if is_branch_scoped_user(user):
                     w_loc_label = user_loc_name
                     w_loc_id = int(user_loc_id)
                     st.text_input("🏥 الوحدة / الفرع:", value=w_loc_label, disabled=True)
@@ -4613,7 +4634,7 @@ elif selected_page == "🧪 المخازن الفرعية":
 
     with st.container():
         st.markdown('<span class="subinv-flt-marker"></span>', unsafe_allow_html=True)
-        is_mgr_sub = role in ["chairman", "general_manager"]
+        is_mgr_sub = not is_branch_scoped_user(user)
         if is_mgr_sub:
             fc1, fc2, fc3, fc4, fc5, fc6 = st.columns(6, gap="small")
             with fc1:
@@ -5002,7 +5023,7 @@ elif selected_page == "🔄 أذونات الصرف":
             # السطر الأول: اختر الوحدة أو الفرع الطالب + اختر الصنف المطلوب + المدة المطلوب تغطيتها (بالشهور)
             r1_a, r1_b, r1_c = st.columns(3, gap="small")
             with r1_a:
-                if role in ["unit_supervisor", "employee"] and user_loc_id != 1:
+                if is_branch_scoped_user(user):
                     target_loc_id = user_loc_id
                     target_loc_name = user_loc_name
                     st.text_input("اختر الوحدة أو الفرع الطالب", value=user_loc_name, disabled=True)
@@ -5358,7 +5379,7 @@ elif selected_page == "✍️ الموافقات":
             list({r["locations"]["name"] for r in all_pending if r.get("locations") and r["locations"].get("name")}),
             key=_alpha_key
         )
-        is_restricted_app = (user.get("role") in ["unit_supervisor", "employee"] and int(user.get("location_id") or 0) != 1)
+        is_restricted_app = is_branch_scoped_user(user)
         if is_restricted_app:
             pending_locs = [ln for ln in all_pending_loc_names if ln == user_loc_name]
             if not pending_locs:
