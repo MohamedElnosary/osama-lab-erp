@@ -5,6 +5,7 @@ import plotly.express as px
 from supabase import create_client
 import hashlib
 from datetime import datetime, date, timedelta
+import io
 import os
 import urllib.request
 import json
@@ -834,7 +835,7 @@ def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل
         # Formal request greeting paragraph (no slashes)
         pdf.set_text_color(14, 77, 146)
         _f_sz(12.5)
-        pdf.cell(0, 7, _t(f"السادة شركة {sup_lbl} المحترمين"), new_x="LMARGIN", new_y="NEXT", align="R")
+        pdf.cell(0, 7, _t(f"السادة شركة {sup_lbl}"), new_x="LMARGIN", new_y="NEXT", align="R")
         pdf.set_text_color(30, 41, 59)
         _f_sz(11)
         pdf.cell(0, 7, _t("تحية طيبة وبعد،"), new_x="LMARGIN", new_y="NEXT", align="R")
@@ -1058,11 +1059,7 @@ def generate_orders_pdf_by_supplier(df_ord_in: pd.DataFrame) -> bytes:
 
         pdf.set_text_color(30, 41, 59)
         _f_sz(11.5)
-        gy = pdf.get_y()
         pdf.cell(0, 7, _t("تحية طيبة وبعد،"), new_x="LMARGIN", new_y="NEXT", align="C")
-        pdf.set_draw_color(14, 77, 146)
-        pdf.set_line_width(0.35)
-        pdf.line(86, gy + 6.5, 124, gy + 6.5)
 
         pdf.ln(1)
         _f_sz(11)
@@ -1123,6 +1120,113 @@ def generate_orders_pdf_by_supplier(df_ord_in: pd.DataFrame) -> bytes:
     if isinstance(out, (bytes, bytearray)):
         return bytes(out)
     return str(out).encode("latin1", errors="replace")
+
+def generate_orders_excel_by_supplier(df_ord_in: pd.DataFrame) -> bytes:
+    """توليد ملف Excel حقيقي (.xlsx) لطلبيات الشركات مع تنسيق منظم وشيت لكل مورد أو شيت مجمع."""
+    if df_ord_in is None or df_ord_in.empty:
+        df_empty = pd.DataFrame(columns=["المورد", "الصنف", "التصنيف", "الشركة المصنعة", "كود الجهاز", "الكمية المطلوبة"])
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+            df_empty.to_excel(writer, index=False, sheet_name="الطلبيات")
+        return buf.getvalue()
+
+    try:
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+
+        wb = openpyxl.Workbook()
+        ws_all = wb.active
+        ws_all.title = "الطلبيات"
+        ws_all.sheet_view.rightToLeft = True
+
+        hdr_fill = PatternFill(start_color="0E4D92", end_color="0E4D92", fill_type="solid")
+        hdr_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+        zebra_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+        thin_side = Side(border_style="thin", color="CBD5E1")
+        border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+        cols_out = ["م", "المورد", "الصنف", "التصنيف", "الشركة المصنعة", "كود الجهاز", "النسبة %", "الكمية المطلوبة"]
+        ws_all.append(cols_out)
+        for col_idx in range(1, len(cols_out) + 1):
+            c = ws_all.cell(row=1, column=col_idx)
+            c.fill = hdr_fill
+            c.font = hdr_font
+            c.alignment = Alignment(horizontal="center", vertical="center")
+            c.border = border
+
+        for i, (_, r) in enumerate(df_ord_in.iterrows(), start=1):
+            row_vals = [
+                i,
+                _clean_ui_text(r.get("المورد")),
+                _clean_ui_text(r.get("الصنف")),
+                _clean_ui_text(r.get("التصنيف")),
+                _clean_ui_text(r.get("الشركة المصنعة")),
+                _clean_ui_text(r.get("كود الجهاز")),
+                _clean_ui_text(r.get("النسبة %")),
+                _clean_ui_text(r.get("الكمية المطلوبة")),
+            ]
+            ws_all.append(row_vals)
+            for col_idx in range(1, len(cols_out) + 1):
+                c = ws_all.cell(row=i + 1, column=col_idx)
+                c.alignment = Alignment(horizontal="center", vertical="center")
+                c.border = border
+                if i % 2 == 0:
+                    c.fill = zebra_fill
+
+        col_widths = [6, 26, 28, 18, 22, 16, 12, 22]
+        for idx_w, w in enumerate(col_widths, start=1):
+            col_ltr = openpyxl.utils.get_column_letter(idx_w)
+            ws_all.column_dimensions[col_ltr].width = w
+
+        if "المورد" in df_ord_in.columns:
+            used_titles = {"الطلبيات"}
+            for sup_name, grp in df_ord_in.groupby(df_ord_in["المورد"].apply(lambda x: _clean_ui_text(x, "غير محدد")), sort=True):
+                safe_title = "".join(ch for ch in str(sup_name) if ch not in "[]:*?/\\")[:28].strip() or "مورد"
+                base_title = safe_title
+                counter = 2
+                while safe_title in used_titles:
+                    safe_title = f"{base_title[:24]}_{counter}"
+                    counter += 1
+                used_titles.add(safe_title)
+
+                ws_s = wb.create_sheet(title=safe_title)
+                ws_s.sheet_view.rightToLeft = True
+                s_cols = ["م", "الصنف", "الجهاز / الماركة", "الكمية المطلوبة"]
+                ws_s.append(s_cols)
+                for col_idx in range(1, len(s_cols) + 1):
+                    c = ws_s.cell(row=1, column=col_idx)
+                    c.fill = hdr_fill
+                    c.font = hdr_font
+                    c.alignment = Alignment(horizontal="center", vertical="center")
+                    c.border = border
+
+                grp_sorted = grp.sort_values(by="الصنف", key=lambda s: s.astype(str).str.strip().str.casefold())
+                for j, (_, r) in enumerate(grp_sorted.iterrows(), start=1):
+                    manuf_s = _clean_ui_text(r.get("الشركة المصنعة"), "")
+                    dev_s = _clean_ui_text(r.get("كود الجهاز"), "")
+                    if manuf_s != "-" and manuf_s and dev_s != "-" and dev_s:
+                        dev_brand = f"{manuf_s} - {dev_s}"
+                    elif manuf_s != "-" and manuf_s:
+                        dev_brand = manuf_s
+                    elif dev_s != "-" and dev_s:
+                        dev_brand = dev_s
+                    else:
+                        dev_brand = "-"
+                    ws_s.append([j, _clean_ui_text(r.get("الصنف")), dev_brand, _clean_ui_text(r.get("الكمية المطلوبة"))])
+                    for col_idx in range(1, len(s_cols) + 1):
+                        c = ws_s.cell(row=j + 1, column=col_idx)
+                        c.alignment = Alignment(horizontal="center", vertical="center")
+                        c.border = border
+                        if j % 2 == 0:
+                            c.fill = zebra_fill
+                for idx_w, w in enumerate([6, 32, 34, 24], start=1):
+                    ws_s.column_dimensions[openpyxl.utils.get_column_letter(idx_w)].width = w
+
+        out_buf = io.BytesIO()
+        wb.save(out_buf)
+        return out_buf.getvalue()
+    except Exception:
+        return df_ord_in.to_csv(index=False).encode("utf-8-sig")
 
 def build_supplier_po_excel_df(df_po: pd.DataFrame, supplier_name: str, months_cover: int) -> pd.DataFrame:
     rows_out = []
@@ -3119,15 +3223,15 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 st.session_state.pop("ord_active_edit_key", None)
                 st.rerun()
         with b3_2:
-            _top_csv = st.session_state.get("ord_last_csv_bytes", b"")
+            _top_xlsx = st.session_state.get("ord_last_xlsx_bytes", b"")
             st.download_button(
-                "📥 طلبية الشركات CSV",
-                data=_top_csv,
-                file_name=f"company_orders_{date.today()}.csv",
-                mime="text/csv",
+                "📥 طلبيات الشركات Excel",
+                data=_top_xlsx,
+                file_name=f"company_orders_{date.today()}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 type="primary",
                 key="ord_top_dl_csv",
-                disabled=(len(_top_csv) == 0),
+                disabled=(len(_top_xlsx) == 0),
                 use_container_width=True
             )
         with b3_3:
@@ -3466,8 +3570,9 @@ elif selected_page == "↳ 🛒 الطلبيات":
                     "الكمية المطلوبة": r["الكمية المطلوبة"]
                 } for r in visible_order_rows])
                 file_tag = "all_lab" if sel_order_loc == "الكل (إجمالي المعمل)" else sel_order_loc
-                csv_bytes = df_ord.to_csv(index=False).encode("utf-8-sig")
-                st.session_state["ord_last_csv_bytes"] = csv_bytes
+                xlsx_bytes = generate_orders_excel_by_supplier(df_ord)
+                st.session_state["ord_last_xlsx_bytes"] = xlsx_bytes
+                csv_bytes = xlsx_bytes
                 pdf_bytes = generate_orders_pdf_by_supplier(df_ord)
                 st.session_state["ord_last_pdf_bytes"] = pdf_bytes
 
@@ -3477,8 +3582,8 @@ elif selected_page == "↳ 🛒 الطلبيات":
                     st.download_button(
                         "📥 تحميل التقرير (Excel / CSV)",
                         data=csv_bytes,
-                        file_name=f"order_{file_tag}_{months_cover}_months.csv",
-                        mime="text/csv",
+                        file_name=f"order_{file_tag}_{months_cover}_months.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         type="primary",
                         key="ord_dl_csv",
                         use_container_width=True
