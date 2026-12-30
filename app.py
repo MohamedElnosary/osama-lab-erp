@@ -969,38 +969,36 @@ def generate_orders_pdf_by_supplier(df_ord_in: pd.DataFrame) -> bytes:
         pdf.set_line_width(0.45)
         pdf.set_text_color(15, 23, 42)
 
-        # Left 3-row mini table (Tax info) — pulled to the left edge
+        # Left 3-row mini table (Tax info) — pulled toward left edge
         tax_rows = [
             ("تسجيل ضريبي", "761004653"),
             ("تاريخ الإصدار", "2024/02/01"),
             ("كود النشاط", "8690"),
         ]
         r_h = box_h / 3.0
-        _f_sz(9.2)
+        _f_sz(9.0)
         for idx_r, (lbl, val) in enumerate(tax_rows):
             y_cur = top_y + idx_r * r_h
-            pdf.rect(12, y_cur, 31, r_h)
-            pdf.rect(43, y_cur, 29, r_h)
-            pdf.set_xy(12, y_cur + 1.2)
-            pdf.cell(31, r_h - 2, _t(lbl), align="C")
-            pdf.set_xy(43, y_cur + 1.2)
-            pdf.cell(29, r_h - 2, _t(val), align="C")
+            pdf.rect(10, y_cur, 28, r_h)
+            pdf.rect(38, y_cur, 26, r_h)
+            pdf.set_xy(10, y_cur + 1.2)
+            pdf.cell(28, r_h - 2, _t(lbl), align="C")
+            pdf.set_xy(38, y_cur + 1.2)
+            pdf.cell(26, r_h - 2, _t(val), align="C")
 
-        # Center area intentionally left open (no border box) for pre-printed logo
+        # Center area left completely open (no box) for pre-printed logo
 
-        # Right 3-row mini table (Lab info) — pulled to the right edge for wider logo gap
-        pdf.set_draw_color(14, 77, 146)
+        # Right side lab details — plain text without any border/box, pulled toward right edge
         lab_rows = [
             "معامل التحاليل الطبية وأبحاث الدم والغدد",
             "أ.د / أسامة عبد المتعال منصور",
             "دكتوراه الكيمياء الحيوية",
         ]
-        _f_sz(9.2)
+        _f_sz(10.0)
         for idx_r, txt_r in enumerate(lab_rows):
-            y_cur = top_y + idx_r * r_h
-            pdf.rect(134, y_cur, 64, r_h)
-            pdf.set_xy(134, y_cur + 1.2)
-            pdf.cell(64, r_h - 2, _t(txt_r), align="C")
+            y_cur = top_y + idx_r * (r_h + 0.5)
+            pdf.set_xy(136, y_cur + 0.5)
+            pdf.cell(64, r_h - 1, _t(txt_r), align="R")
 
         pdf.set_y(top_y + box_h + 6)
 
