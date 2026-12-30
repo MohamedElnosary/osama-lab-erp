@@ -1407,11 +1407,21 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
         list({r["locations"]["name"] for r in all_approved if r.get("locations") and r["locations"].get("name")}),
         key=_alpha_key
     )
-    is_restricted_user = is_branch_scoped_user(user)
-    if is_restricted_user:
-        loc_opts = [ln for ln in all_loc_names if ln == user_loc_name]
+    allowed_issue_loc_ids = get_allowed_main_issue_location_ids(user)
+    if allowed_issue_loc_ids is not None:
+        loc_name_to_ids = {}
+        for r in all_approved:
+            loc_obj = r.get("locations") or {}
+            ln = loc_obj.get("name")
+            lid = r.get("to_location_id")
+            if ln and lid is not None:
+                loc_name_to_ids.setdefault(ln, set()).add(int(lid))
+        loc_opts = [
+            ln for ln in all_loc_names
+            if (loc_name_to_ids.get(ln, set()) & allowed_issue_loc_ids)
+        ]
         if not loc_opts:
-            st.info(f"✅ لا توجد أذونات صرف معتمدة خاصة بـ ({user_loc_name}) حالياً.")
+            st.info(f"✅ لا توجد أذونات صرف معتمدة متاحة لصلاحياتك ({user_loc_name}) حالياً.")
             return
     else:
         loc_opts = all_loc_names
@@ -2242,6 +2252,108 @@ def save_branch_pct_settings(pct_map: dict):
             return True, "supabase"
         except Exception as e_db:
             return False, str(e_db)
+
+def get_main_issue_access_settings():
+    """
+    إرجاع خريطة صلاحيات الصرف من المخزن الرئيسي لكل وحدة/فرع:
+    { "<location_id>": [user_id_1, user_id_2, ...] }
+    """
+    loaded = {}
+    db_ok = False
+    try:
+        res = (
+            supabase.table("app_settings")
+            .select("setting_key, setting_value")
+            .eq("setting_key", "main_issue_unit_users_map")
+            .limit(1)
+            .execute()
+        )
+        if res.data and res.data[0].get("setting_value"):
+            parsed = json.loads(res.data[0]["setting_value"])
+            if isinstance(parsed, dict):
+                for k, v in parsed.items():
+                    if isinstance(v, list):
+                        loaded[str(k)] = [int(x) for x in v if str(x).isdigit() or isinstance(x, int)]
+                db_ok = True
+    except Exception:
+        db_ok = False
+
+    if not db_ok:
+        local_all = _read_local_settings_file()
+        raw_local = local_all.get("main_issue_unit_users_map")
+        if isinstance(raw_local, dict):
+            for k, v in raw_local.items():
+                if isinstance(v, list):
+                    loaded[str(k)] = [int(x) for x in v if str(x).isdigit() or isinstance(x, int)]
+
+    if not loaded and "main_issue_unit_users_map" in st.session_state and isinstance(st.session_state["main_issue_unit_users_map"], dict):
+        loaded = {
+            str(k): [int(x) for x in v]
+            for k, v in st.session_state["main_issue_unit_users_map"].items()
+            if isinstance(v, list)
+        }
+
+    st.session_state["main_issue_unit_users_map"] = loaded
+    return loaded
+
+def save_main_issue_access_settings(access_map: dict):
+    clean_map = {}
+    for k, v in (access_map or {}).items():
+        if isinstance(v, list):
+            clean_map[str(k)] = sorted(list({int(x) for x in v if x is not None}))
+    st.session_state["main_issue_unit_users_map"] = clean_map
+
+    local_all = _read_local_settings_file()
+    local_all["main_issue_unit_users_map"] = clean_map
+    _write_local_settings_file(local_all)
+
+    payload = {
+        "setting_key": "main_issue_unit_users_map",
+        "setting_value": json.dumps(clean_map, ensure_ascii=False)
+    }
+    try:
+        supabase.table("app_settings").upsert(payload, on_conflict="setting_key").execute()
+        return True, "supabase"
+    except Exception:
+        try:
+            existing = supabase.table("app_settings").select("id").eq("setting_key", "main_issue_unit_users_map").limit(1).execute().data or []
+            if existing:
+                supabase.table("app_settings").update({"setting_value": payload["setting_value"]}).eq("setting_key", "main_issue_unit_users_map").execute()
+            else:
+                supabase.table("app_settings").insert(payload).execute()
+            return True, "supabase"
+        except Exception as e_db:
+            return False, str(e_db)
+
+def get_allowed_main_issue_location_ids(u_obj: dict) -> set | None:
+    """
+    إرجاع مجموعة location_id المسموح للمستخدم رؤية صرفها من المخزن الرئيسي،
+    أو None إذا كان له صلاحية كاملة على كل الوحدات.
+    """
+    if not u_obj:
+        return set()
+    if not is_branch_scoped_user(u_obj):
+        return None
+
+    allowed_ids = set()
+    try:
+        if u_obj.get("location_id") is not None:
+            allowed_ids.add(int(u_obj["location_id"]))
+    except Exception:
+        pass
+
+    uid = u_obj.get("id")
+    if uid is not None:
+        try:
+            uid_int = int(uid)
+            access_map = get_main_issue_access_settings()
+            for loc_id_str, u_ids in access_map.items():
+                if uid_int in [int(x) for x in (u_ids or [])]:
+                    allowed_ids.add(int(loc_id_str))
+        except Exception:
+            pass
+
+    return allowed_ids
 
 def is_branch_scoped_user(u_obj: dict) -> bool:
     """
@@ -7054,4 +7166,60 @@ elif selected_page == "👥 الإعدادات والصلاحيات":
     setting_value text NOT NULL,
     updated_at timestamptz DEFAULT now()
 );""", language="sql")
+                        st.rerun()
+
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown("<h3 class='section-center-title'>📦 ضبط الصرف من المخزن الرئيسي (إسناد وحدات لمستخدمين محددين)</h3>", unsafe_allow_html=True)
+        st.info("اختر لكل وحدة أو فرع المستخدمين المسموح لهم برؤية وصرف أذوناتها من شاشة **📦 صرف من المخزن الرئيسي** (بالإضافة إلى فرعهم الأساسي).")
+
+        locs_df_iss = get_df("locations")
+        sub_locs_iss = locs_df_iss[locs_df_iss["location_type"] != "main"] if not locs_df_iss.empty else pd.DataFrame()
+        users_df_iss = get_df("users")
+
+        if sub_locs_iss.empty or users_df_iss.empty:
+            st.warning("لا توجد وحدات فرعية أو مستخدمون مسجلون حالياً.")
+        else:
+            active_users_iss = users_df_iss[users_df_iss.get("is_active", True) == True] if "is_active" in users_df_iss.columns else users_df_iss
+            user_ids_all = [int(r["id"]) for _, r in active_users_iss.iterrows()]
+            user_label_map = {
+                int(r["id"]): f"{r['full_name']} ({r['username']})"
+                for _, r in active_users_iss.iterrows()
+            }
+
+            cur_issue_map = get_main_issue_access_settings()
+            new_issue_map = {}
+
+            with st.container(border=True):
+                sub_locs_iss_sorted = sub_locs_iss.sort_values(by="name", key=lambda s: s.astype(str).str.strip().str.casefold())
+                for _, l_row in sub_locs_iss_sorted.iterrows():
+                    l_id = int(l_row["id"])
+                    l_id_str = str(l_id)
+                    l_name = str(l_row["name"])
+                    existing_uids = [uid for uid in cur_issue_map.get(l_id_str, []) if uid in user_label_map]
+
+                    selected_uids = st.multiselect(
+                        f"🏥 {l_name}",
+                        options=user_ids_all,
+                        default=existing_uids,
+                        format_func=lambda uid, m=user_label_map: m.get(uid, str(uid)),
+                        key=f"cfg_main_issue_users_{l_id_str}"
+                    )
+                    new_issue_map[l_id_str] = selected_uids
+
+                st.markdown("<br>", unsafe_allow_html=True)
+                _, sv_iss_mid, _ = st.columns([1.4, 1.6, 1.4])
+                with sv_iss_mid:
+                    if st.button("💾 حفظ صلاحيات الصرف من المخزن الرئيسي", type="primary", use_container_width=True, key="save_main_issue_access_btn"):
+                        db_saved_iss, _ = save_main_issue_access_settings(new_issue_map)
+                        log_user_action(
+                            user,
+                            "تعديل صلاحيات الصرف من المخزن الرئيسي",
+                            "الإعدادات والصلاحيات",
+                            f"تحديث المستخدمين المسموح لهم بالصرف من المخزن الرئيسي حسب الوحدة (حفظ قاعدة البيانات: {db_saved_iss})",
+                            user_loc_name
+                        )
+                        if db_saved_iss:
+                            st.success("✅ تم حفظ صلاحيات الصرف من المخزن الرئيسي بنجاح!")
+                        else:
+                            st.warning("⚠️ تم الحفظ مؤقتاً على السيرفر؛ تأكد من وجود جدول `app_settings` في Supabase لاستمرار الحفظ.")
                         st.rerun()
