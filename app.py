@@ -4515,6 +4515,63 @@ elif selected_page == "💳 فواتير الشركات":
             "paid": "تم سداد الفاتورة"
         }
 
+        def _render_invoice_items_view_panel(inv_row, sup_name):
+            f_id = int(inv_row["id"])
+            inv_code = str(inv_row.get("invoice_number") or "").strip()
+            inv_code_disp = inv_code if inv_code and inv_code.lower() != "none" else f"#{f_id}"
+
+            st.markdown(f"**الشركة الموردة:** {sup_name} &nbsp;|&nbsp; **رقم الفاتورة:** `{inv_code_disp}`")
+
+            b_rows = []
+            try:
+                b_rows = (
+                    supabase.table("batches")
+                    .select("id, item_id, kit_price, unit_price_per_test, tests_per_kit, items(name)")
+                    .eq("invoice_id", f_id)
+                    .order("id")
+                    .execute()
+                    .data
+                    or []
+                )
+            except Exception:
+                b_rows = []
+
+            item_price_rows = []
+            for br in b_rows:
+                it_obj = br.get("items") or {}
+                it_name = _clean_ui_text(it_obj.get("name"), "-")
+                kp = br.get("kit_price")
+                if kp is not None and str(kp).strip() not in ("", "None", "nan"):
+                    price_val = float(kp)
+                else:
+                    tpk = float(br.get("tests_per_kit") or 0.0)
+                    up = float(br.get("unit_price_per_test") or 0.0)
+                    price_val = up * tpk if tpk > 0 else up
+                item_price_rows.append([
+                    (it_name, "color:#0e4d92; font-weight:800;"),
+                    (f"{price_val:,.2f} ج.م", "color:#0d9488; font-weight:800;")
+                ])
+
+            if item_price_rows:
+                render_styled_table(["الصنف", "السعر"], item_price_rows)
+            else:
+                st.info("ℹ️ لا توجد أصناف مرتبطة بهذه الفاتورة في جدول التشغيلات حالياً.")
+
+            has_tax = bool(inv_row.get("has_tax"))
+            tax_rate = float(inv_row.get("tax_rate") or 0.0)
+            tax_amt = float(inv_row.get("tax_amount") or 0.0)
+            if has_tax or tax_amt > 0 or tax_rate > 0:
+                if tax_rate > 0:
+                    st.success(f"🧾 يوجد ضريبة على الفاتورة ({tax_rate:g}%)")
+                else:
+                    st.success("🧾 يوجد ضريبة على الفاتورة")
+            else:
+                st.caption("بدون ضريبة")
+
+            if st.button("إغلاق", key=f"finv_view_close_{f_id}", use_container_width=True):
+                st.session_state.pop("finv_active_view_id", None)
+                st.rerun()
+
         def _render_pay_invoice_panel(inv_row, sup_name, actor, key_suffix=""):
             f_id = int(inv_row["id"])
             tot_f = float(inv_row.get("total_amount") or 0.0)
@@ -4590,6 +4647,11 @@ elif selected_page == "💳 فواتير الشركات":
             def open_finv_pay_dialog(inv_row, sup_name, actor):
                 _render_pay_invoice_panel(inv_row, sup_name, actor, key_suffix="dlg")
 
+        if hasattr(st, "dialog"):
+            @st.dialog("👁️ أصناف الفاتورة وأسعارها")
+            def open_finv_view_dialog(inv_row, sup_name):
+                _render_invoice_items_view_panel(inv_row, sup_name)
+
         # ترتيب تنازلي من الأحدث للأقدم (حسب تاريخ الفاتورة ثم الكود)
         def _inv_sort_key(rec):
             dt_s = str(rec.get("invoice_date") or "")
@@ -4654,11 +4716,11 @@ elif selected_page == "💳 فواتير الشركات":
                 if not filtered_pay_invs:
                     st.warning("لا توجد فواتير مطابقة للفلاتر المختارة.")
                 else:
-                    pay_widths = [0.45, 1.25, 0.9, 0.95, 0.9, 0.9, 0.95, 0.95, 0.8, 0.95, 0.9]
+                    pay_widths = [0.45, 1.2, 0.85, 0.9, 0.88, 0.85, 0.9, 0.9, 0.78, 0.9, 0.72, 1.25]
                     pay_headers = [
                         "م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة",
                         "إجمالي الفاتورة", "المسدد", "المبلغ المتبقي",
-                        "حالة السداد", "طريقة السداد", "تاريخ السداد", "دفع"
+                        "حالة السداد", "طريقة السداد", "تاريخ السداد", "عرض", "دفع"
                     ]
                     ph_cols = st.columns(pay_widths)
                     for idx_h, h_t in enumerate(pay_headers):
@@ -4704,10 +4766,22 @@ elif selected_page == "💳 فواتير الشركات":
                         with rc[9]:
                             st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};' dir='ltr'>{pay_dt_disp}</div>", unsafe_allow_html=True)
                         with rc[10]:
+                            if st.button("👁️ عرض", key=f"finv_open_view_{fid}", use_container_width=True):
+                                st.session_state["finv_active_view_id"] = fid
+                                if hasattr(st, "dialog"):
+                                    open_finv_view_dialog(fr, fr["_sup_name"])
+                        with rc[11]:
                             if st.button("دفع", key=f"finv_open_pay_{fid}", type="primary", use_container_width=True):
                                 st.session_state["finv_active_pay_id"] = fid
                                 if hasattr(st, "dialog"):
                                     open_finv_pay_dialog(fr, fr["_sup_name"], user)
+
+                    act_vid = st.session_state.get("finv_active_view_id")
+                    if act_vid and int(act_vid) in pay_by_id and not hasattr(st, "dialog"):
+                        target_vr = pay_by_id[int(act_vid)]
+                        with st.container(border=True):
+                            st.markdown("#### 👁️ أصناف الفاتورة وأسعارها")
+                            _render_invoice_items_view_panel(target_vr, target_vr["_sup_name"])
 
                     act_fid = st.session_state.get("finv_active_pay_id")
                     if act_fid and int(act_fid) in pay_by_id:
@@ -4788,11 +4862,64 @@ elif selected_page == "💳 فواتير الشركات":
                         ])
                         arch_colors.append("#dcfce7")
 
-                    render_styled_table(
-                        ["م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "طريقة السداد", "تاريخ السداد", "اسم المسدد"],
-                        arch_rows,
-                        row_bg_colors=arch_colors
-                    )
+                    arch_widths = [0.45, 1.25, 0.85, 0.9, 0.95, 0.9, 0.82, 0.9, 1.05, 0.78]
+                    arch_headers = ["م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "طريقة السداد", "تاريخ السداد", "اسم المسدد", "عرض"]
+                    ah_cols = st.columns(arch_widths)
+                    for idx_ah, h_t in enumerate(arch_headers):
+                        with ah_cols[idx_ah]:
+                            st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
+
+                    arch_by_id = {}
+                    for serial_idx, fr in enumerate(filtered_arch_invs, start=1):
+                        fid = int(fr["id"])
+                        arch_by_id[fid] = fr
+                        inv_num_raw = str(fr.get("invoice_number") or "").strip()
+                        inv_code = inv_num_raw if inv_num_raw and inv_num_raw.lower() != "none" else "-"
+                        raw_pm = fr.get("payment_method")
+                        pm_disp = (
+                            str(raw_pm).strip()
+                            if (raw_pm is not None and str(raw_pm).strip() and str(raw_pm).strip().lower() != "none")
+                            else (st.session_state.inv_payment_methods_cache.get(str(fid)) or audit_method_map.get(str(fid)) or "-")
+                        )
+                        raw_payer = fr.get("paid_by_name")
+                        payer_disp = (
+                            str(raw_payer).strip()
+                            if (raw_payer is not None and str(raw_payer).strip() and str(raw_payer).strip().lower() != "none")
+                            else (st.session_state.inv_payer_name_cache.get(str(fid)) or audit_payer_map.get(str(fid)) or "-")
+                        )
+                        pay_dt_disp = str(fr.get("last_payment_date") or "-")
+                        bg_a = "#dcfce7"
+                        arc = st.columns(arch_widths)
+                        with arc[0]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_a}; font-weight:800;'>{serial_idx}</div>", unsafe_allow_html=True)
+                        with arc[1]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_a}; color:#0e4d92; font-weight:800;'>{fr['_sup_name']}</div>", unsafe_allow_html=True)
+                        with arc[2]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_a};'>{inv_code}</div>", unsafe_allow_html=True)
+                        with arc[3]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_a};' dir='ltr'>{fr.get('invoice_date') or '-'}</div>", unsafe_allow_html=True)
+                        with arc[4]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_a};'>{float(fr.get('total_amount') or 0):,.2f} ج.م</div>", unsafe_allow_html=True)
+                        with arc[5]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_a}; color:#0d9488; font-weight:800;'>{float(fr.get('paid_amount') or 0):,.2f} ج.م</div>", unsafe_allow_html=True)
+                        with arc[6]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_a};'>{pm_disp}</div>", unsafe_allow_html=True)
+                        with arc[7]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_a};' dir='ltr'>{pay_dt_disp}</div>", unsafe_allow_html=True)
+                        with arc[8]:
+                            st.markdown(f"<div class='tbl-row-cell' style='background:{bg_a}; color:#0e4d92; font-weight:800;'>{payer_disp}</div>", unsafe_allow_html=True)
+                        with arc[9]:
+                            if st.button("👁️ عرض", key=f"finv_arch_view_{fid}", use_container_width=True):
+                                st.session_state["finv_active_view_id"] = fid
+                                if hasattr(st, "dialog"):
+                                    open_finv_view_dialog(fr, fr["_sup_name"])
+
+                    act_avid = st.session_state.get("finv_active_view_id")
+                    if act_avid and int(act_avid) in arch_by_id and not hasattr(st, "dialog"):
+                        target_avr = arch_by_id[int(act_avid)]
+                        with st.container(border=True):
+                            st.markdown("#### 👁️ أصناف الفاتورة وأسعارها")
+                            _render_invoice_items_view_panel(target_avr, target_avr["_sup_name"])
                     st.metric("✅ إجمالي الفواتير المؤرشفة", f"{sum(float(x.get('total_amount') or 0) for x in filtered_arch_invs):,.2f} ج.م")
 
 
