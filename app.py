@@ -3025,18 +3025,12 @@ elif selected_page == "↳ 🛒 الطلبيات":
                 return 1
             return 2
 
-        def _ord_sup_sort_key(sup_val):
-            s = str(sup_val or "").strip()
-            if not s or s == "-":
-                return (1, "zzz")
-            return (0, s.casefold())
-
         order_rows = sorted(
             order_rows,
             key=lambda r: (
                 _ord_cat_rank(r.get("التصنيف")),
-                _ord_sup_sort_key(r.get("المورد")),
                 str(r.get("الصنف") or "").strip().casefold(),
+                str(r.get("المورد") or "").strip().casefold(),
                 str(r.get("الشركة المصنعة") or "").strip().casefold(),
                 str(r.get("كود الجهاز") or "").strip().casefold(),
             )
