@@ -2989,6 +2989,32 @@ elif selected_page == "🏢 المخزن الرئيسي":
                 "القيمة المالية"
             ]
             render_styled_table(agg_headers, agg_list)
+            df_agg_pdf = pd.DataFrame([
+                {
+                    "الصنف": r[0][0] if isinstance(r[0], tuple) else r[0],
+                    "التصنيف": r[1],
+                    "الشركات الموردة": r[2],
+                    "إجمالي العلب/الباكيت": r[3],
+                    "إجمالي الرصيد": r[4][0] if isinstance(r[4], tuple) else r[4],
+                    "الوحدة": r[5][0] if isinstance(r[5], tuple) else r[5],
+                    "الاستهلاك الشهري": r[6],
+                    "يكفي لمدة": r[7],
+                }
+                for r in agg_list
+            ])
+            st.markdown("<br>", unsafe_allow_html=True)
+            st.download_button(
+                "📄 تحميل الرصيد المجمع (PDF)",
+                data=generate_pdf_report(
+                    df_agg_pdf,
+                    "المخزن الرئيسي - الرصيد المجمع",
+                    f"تاريخ الطباعة: {date.today()}"
+                ),
+                file_name=f"main_inventory_aggregated_{date.today()}.pdf",
+                mime="application/pdf",
+                type="secondary",
+                key="main_agg_pdf_btn"
+            )
 
         with tab2:
             st.markdown("<h3 class='section-center-title'>تفاصيل الأرصدة حسب الشركة الموردة ورقم التشغيلة</h3>", unsafe_allow_html=True)
@@ -3015,6 +3041,7 @@ elif selected_page == "🏢 المخزن الرئيسي":
             for idx_h, h_t in enumerate(det_headers):
                 with d_hdr_cols[idx_h]:
                     st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
+            det_pdf_rows = []
 
             for r in sorted_rows:
                 b = r["batches"]
@@ -3052,6 +3079,17 @@ elif selected_page == "🏢 المخزن الرئيسي":
                     st.markdown(f"<div class='tbl-row-cell'>{float(b['unit_price_per_test']):,.2f}</div>", unsafe_allow_html=True)
                 with rc[10]:
                     st.markdown(f"<div class='tbl-row-cell'>{tot_val:,.2f} ج.م</div>", unsafe_allow_html=True)
+                det_pdf_rows.append({
+                    "الصنف": it['name'],
+                    "المورد": b['suppliers']['name'],
+                    "الشركة المصنعة (الجهاز)": md_disp,
+                    "رقم التشغيلة": b['lot_number'],
+                    "تاريخ الصلاحية": b['expiry_date'],
+                    "العلب المتاحة": fmt_num_exact(float(r['kits_available'])),
+                    "سعة العلبة": tpk_disp,
+                    "الكمية المتاحة": fmt_num_exact(float(r['tests_available'])),
+                    "الوحدة": sub_u,
+                })
                 with rc[11]:
                     b_c1, b_c2 = st.columns(2, gap="small")
                     with b_c1:
@@ -3064,6 +3102,22 @@ elif selected_page == "🏢 المخزن الرئيسي":
                             st.session_state["ms_active_action"] = ("update", int(r["id"]))
                             if hasattr(st, "dialog"):
                                 open_update_batch_dialog(r, sups_df_det, user)
+
+            if det_pdf_rows:
+                df_det_pdf = pd.DataFrame(det_pdf_rows)
+                st.markdown("<br>", unsafe_allow_html=True)
+                st.download_button(
+                    "📄 تحميل الرصيد التفصيلي (PDF)",
+                    data=generate_pdf_report(
+                        df_det_pdf,
+                        "المخزن الرئيسي - الرصيد التفصيلي",
+                        f"الفلتر: {filter_item} | تاريخ الطباعة: {date.today()}"
+                    ),
+                    file_name=f"main_inventory_detailed_{date.today()}.pdf",
+                    mime="application/pdf",
+                    type="secondary",
+                    key="main_det_pdf_btn"
+                )
 
         with tab5_dest:
             st.markdown("<h3 class='section-center-title'>🔥 أرشيف الهالك (الأصناف المُعدمة وأسبابها وإجمالي قيمتها)</h3>", unsafe_allow_html=True)
