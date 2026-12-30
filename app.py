@@ -1440,6 +1440,12 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
     </style>
     """, unsafe_allow_html=True)
 
+    loc_counts = {}
+    for r in all_approved:
+        if r.get("locations") and r["locations"].get("name"):
+            ln = r["locations"]["name"]
+            loc_counts[ln] = loc_counts.get(ln, 0) + 1
+
     st.markdown("<div class='sk-loc-btn-row'>", unsafe_allow_html=True)
     btn_per_row = 8
     for i in range(0, len(loc_opts), btn_per_row):
@@ -1448,8 +1454,9 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
         for col_obj, opt_name in zip(b_cols, row_opts):
             with col_obj:
                 is_active = (sel_loc == opt_name)
+                cnt = loc_counts.get(opt_name, 0)
                 if st.button(
-                    opt_name,
+                    f"{opt_name} ({cnt})",
                     key=f"{key_prefix}_loc_btn_{opt_name}",
                     type="primary" if is_active else "secondary",
                     use_container_width=True
