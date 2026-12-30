@@ -5353,22 +5353,88 @@ elif selected_page == "✍️ الموافقات":
                 sub_stock_lookup[key]["kits"] += float(inv_r["kits_available"] or 0)
                 sub_stock_lookup[key]["tests"] += float(inv_r["tests_available"] or 0)
 
-        af1, af2 = st.columns(2)
-        with af1:
-            pending_locs = ["الكل"] + sorted(list({r["locations"]["name"] for r in all_pending if r.get("locations")}))
-            sel_app_loc = st.selectbox("🏥 تصفية حسب الوحدة / الفرع:", pending_locs, key="app_filter_loc")
-        with af2:
-            loc_filtered_pending = [
-                r for r in all_pending 
-                if sel_app_loc == "الكل" or (r.get("locations") and r["locations"]["name"] == sel_app_loc)
-            ]
-            pending_items = ["الكل"] + sorted(list({r["items"]["name"] for r in loc_filtered_pending if r.get("items")}))
-            sel_app_item = st.selectbox("🧪 تصفية حسب الصنف المطلوب:", pending_items, key="app_filter_item")
+        # تقييد الوحدات الظاهرة حسب صلاحية المستخدم (المشرف/الموظف يرى فرعه أو وحدته فقط)
+        all_pending_loc_names = sorted(
+            list({r["locations"]["name"] for r in all_pending if r.get("locations") and r["locations"].get("name")}),
+            key=_alpha_key
+        )
+        is_restricted_app = (user.get("role") in ["unit_supervisor", "employee"] and int(user.get("location_id") or 0) != 1)
+        if is_restricted_app:
+            pending_locs = [ln for ln in all_pending_loc_names if ln == user_loc_name]
+            if not pending_locs:
+                st.info(f"✅ لا توجد أذونات صرف معلقة خاصة بـ ({user_loc_name}) حالياً.")
+                st.stop()
+        else:
+            pending_locs = all_pending_loc_names
+
+        if not pending_locs:
+            st.info("✅ لا توجد أذونات صرف معلقة بانتظار الموافقة حالياً.")
+            st.stop()
+
+        sel_app_loc_key = "gm_app_selected_loc_btn"
+        if sel_app_loc_key not in st.session_state or st.session_state[sel_app_loc_key] not in pending_locs:
+            st.session_state[sel_app_loc_key] = pending_locs[0]
+        sel_app_loc = st.session_state[sel_app_loc_key]
+
+        # أزرار صغيرة للوحدات مع عدد الأصناف المعلقة داخل كل وحدة (بدون زر "الكل")
+        st.markdown("""
+        <style>
+        .gm-loc-btn-row .stButton > button {
+            height: 30px !important;
+            min-height: 30px !important;
+            max-height: 30px !important;
+            padding: 2px 8px !important;
+            font-size: 12px !important;
+            font-weight: 800 !important;
+            border-radius: 8px !important;
+        }
+        </style>
+        """, unsafe_allow_html=True)
+
+        pending_loc_counts = {}
+        for r in all_pending:
+            if r.get("locations") and r["locations"].get("name"):
+                ln = r["locations"]["name"]
+                pending_loc_counts[ln] = pending_loc_counts.get(ln, 0) + 1
+
+        st.markdown("<div class='gm-loc-btn-row'>", unsafe_allow_html=True)
+        btn_per_row_gm = 8
+        for i in range(0, len(pending_locs), btn_per_row_gm):
+            row_opts = pending_locs[i:i + btn_per_row_gm]
+            b_cols = st.columns(max(len(row_opts), 1), gap="small")
+            for col_obj, opt_name in zip(b_cols, row_opts):
+                with col_obj:
+                    is_active = (sel_app_loc == opt_name)
+                    cnt = pending_loc_counts.get(opt_name, 0)
+                    if st.button(
+                        f"{opt_name} ({cnt})",
+                        key=f"gm_app_loc_btn_{opt_name}",
+                        type="primary" if is_active else "secondary",
+                        use_container_width=True
+                    ):
+                        st.session_state[sel_app_loc_key] = opt_name
+                        st.rerun()
+        st.markdown("</div>", unsafe_allow_html=True)
+
+        loc_filtered_pending = [
+            r for r in all_pending
+            if r.get("locations") and r["locations"]["name"] == sel_app_loc
+        ]
+        pending_items = ["الكل"] + sorted(
+            list({r["items"]["name"] for r in loc_filtered_pending if r.get("items") and r["items"].get("name")}),
+            key=_alpha_key
+        )
+        sel_app_item = st.selectbox("🧪 تصفية حسب الصنف المطلوب:", pending_items, key="app_filter_item")
 
         filtered_pending = [
-            r for r in loc_filtered_pending 
+            r for r in loc_filtered_pending
             if sel_app_item == "الكل" or (r.get("items") and r["items"]["name"] == sel_app_item)
         ]
+        # ترتيب الشاشة أبجدياً حسب اسم الصنف
+        filtered_pending = sorted(
+            filtered_pending,
+            key=lambda r: _alpha_key((r.get("items") or {}).get("name", ""))
+        )
 
         if not filtered_pending:
             st.warning("لا توجد طلبات مطابقة للفلاتر المختارة.")
