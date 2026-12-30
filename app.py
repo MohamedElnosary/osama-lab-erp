@@ -980,12 +980,10 @@ def generate_orders_pdf_by_supplier(df_ord_in: pd.DataFrame) -> bytes:
         _f_sz(9.0)
         for idx_r, (lbl, val) in enumerate(tax_rows):
             y_cur = top_y + idx_r * r_h
-            pdf.rect(10, y_cur, 28, r_h)
-            pdf.rect(38, y_cur, 26, r_h)
             pdf.set_xy(10, y_cur + 1.2)
-            pdf.cell(28, r_h - 2, _t(lbl), align="C")
+            pdf.cell(28, r_h - 2, _t(lbl), align="R")
             pdf.set_xy(38, y_cur + 1.2)
-            pdf.cell(26, r_h - 2, _t(val), align="C")
+            pdf.cell(28, r_h - 2, _t(f": {val}"), align="L")
 
         # Center area left completely open (no box) for pre-printed logo
 
@@ -1055,7 +1053,7 @@ def generate_orders_pdf_by_supplier(df_ord_in: pd.DataFrame) -> bytes:
 
         pdf.set_text_color(14, 77, 146)
         _f_sz(12.5)
-        pdf.cell(0, 7, _t(f"السادة شركة {sup_lbl} المحترمين"), new_x="LMARGIN", new_y="NEXT", align="R")
+        pdf.cell(0, 7, _t(f"السادة شركة {sup_lbl}"), new_x="LMARGIN", new_y="NEXT", align="R")
 
         pdf.set_text_color(30, 41, 59)
         _f_sz(11.5)
