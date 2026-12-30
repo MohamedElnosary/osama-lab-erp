@@ -4520,7 +4520,15 @@ elif selected_page == "💳 فواتير الشركات":
             inv_code = str(inv_row.get("invoice_number") or "").strip()
             inv_code_disp = inv_code if inv_code and inv_code.lower() != "none" else f"#{f_id}"
 
-            st.markdown(f"**الشركة الموردة:** {sup_name} &nbsp;|&nbsp; **رقم الفاتورة:** `{inv_code_disp}`")
+            hdr_c1, hdr_c2 = st.columns([3.0, 1.0], gap="small")
+            with hdr_c1:
+                st.markdown(f"**الشركة الموردة:** {sup_name} &nbsp;|&nbsp; **رقم الفاتورة:** `{inv_code_disp}`")
+            with hdr_c2:
+                edit_flag_key = f"finv_edit_mode_{f_id}"
+                is_edit_mode = bool(st.session_state.get(edit_flag_key, False))
+                if st.button("✏️ Edit" if not is_edit_mode else "إلغاء التعديل", key=f"finv_toggle_edit_{f_id}", use_container_width=True):
+                    st.session_state[edit_flag_key] = not is_edit_mode
+                    st.rerun()
 
             b_rows = []
             try:
@@ -4538,6 +4546,7 @@ elif selected_page == "💳 فواتير الشركات":
 
             item_price_rows = []
             calc_sub = 0.0
+            parsed_batches = []
             for br in b_rows:
                 it_obj = br.get("items") or {}
                 it_name = _clean_ui_text(it_obj.get("name"), "-")
@@ -4551,16 +4560,25 @@ elif selected_page == "💳 فواتير الشركات":
                 if qty_val <= 0:
                     qty_val = 1.0
 
+                tpk = float(br.get("tests_per_kit") or 0.0)
                 kp = br.get("kit_price")
                 if kp is not None and str(kp).strip() not in ("", "None", "nan"):
                     unit_price_val = float(kp)
                 else:
-                    tpk = float(br.get("tests_per_kit") or 0.0)
                     up = float(br.get("unit_price_per_test") or 0.0)
                     unit_price_val = up * tpk if tpk > 0 else up
 
                 line_total_val = qty_val * unit_price_val
                 calc_sub += line_total_val
+                parsed_batches.append({
+                    "id": int(br["id"]),
+                    "name": it_name,
+                    "unit_name": u_lbl,
+                    "qty": qty_val,
+                    "tpk": tpk,
+                    "kit_price": unit_price_val,
+                    "line_total": line_total_val
+                })
 
                 item_price_rows.append([
                     (it_name, "color:#0e4d92; font-weight:800;"),
@@ -4619,8 +4637,77 @@ elif selected_page == "💳 فواتير الشركات":
             else:
                 st.caption("بدون ضريبة")
 
+            if st.session_state.get(edit_flag_key, False) and parsed_batches:
+                st.markdown("---")
+                st.markdown("##### ✏️ تعديل سعر الوحدة (العدد ثابت ولا يتم تعديله)")
+                updated_prices = {}
+                new_sub_calc = 0.0
+                for pb in parsed_batches:
+                    ec1, ec2, ec3, ec4 = st.columns([1.6, 1.3, 1.0, 1.2], gap="small")
+                    with ec1:
+                        st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{pb['name']}</div>", unsafe_allow_html=True)
+                    with ec2:
+                        new_up = st.number_input(
+                            "سعر الوحدة",
+                            min_value=0.0,
+                            value=float(pb["kit_price"]),
+                            step=1.0,
+                            format="%.2f",
+                            label_visibility="collapsed",
+                            key=f"finv_edit_up_{f_id}_{pb['id']}"
+                        )
+                        updated_prices[pb["id"]] = float(new_up)
+                    with ec3:
+                        st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{fmt_num_exact(pb['qty'])} {pb['unit_name']}</div>", unsafe_allow_html=True)
+                    line_new = float(new_up) * float(pb["qty"])
+                    new_sub_calc += line_new
+                    with ec4:
+                        st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:900;'>{line_new:,.2f} ج.م</div>", unsafe_allow_html=True)
+
+                new_tax_calc = (new_sub_calc * (tax_rate / 100.0)) if (has_tax or tax_amt > 0 or tax_rate > 0) else 0.0
+                new_tot_calc = new_sub_calc + new_tax_calc
+                paid_cur = float(inv_row.get("paid_amount") or 0.0)
+                new_rem_calc = max(0.0, round(new_tot_calc - paid_cur, 2))
+                new_pay_status = "paid" if new_rem_calc <= 0 else ("partial" if paid_cur > 0 else "unpaid")
+
+                st.caption(
+                    f"الإجمالي الجديد (قبل الضريبة): **{new_sub_calc:,.2f} ج.م** | "
+                    f"الضريبة: **{new_tax_calc:,.2f} ج.م** | "
+                    f"الإجمالي النهائي الجديد: **{new_tot_calc:,.2f} ج.م**"
+                )
+
+                if st.button("💾 حفظ تعديل الأسعار وتحديث الفاتورة والمخزن", type="primary", key=f"finv_save_edit_{f_id}", use_container_width=True):
+                    for pb in parsed_batches:
+                        np_val = float(updated_prices[pb["id"]])
+                        tpk_v = float(pb["tpk"])
+                        up_test_val = (np_val / tpk_v) if tpk_v > 0 else np_val
+                        supabase.table("batches").update({
+                            "kit_price": round(np_val, 2),
+                            "unit_price_per_test": round(up_test_val, 4)
+                        }).eq("id", int(pb["id"])).execute()
+
+                    supabase.table("supplier_invoices").update({
+                        "subtotal_amount": round(new_sub_calc, 2),
+                        "tax_amount": round(new_tax_calc, 2),
+                        "total_amount": round(new_tot_calc, 2),
+                        "remaining_amount": round(new_rem_calc, 2),
+                        "payment_status": new_pay_status
+                    }).eq("id", f_id).execute()
+
+                    log_user_action(
+                        user,
+                        "تعديل أسعار فاتورة شركة",
+                        "فواتير الشركات",
+                        f"تعديل أسعار أصناف فاتورة #{f_id} لشركة ({sup_name}) | الإجمالي الجديد: {new_tot_calc:,.2f} ج.م",
+                        sup_name
+                    )
+                    st.session_state[edit_flag_key] = False
+                    st.success("✅ تم حفظ تعديل سعر الوحدة وتحديث إجمالي الفاتورة وأسعار التشغيلات في المخزن!")
+                    st.rerun()
+
             if st.button("إغلاق", key=f"finv_view_close_{f_id}", use_container_width=True):
                 st.session_state.pop("finv_active_view_id", None)
+                st.session_state.pop(f"finv_edit_mode_{f_id}", None)
                 st.rerun()
 
         def _render_pay_invoice_panel(inv_row, sup_name, actor, key_suffix=""):
