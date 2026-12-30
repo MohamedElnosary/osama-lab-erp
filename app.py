@@ -4526,7 +4526,7 @@ elif selected_page == "💳 فواتير الشركات":
             try:
                 b_rows = (
                     supabase.table("batches")
-                    .select("id, item_id, kit_price, unit_price_per_test, tests_per_kit, items(name)")
+                    .select("id, item_id, initial_kits, kit_price, unit_price_per_test, tests_per_kit, items(name, unit_name)")
                     .eq("invoice_id", f_id)
                     .order("id")
                     .execute()
@@ -4537,19 +4537,36 @@ elif selected_page == "💳 فواتير الشركات":
                 b_rows = []
 
             item_price_rows = []
+            calc_sub = 0.0
             for br in b_rows:
                 it_obj = br.get("items") or {}
                 it_name = _clean_ui_text(it_obj.get("name"), "-")
+                u_lbl = _clean_ui_text(it_obj.get("unit_name"), "علبة")
+
+                raw_qty = br.get("initial_kits")
+                if raw_qty is not None and str(raw_qty).strip() not in ("", "None", "nan"):
+                    qty_val = float(raw_qty)
+                else:
+                    qty_val = 1.0
+                if qty_val <= 0:
+                    qty_val = 1.0
+
                 kp = br.get("kit_price")
                 if kp is not None and str(kp).strip() not in ("", "None", "nan"):
-                    price_val = float(kp)
+                    unit_price_val = float(kp)
                 else:
                     tpk = float(br.get("tests_per_kit") or 0.0)
                     up = float(br.get("unit_price_per_test") or 0.0)
-                    price_val = up * tpk if tpk > 0 else up
+                    unit_price_val = up * tpk if tpk > 0 else up
+
+                line_total_val = qty_val * unit_price_val
+                calc_sub += line_total_val
+
                 item_price_rows.append([
                     (it_name, "color:#0e4d92; font-weight:800;"),
-                    (f"{price_val:,.2f} ج.م", "color:#0d9488; font-weight:800;")
+                    (f"{unit_price_val:,.2f} ج.م", "color:#0f172a; font-weight:800;"),
+                    (f"{fmt_num_exact(qty_val)} {u_lbl}", "color:#0284c7; font-weight:800;"),
+                    (f"{line_total_val:,.2f} ج.م", "color:#0d9488; font-weight:900;")
                 ])
 
             subtotal_v = float(inv_row.get("subtotal_amount") or 0.0)
@@ -4559,18 +4576,6 @@ elif selected_page == "💳 فواتير الشركات":
             total_v = float(inv_row.get("total_amount") or 0.0)
 
             if item_price_rows:
-                calc_sub = sum(
-                    float(
-                        br.get("kit_price")
-                        if (br.get("kit_price") is not None and str(br.get("kit_price")).strip() not in ("", "None", "nan"))
-                        else (
-                            float(br.get("unit_price_per_test") or 0.0) * float(br.get("tests_per_kit") or 0.0)
-                            if float(br.get("tests_per_kit") or 0.0) > 0
-                            else float(br.get("unit_price_per_test") or 0.0)
-                        )
-                    )
-                    for br in b_rows
-                )
                 eff_sub = subtotal_v if subtotal_v > 0 else calc_sub
                 if has_tax or tax_amt > 0 or tax_rate > 0:
                     eff_tax_amt = tax_amt if tax_amt > 0 else (eff_sub * (tax_rate / 100.0) if tax_rate > 0 else 0.0)
@@ -4578,23 +4583,31 @@ elif selected_page == "💳 فواتير الشركات":
                     tax_lbl = f"القيمة الضريبية ({tax_rate:g}%)" if tax_rate > 0 else "القيمة الضريبية"
                     item_price_rows.append([
                         ("الإجمالي (قبل الضريبة)", "background:#f1f5f9; color:#0f172a; font-weight:900;"),
+                        ("", "background:#f1f5f9;"),
+                        ("", "background:#f1f5f9;"),
                         (f"{eff_sub:,.2f} ج.م", "background:#f1f5f9; color:#0e4d92; font-weight:900;")
                     ])
                     item_price_rows.append([
                         (tax_lbl, "background:#fef9c3; color:#854d0e; font-weight:900;"),
+                        ("", "background:#fef9c3;"),
+                        ("", "background:#fef9c3;"),
                         (f"{eff_tax_amt:,.2f} ج.م", "background:#fef9c3; color:#854d0e; font-weight:900;")
                     ])
                     item_price_rows.append([
                         ("الإجمالي النهائي (شامل الضريبة)", "background:#dcfce7; color:#166534; font-weight:900;"),
+                        ("", "background:#dcfce7;"),
+                        ("", "background:#dcfce7;"),
                         (f"{eff_total:,.2f} ج.م", "background:#dcfce7; color:#166534; font-weight:900;")
                     ])
                 else:
                     eff_total = total_v if total_v > 0 else eff_sub
                     item_price_rows.append([
                         ("الإجمالي", "background:#f1f5f9; color:#0f172a; font-weight:900;"),
+                        ("", "background:#f1f5f9;"),
+                        ("", "background:#f1f5f9;"),
                         (f"{eff_total:,.2f} ج.م", "background:#f1f5f9; color:#0e4d92; font-weight:900;")
                     ])
-                render_styled_table(["الصنف", "السعر"], item_price_rows)
+                render_styled_table(["الصنف", "سعر الوحدة", "العدد", "إجمالي الصنف"], item_price_rows)
             else:
                 st.info("ℹ️ لا توجد أصناف مرتبطة بهذه الفاتورة في جدول التشغيلات حالياً.")
 
