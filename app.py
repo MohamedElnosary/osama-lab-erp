@@ -1768,11 +1768,27 @@ user_loc_name = user["locations"]["name"] if user.get("locations") else "غير 
 # =========================================================================
 ROLE_LABELS = {
     "chairman": "رئيس مجلس الإدارة",
+    "vice_chairman": "نائب رئيس مجلس الإدارة",
     "general_manager": "المدير العام",
     "main_storekeeper": "أمين المخزن الرئيسي",
     "unit_supervisor": "مشرف وحدة / فرع",
     "employee": "موظف"
 }
+
+INVOICE_VIEW_ALLOWED_ROLES = {"chairman", "vice_chairman", "general_manager"}
+
+def can_view_invoice_details(u_obj: dict) -> bool:
+    if not u_obj:
+        return False
+    r_val = str(u_obj.get("role") or "").strip().lower()
+    if r_val in INVOICE_VIEW_ALLOWED_ROLES:
+        return True
+    lbl_val = str(u_obj.get("role_label") or u_obj.get("job_title") or "").strip()
+    return lbl_val in {
+        "رئيس مجلس الإدارة",
+        "نائب رئيس مجلس الإدارة",
+        "المدير العام",
+    }
 
 def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_txt: str = "") -> list:
     if r_name == "main_storekeeper":
@@ -4516,6 +4532,9 @@ elif selected_page == "💳 فواتير الشركات":
         }
 
         def _render_invoice_items_view_panel(inv_row, sup_name):
+            if not can_view_invoice_details(user):
+                st.warning("⛔ غير مسموح بعرض تفاصيل الفاتورة إلا لرئيس مجلس الإدارة أو نائب رئيس مجلس الإدارة أو المدير العام.")
+                return
             f_id = int(inv_row["id"])
             inv_code = str(inv_row.get("invoice_number") or "").strip()
             inv_code_disp = inv_code if inv_code and inv_code.lower() != "none" else f"#{f_id}"
@@ -4883,11 +4902,16 @@ elif selected_page == "💳 فواتير الشركات":
                 if not filtered_pay_invs:
                     st.warning("لا توجد فواتير مطابقة للفلاتر المختارة.")
                 else:
-                    pay_widths = [0.45, 1.2, 0.85, 0.9, 0.88, 0.85, 0.9, 0.9, 0.78, 0.9, 0.72, 1.25]
+                    can_view_inv = can_view_invoice_details(user)
+                    pay_widths = [0.45, 1.2, 0.85, 0.9, 0.88, 0.85, 0.9, 0.9, 0.78, 0.9, 0.72, 1.25] if can_view_inv else [0.45, 1.25, 0.9, 0.95, 0.92, 0.9, 0.95, 0.95, 0.82, 0.95, 1.3]
                     pay_headers = [
                         "م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة",
                         "إجمالي الفاتورة", "المسدد", "المبلغ المتبقي",
                         "حالة السداد", "طريقة السداد", "تاريخ السداد", "عرض", "دفع"
+                    ] if can_view_inv else [
+                        "م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة",
+                        "إجمالي الفاتورة", "المسدد", "المبلغ المتبقي",
+                        "حالة السداد", "طريقة السداد", "تاريخ السداد", "دفع"
                     ]
                     ph_cols = st.columns(pay_widths)
                     for idx_h, h_t in enumerate(pay_headers):
@@ -4932,19 +4956,23 @@ elif selected_page == "💳 فواتير الشركات":
                             st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};'>{pm_disp}</div>", unsafe_allow_html=True)
                         with rc[9]:
                             st.markdown(f"<div class='tbl-row-cell' style='background:{bg_c};' dir='ltr'>{pay_dt_disp}</div>", unsafe_allow_html=True)
-                        with rc[10]:
-                            if st.button("👁️ عرض", key=f"finv_open_view_{fid}", use_container_width=True):
-                                st.session_state["finv_active_view_id"] = fid
-                                if hasattr(st, "dialog"):
-                                    open_finv_view_dialog(fr, fr["_sup_name"])
-                        with rc[11]:
+                        if can_view_inv:
+                            with rc[10]:
+                                if st.button("👁️ عرض", key=f"finv_open_view_{fid}", use_container_width=True):
+                                    st.session_state["finv_active_view_id"] = fid
+                                    if hasattr(st, "dialog"):
+                                        open_finv_view_dialog(fr, fr["_sup_name"])
+                            pay_btn_col = rc[11]
+                        else:
+                            pay_btn_col = rc[10]
+                        with pay_btn_col:
                             if st.button("دفع", key=f"finv_open_pay_{fid}", type="primary", use_container_width=True):
                                 st.session_state["finv_active_pay_id"] = fid
                                 if hasattr(st, "dialog"):
                                     open_finv_pay_dialog(fr, fr["_sup_name"], user)
 
                     act_vid = st.session_state.get("finv_active_view_id")
-                    if act_vid and int(act_vid) in pay_by_id and not hasattr(st, "dialog"):
+                    if can_view_inv and act_vid and int(act_vid) in pay_by_id and not hasattr(st, "dialog"):
                         target_vr = pay_by_id[int(act_vid)]
                         with st.container(border=True):
                             st.markdown("#### 👁️ أصناف الفاتورة وأسعارها")
@@ -5029,8 +5057,9 @@ elif selected_page == "💳 فواتير الشركات":
                         ])
                         arch_colors.append("#dcfce7")
 
-                    arch_widths = [0.45, 1.25, 0.85, 0.9, 0.95, 0.9, 0.82, 0.9, 1.05, 0.78]
-                    arch_headers = ["م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "طريقة السداد", "تاريخ السداد", "اسم المسدد", "عرض"]
+                    can_view_inv_arch = can_view_invoice_details(user)
+                    arch_widths = [0.45, 1.25, 0.85, 0.9, 0.95, 0.9, 0.82, 0.9, 1.05, 0.78] if can_view_inv_arch else [0.45, 1.35, 0.9, 0.95, 1.0, 0.95, 0.88, 0.95, 1.15]
+                    arch_headers = ["م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "طريقة السداد", "تاريخ السداد", "اسم المسدد", "عرض"] if can_view_inv_arch else ["م", "الشركة الموردة", "رقم الفاتورة", "تاريخ الفاتورة", "إجمالي الفاتورة", "المسدد", "طريقة السداد", "تاريخ السداد", "اسم المسدد"]
                     ah_cols = st.columns(arch_widths)
                     for idx_ah, h_t in enumerate(arch_headers):
                         with ah_cols[idx_ah]:
@@ -5075,14 +5104,15 @@ elif selected_page == "💳 فواتير الشركات":
                             st.markdown(f"<div class='tbl-row-cell' style='background:{bg_a};' dir='ltr'>{pay_dt_disp}</div>", unsafe_allow_html=True)
                         with arc[8]:
                             st.markdown(f"<div class='tbl-row-cell' style='background:{bg_a}; color:#0e4d92; font-weight:800;'>{payer_disp}</div>", unsafe_allow_html=True)
-                        with arc[9]:
-                            if st.button("👁️ عرض", key=f"finv_arch_view_{fid}", use_container_width=True):
-                                st.session_state["finv_active_view_id"] = fid
-                                if hasattr(st, "dialog"):
-                                    open_finv_view_dialog(fr, fr["_sup_name"])
+                        if can_view_inv_arch:
+                            with arc[9]:
+                                if st.button("👁️ عرض", key=f"finv_arch_view_{fid}", use_container_width=True):
+                                    st.session_state["finv_active_view_id"] = fid
+                                    if hasattr(st, "dialog"):
+                                        open_finv_view_dialog(fr, fr["_sup_name"])
 
                     act_avid = st.session_state.get("finv_active_view_id")
-                    if act_avid and int(act_avid) in arch_by_id and not hasattr(st, "dialog"):
+                    if can_view_inv_arch and act_avid and int(act_avid) in arch_by_id and not hasattr(st, "dialog"):
                         target_avr = arch_by_id[int(act_avid)]
                         with st.container(border=True):
                             st.markdown("#### 👁️ أصناف الفاتورة وأسعارها")
