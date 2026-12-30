@@ -2253,6 +2253,108 @@ def save_branch_pct_settings(pct_map: dict):
         except Exception as e_db:
             return False, str(e_db)
 
+def get_transfer_access_settings():
+    """
+    إرجاع خريطة صلاحيات أذونات الصرف لكل وحدة/فرع:
+    { "<location_id>": [user_id_1, user_id_2, ...] }
+    """
+    loaded = {}
+    db_ok = False
+    try:
+        res = (
+            supabase.table("app_settings")
+            .select("setting_key, setting_value")
+            .eq("setting_key", "transfer_unit_users_map")
+            .limit(1)
+            .execute()
+        )
+        if res.data and res.data[0].get("setting_value"):
+            parsed = json.loads(res.data[0]["setting_value"])
+            if isinstance(parsed, dict):
+                for k, v in parsed.items():
+                    if isinstance(v, list):
+                        loaded[str(k)] = [int(x) for x in v if str(x).isdigit() or isinstance(x, int)]
+                db_ok = True
+    except Exception:
+        db_ok = False
+
+    if not db_ok:
+        local_all = _read_local_settings_file()
+        raw_local = local_all.get("transfer_unit_users_map")
+        if isinstance(raw_local, dict):
+            for k, v in raw_local.items():
+                if isinstance(v, list):
+                    loaded[str(k)] = [int(x) for x in v if str(x).isdigit() or isinstance(x, int)]
+
+    if not loaded and "transfer_unit_users_map" in st.session_state and isinstance(st.session_state["transfer_unit_users_map"], dict):
+        loaded = {
+            str(k): [int(x) for x in v]
+            for k, v in st.session_state["transfer_unit_users_map"].items()
+            if isinstance(v, list)
+        }
+
+    st.session_state["transfer_unit_users_map"] = loaded
+    return loaded
+
+def save_transfer_access_settings(access_map: dict):
+    clean_map = {}
+    for k, v in (access_map or {}).items():
+        if isinstance(v, list):
+            clean_map[str(k)] = sorted(list({int(x) for x in v if x is not None}))
+    st.session_state["transfer_unit_users_map"] = clean_map
+
+    local_all = _read_local_settings_file()
+    local_all["transfer_unit_users_map"] = clean_map
+    _write_local_settings_file(local_all)
+
+    payload = {
+        "setting_key": "transfer_unit_users_map",
+        "setting_value": json.dumps(clean_map, ensure_ascii=False)
+    }
+    try:
+        supabase.table("app_settings").upsert(payload, on_conflict="setting_key").execute()
+        return True, "supabase"
+    except Exception:
+        try:
+            existing = supabase.table("app_settings").select("id").eq("setting_key", "transfer_unit_users_map").limit(1).execute().data or []
+            if existing:
+                supabase.table("app_settings").update({"setting_value": payload["setting_value"]}).eq("setting_key", "transfer_unit_users_map").execute()
+            else:
+                supabase.table("app_settings").insert(payload).execute()
+            return True, "supabase"
+        except Exception as e_db:
+            return False, str(e_db)
+
+def get_allowed_transfer_location_ids(u_obj: dict) -> set | None:
+    """
+    إرجاع مجموعة location_id المسموح للمستخدم إنشاء أذونات صرف لها،
+    أو None إذا كان له صلاحية كاملة على كل الوحدات.
+    """
+    if not u_obj:
+        return set()
+    if not is_branch_scoped_user(u_obj):
+        return None
+
+    allowed_ids = set()
+    try:
+        if u_obj.get("location_id") is not None:
+            allowed_ids.add(int(u_obj["location_id"]))
+    except Exception:
+        pass
+
+    uid = u_obj.get("id")
+    if uid is not None:
+        try:
+            uid_int = int(uid)
+            access_map = get_transfer_access_settings()
+            for loc_id_str, u_ids in access_map.items():
+                if uid_int in [int(x) for x in (u_ids or [])]:
+                    allowed_ids.add(int(loc_id_str))
+        except Exception:
+            pass
+
+    return allowed_ids
+
 def get_main_issue_access_settings():
     """
     إرجاع خريطة صلاحيات الصرف من المخزن الرئيسي لكل وحدة/فرع:
@@ -5135,10 +5237,21 @@ elif selected_page == "🔄 أذونات الصرف":
             # السطر الأول: اختر الوحدة أو الفرع الطالب + اختر الصنف المطلوب + المدة المطلوب تغطيتها (بالشهور)
             r1_a, r1_b, r1_c = st.columns(3, gap="small")
             with r1_a:
-                if is_branch_scoped_user(user):
-                    target_loc_id = user_loc_id
-                    target_loc_name = user_loc_name
-                    st.text_input("اختر الوحدة أو الفرع الطالب", value=user_loc_name, disabled=True)
+                allowed_tr_loc_ids = get_allowed_transfer_location_ids(user)
+                if allowed_tr_loc_ids is not None:
+                    allowed_sub_locs = sub_locs[sub_locs["id"].isin(list(allowed_tr_loc_ids))]
+                    tr_loc_opts_sorted = sorted(allowed_sub_locs["name"].dropna().astype(str).tolist(), key=_alpha_key)
+                    if not tr_loc_opts_sorted:
+                        st.warning(f"⚠️ لا توجد وحدات أو فروع متاحة لصلاحياتك ({user_loc_name}) في أذونات الصرف.")
+                        st.stop()
+                    if len(tr_loc_opts_sorted) == 1:
+                        target_loc_name = tr_loc_opts_sorted[0]
+                        target_loc_id = int(sub_locs[sub_locs["name"] == target_loc_name].iloc[0]["id"])
+                        st.text_input("اختر الوحدة أو الفرع الطالب", value=target_loc_name, disabled=True)
+                    else:
+                        loc_choice = st.selectbox("اختر الوحدة أو الفرع الطالب", tr_loc_opts_sorted, key="tr_loc_sel")
+                        target_loc_name = loc_choice
+                        target_loc_id = int(sub_locs[sub_locs["name"] == loc_choice].iloc[0]["id"])
                 else:
                     tr_loc_opts_sorted = sorted(sub_locs["name"].dropna().astype(str).tolist(), key=_alpha_key)
                     loc_choice = st.selectbox("اختر الوحدة أو الفرع الطالب", tr_loc_opts_sorted, key="tr_loc_sel")
@@ -7220,6 +7333,51 @@ elif selected_page == "👥 الإعدادات والصلاحيات":
                         )
                         if db_saved_iss:
                             st.success("✅ تم حفظ صلاحيات الصرف من المخزن الرئيسي بنجاح!")
+                        else:
+                            st.warning("⚠️ تم الحفظ مؤقتاً على السيرفر؛ تأكد من وجود جدول `app_settings` في Supabase لاستمرار الحفظ.")
+                        st.rerun()
+
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown("<h3 class='section-center-title'>🔄 ضبط أذونات الصرف (إسناد وحدات لمستخدمين محددين)</h3>", unsafe_allow_html=True)
+        st.info("اختر لكل وحدة أو فرع المستخدمين المسموح لهم بإنشاء أذونات صرف لها من شاشة **🔄 أذونات الصرف** (بالإضافة إلى فرعهم الأساسي).")
+
+        if sub_locs_iss.empty or users_df_iss.empty:
+            st.warning("لا توجد وحدات فرعية أو مستخدمون مسجلون حالياً.")
+        else:
+            cur_tr_map = get_transfer_access_settings()
+            new_tr_map = {}
+
+            with st.container(border=True):
+                sub_locs_tr_sorted = sub_locs_iss.sort_values(by="name", key=lambda s: s.astype(str).str.strip().str.casefold())
+                for _, l_row in sub_locs_tr_sorted.iterrows():
+                    l_id = int(l_row["id"])
+                    l_id_str = str(l_id)
+                    l_name = str(l_row["name"])
+                    existing_tr_uids = [uid for uid in cur_tr_map.get(l_id_str, []) if uid in user_label_map]
+
+                    selected_tr_uids = st.multiselect(
+                        f"🔄 {l_name}",
+                        options=user_ids_all,
+                        default=existing_tr_uids,
+                        format_func=lambda uid, m=user_label_map: m.get(uid, str(uid)),
+                        key=f"cfg_transfer_users_{l_id_str}"
+                    )
+                    new_tr_map[l_id_str] = selected_tr_uids
+
+                st.markdown("<br>", unsafe_allow_html=True)
+                _, sv_tr_mid, _ = st.columns([1.4, 1.6, 1.4])
+                with sv_tr_mid:
+                    if st.button("💾 حفظ صلاحيات أذونات الصرف", type="primary", use_container_width=True, key="save_transfer_access_btn"):
+                        db_saved_tr, _ = save_transfer_access_settings(new_tr_map)
+                        log_user_action(
+                            user,
+                            "تعديل صلاحيات أذونات الصرف",
+                            "الإعدادات والصلاحيات",
+                            f"تحديث المستخدمين المسموح لهم بإنشاء أذونات الصرف حسب الوحدة (حفظ قاعدة البيانات: {db_saved_tr})",
+                            user_loc_name
+                        )
+                        if db_saved_tr:
+                            st.success("✅ تم حفظ صلاحيات أذونات الصرف بنجاح!")
                         else:
                             st.warning("⚠️ تم الحفظ مؤقتاً على السيرفر؛ تأكد من وجود جدول `app_settings` في Supabase لاستمرار الحفظ.")
                         st.rerun()
