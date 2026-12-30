@@ -4552,14 +4552,52 @@ elif selected_page == "💳 فواتير الشركات":
                     (f"{price_val:,.2f} ج.م", "color:#0d9488; font-weight:800;")
                 ])
 
+            subtotal_v = float(inv_row.get("subtotal_amount") or 0.0)
+            has_tax = bool(inv_row.get("has_tax"))
+            tax_rate = float(inv_row.get("tax_rate") or 0.0)
+            tax_amt = float(inv_row.get("tax_amount") or 0.0)
+            total_v = float(inv_row.get("total_amount") or 0.0)
+
             if item_price_rows:
+                calc_sub = sum(
+                    float(
+                        br.get("kit_price")
+                        if (br.get("kit_price") is not None and str(br.get("kit_price")).strip() not in ("", "None", "nan"))
+                        else (
+                            float(br.get("unit_price_per_test") or 0.0) * float(br.get("tests_per_kit") or 0.0)
+                            if float(br.get("tests_per_kit") or 0.0) > 0
+                            else float(br.get("unit_price_per_test") or 0.0)
+                        )
+                    )
+                    for br in b_rows
+                )
+                eff_sub = subtotal_v if subtotal_v > 0 else calc_sub
+                if has_tax or tax_amt > 0 or tax_rate > 0:
+                    eff_tax_amt = tax_amt if tax_amt > 0 else (eff_sub * (tax_rate / 100.0) if tax_rate > 0 else 0.0)
+                    eff_total = total_v if total_v > 0 else (eff_sub + eff_tax_amt)
+                    tax_lbl = f"القيمة الضريبية ({tax_rate:g}%)" if tax_rate > 0 else "القيمة الضريبية"
+                    item_price_rows.append([
+                        ("الإجمالي (قبل الضريبة)", "background:#f1f5f9; color:#0f172a; font-weight:900;"),
+                        (f"{eff_sub:,.2f} ج.م", "background:#f1f5f9; color:#0e4d92; font-weight:900;")
+                    ])
+                    item_price_rows.append([
+                        (tax_lbl, "background:#fef9c3; color:#854d0e; font-weight:900;"),
+                        (f"{eff_tax_amt:,.2f} ج.م", "background:#fef9c3; color:#854d0e; font-weight:900;")
+                    ])
+                    item_price_rows.append([
+                        ("الإجمالي النهائي (شامل الضريبة)", "background:#dcfce7; color:#166534; font-weight:900;"),
+                        (f"{eff_total:,.2f} ج.م", "background:#dcfce7; color:#166534; font-weight:900;")
+                    ])
+                else:
+                    eff_total = total_v if total_v > 0 else eff_sub
+                    item_price_rows.append([
+                        ("الإجمالي", "background:#f1f5f9; color:#0f172a; font-weight:900;"),
+                        (f"{eff_total:,.2f} ج.م", "background:#f1f5f9; color:#0e4d92; font-weight:900;")
+                    ])
                 render_styled_table(["الصنف", "السعر"], item_price_rows)
             else:
                 st.info("ℹ️ لا توجد أصناف مرتبطة بهذه الفاتورة في جدول التشغيلات حالياً.")
 
-            has_tax = bool(inv_row.get("has_tax"))
-            tax_rate = float(inv_row.get("tax_rate") or 0.0)
-            tax_amt = float(inv_row.get("tax_amount") or 0.0)
             if has_tax or tax_amt > 0 or tax_rate > 0:
                 if tax_rate > 0:
                     st.success(f"🧾 يوجد ضريبة على الفاتورة ({tax_rate:g}%)")
