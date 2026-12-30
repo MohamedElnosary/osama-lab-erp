@@ -1402,21 +1402,49 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
         st.info("✅ لا توجد أذونات صرف معتمدة من المدير العام بانتظار الصرف حالياً.")
         return
 
-    # ترتيب الوحدات أبجدياً وعرضها كأزرار صغيرة
-    loc_opts = ["الكل"] + sorted(
+    # تقييد الوحدات الظاهرة حسب صلاحية المستخدم (المشرف/الموظف يرى فرعه أو وحدته فقط)
+    all_loc_names = sorted(
         list({r["locations"]["name"] for r in all_approved if r.get("locations") and r["locations"].get("name")}),
         key=_alpha_key
     )
+    is_restricted_user = (user.get("role") in ["unit_supervisor", "employee"] and int(user.get("location_id") or 0) != 1)
+    if is_restricted_user:
+        loc_opts = [ln for ln in all_loc_names if ln == user_loc_name]
+        if not loc_opts:
+            st.info(f"✅ لا توجد أذونات صرف معتمدة خاصة بـ ({user_loc_name}) حالياً.")
+            return
+    else:
+        loc_opts = all_loc_names
+
+    if not loc_opts:
+        st.info("✅ لا توجد أذونات صرف معتمدة بانتظار الصرف حالياً.")
+        return
+
     sel_loc_key = f"{key_prefix}_selected_loc_btn"
     if sel_loc_key not in st.session_state or st.session_state[sel_loc_key] not in loc_opts:
-        st.session_state[sel_loc_key] = "الكل"
+        st.session_state[sel_loc_key] = loc_opts[0]
     sel_loc = st.session_state[sel_loc_key]
 
-    st.markdown("<div style='font-weight:800; color:#0e4d92; margin-bottom:6px;'>🏥 اختر الوحدة / الفرع:</div>", unsafe_allow_html=True)
-    btn_per_row = 6
+    # تصغير أزرار الوحدات ورفعها للأعلى بدون زر "الكل"
+    st.markdown("""
+    <style>
+    .sk-loc-btn-row .stButton > button {
+        height: 30px !important;
+        min-height: 30px !important;
+        max-height: 30px !important;
+        padding: 2px 8px !important;
+        font-size: 12px !important;
+        font-weight: 800 !important;
+        border-radius: 8px !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    st.markdown("<div class='sk-loc-btn-row'>", unsafe_allow_html=True)
+    btn_per_row = 8
     for i in range(0, len(loc_opts), btn_per_row):
         row_opts = loc_opts[i:i + btn_per_row]
-        b_cols = st.columns(len(row_opts), gap="small")
+        b_cols = st.columns(max(len(row_opts), 1), gap="small")
         for col_obj, opt_name in zip(b_cols, row_opts):
             with col_obj:
                 is_active = (sel_loc == opt_name)
@@ -1428,10 +1456,11 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
                 ):
                     st.session_state[sel_loc_key] = opt_name
                     st.rerun()
+    st.markdown("</div>", unsafe_allow_html=True)
 
     loc_sub_list = [
         r for r in all_approved
-        if sel_loc == "الكل" or (r.get("locations") and r["locations"]["name"] == sel_loc)
+        if r.get("locations") and r["locations"]["name"] == sel_loc
     ]
     item_opts = ["الكل"] + sorted(
         list({r["items"]["name"] for r in loc_sub_list if r.get("items") and r["items"].get("name")}),
