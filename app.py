@@ -1402,19 +1402,52 @@ def render_approved_requests_storekeeper_view(key_prefix: str = "sk_app"):
         st.info("✅ لا توجد أذونات صرف معتمدة من المدير العام بانتظار الصرف حالياً.")
         return
 
-    f_col1, f_col2 = st.columns(2)
-    with f_col1:
-        loc_opts = ["الكل"] + sorted(list({r["locations"]["name"] for r in all_approved if r.get("locations")}))
-        sel_loc = st.selectbox("🏥 تصفية حسب الوحدة / الفرع:", loc_opts, key=f"{key_prefix}_loc_flt")
-    with f_col2:
-        loc_sub_list = [r for r in all_approved if sel_loc == "الكل" or (r.get("locations") and r["locations"]["name"] == sel_loc)]
-        item_opts = ["الكل"] + sorted(list({r["items"]["name"] for r in loc_sub_list if r.get("items")}))
-        sel_item = st.selectbox("🧪 تصفية حسب الصنف:", item_opts, key=f"{key_prefix}_item_flt")
+    # ترتيب الوحدات أبجدياً وعرضها كأزرار صغيرة
+    loc_opts = ["الكل"] + sorted(
+        list({r["locations"]["name"] for r in all_approved if r.get("locations") and r["locations"].get("name")}),
+        key=_alpha_key
+    )
+    sel_loc_key = f"{key_prefix}_selected_loc_btn"
+    if sel_loc_key not in st.session_state or st.session_state[sel_loc_key] not in loc_opts:
+        st.session_state[sel_loc_key] = "الكل"
+    sel_loc = st.session_state[sel_loc_key]
+
+    st.markdown("<div style='font-weight:800; color:#0e4d92; margin-bottom:6px;'>🏥 اختر الوحدة / الفرع:</div>", unsafe_allow_html=True)
+    btn_per_row = 6
+    for i in range(0, len(loc_opts), btn_per_row):
+        row_opts = loc_opts[i:i + btn_per_row]
+        b_cols = st.columns(len(row_opts), gap="small")
+        for col_obj, opt_name in zip(b_cols, row_opts):
+            with col_obj:
+                is_active = (sel_loc == opt_name)
+                if st.button(
+                    opt_name,
+                    key=f"{key_prefix}_loc_btn_{opt_name}",
+                    type="primary" if is_active else "secondary",
+                    use_container_width=True
+                ):
+                    st.session_state[sel_loc_key] = opt_name
+                    st.rerun()
+
+    loc_sub_list = [
+        r for r in all_approved
+        if sel_loc == "الكل" or (r.get("locations") and r["locations"]["name"] == sel_loc)
+    ]
+    item_opts = ["الكل"] + sorted(
+        list({r["items"]["name"] for r in loc_sub_list if r.get("items") and r["items"].get("name")}),
+        key=_alpha_key
+    )
+    sel_item = st.selectbox("🧪 تصفية حسب الصنف:", item_opts, key=f"{key_prefix}_item_flt")
 
     filtered_approved = [
         r for r in loc_sub_list
         if sel_item == "الكل" or (r.get("items") and r["items"]["name"] == sel_item)
     ]
+    # ترتيب الشاشة والـ PDF أبجدياً حسب اسم الصنف
+    filtered_approved = sorted(
+        filtered_approved,
+        key=lambda r: _alpha_key((r.get("items") or {}).get("name", ""))
+    )
 
     if not filtered_approved:
         st.warning("لا توجد طلبات مطابقة للفلاتر المختارة.")
