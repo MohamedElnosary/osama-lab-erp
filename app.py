@@ -835,7 +835,9 @@ def generate_supplier_po_pdf(df_po: pd.DataFrame, supplier_name: str = "الكل
         # Formal request greeting paragraph (no slashes)
         pdf.set_text_color(14, 77, 146)
         _f_sz(12.5)
-        pdf.cell(0, 7, _t(f"السادة شركة {sup_lbl}"), new_x="LMARGIN", new_y="NEXT", align="R")
+        sup_clean_hdr = "" if (not sup_lbl or str(sup_lbl).strip() in ("-", "None", "nan")) else str(sup_lbl).strip()
+        greeting_txt = f"السادة شركة {sup_clean_hdr}" if sup_clean_hdr else "السادة"
+        pdf.cell(0, 7, _t(greeting_txt), new_x="LMARGIN", new_y="NEXT", align="R")
         pdf.set_text_color(30, 41, 59)
         _f_sz(11)
         pdf.cell(0, 7, _t("تحية طيبة وبعد،"), new_x="LMARGIN", new_y="NEXT", align="R")
@@ -924,7 +926,7 @@ def generate_orders_pdf_by_supplier(df_ord_in: pd.DataFrame) -> bytes:
     توليد PDF رسمي لزر (تحميل PDF) في شاشة الطلبيات:
     - ترويسة بجدول/إطارين متقابلين (يمين: بيانات المعمل، يسار: البيانات الضريبية، الوسط فارغ للوجو)
     - كل مورد في صفحة مستقلة
-    - السادة شركة {المورد} المحترمين
+    - السادة شركة {المورد}
     - تحية طيبة وبعد، في منتصف السطر وتحتها خط
     - نرجو من سيادتكم التكرم بتوريد الأصناف الموضحة في الجدول التالي:
     - جدول الأعمدة: م | الصنف | الجهاز / الماركة (الشركة المصنعة - كود الجهاز) | الكمية المطلوبة
