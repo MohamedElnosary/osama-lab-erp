@@ -4639,7 +4639,34 @@ elif selected_page == "💳 فواتير الشركات":
 
             if st.session_state.get(edit_flag_key, False) and parsed_batches:
                 st.markdown("---")
-                st.markdown("##### ✏️ تعديل سعر الوحدة (العدد ثابت ولا يتم تعديله)")
+                st.markdown("##### ✏️ تعديل سعر الوحدة والضريبة (العدد ثابت ولا يتم تعديله)")
+
+                cur_has_tax = bool(has_tax or tax_amt > 0 or tax_rate > 0)
+                tax_choice_opts = ["بدون ضريبة", "يوجد ضريبة"]
+                tax_choice_idx = 1 if cur_has_tax else 0
+
+                tx_c1, tx_c2 = st.columns([1.4, 1.0], gap="small")
+                with tx_c1:
+                    edit_tax_choice = st.selectbox(
+                        "حالة الضريبة على الفاتورة",
+                        tax_choice_opts,
+                        index=tax_choice_idx,
+                        key=f"finv_edit_tax_mode_{f_id}"
+                    )
+                edit_has_tax = (edit_tax_choice == "يوجد ضريبة")
+                with tx_c2:
+                    default_rate = float(tax_rate) if float(tax_rate) > 0 else 14.0
+                    edit_tax_rate = st.number_input(
+                        "نسبة الضريبة (%)",
+                        min_value=0.0,
+                        max_value=100.0,
+                        value=default_rate,
+                        step=0.5,
+                        disabled=(not edit_has_tax),
+                        key=f"finv_edit_tax_rate_{f_id}"
+                    )
+                eff_edit_rate = float(edit_tax_rate) if edit_has_tax else 0.0
+
                 updated_prices = {}
                 new_sub_calc = 0.0
                 for pb in parsed_batches:
@@ -4664,7 +4691,7 @@ elif selected_page == "💳 فواتير الشركات":
                     with ec4:
                         st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:900;'>{line_new:,.2f} ج.م</div>", unsafe_allow_html=True)
 
-                new_tax_calc = (new_sub_calc * (tax_rate / 100.0)) if (has_tax or tax_amt > 0 or tax_rate > 0) else 0.0
+                new_tax_calc = (new_sub_calc * (eff_edit_rate / 100.0)) if edit_has_tax else 0.0
                 new_tot_calc = new_sub_calc + new_tax_calc
                 paid_cur = float(inv_row.get("paid_amount") or 0.0)
                 new_rem_calc = max(0.0, round(new_tot_calc - paid_cur, 2))
@@ -4672,11 +4699,11 @@ elif selected_page == "💳 فواتير الشركات":
 
                 st.caption(
                     f"الإجمالي الجديد (قبل الضريبة): **{new_sub_calc:,.2f} ج.م** | "
-                    f"الضريبة: **{new_tax_calc:,.2f} ج.م** | "
+                    f"الضريبة ({eff_edit_rate:g}%): **{new_tax_calc:,.2f} ج.م** | "
                     f"الإجمالي النهائي الجديد: **{new_tot_calc:,.2f} ج.م**"
                 )
 
-                if st.button("💾 حفظ تعديل الأسعار وتحديث الفاتورة والمخزن", type="primary", key=f"finv_save_edit_{f_id}", use_container_width=True):
+                if st.button("💾 حفظ تعديل الأسعار والضريبة وتحديث الفاتورة والمخزن", type="primary", key=f"finv_save_edit_{f_id}", use_container_width=True):
                     for pb in parsed_batches:
                         np_val = float(updated_prices[pb["id"]])
                         tpk_v = float(pb["tpk"])
@@ -4687,6 +4714,8 @@ elif selected_page == "💳 فواتير الشركات":
                         }).eq("id", int(pb["id"])).execute()
 
                     supabase.table("supplier_invoices").update({
+                        "has_tax": bool(edit_has_tax),
+                        "tax_rate": float(eff_edit_rate),
                         "subtotal_amount": round(new_sub_calc, 2),
                         "tax_amount": round(new_tax_calc, 2),
                         "total_amount": round(new_tot_calc, 2),
@@ -4696,13 +4725,13 @@ elif selected_page == "💳 فواتير الشركات":
 
                     log_user_action(
                         user,
-                        "تعديل أسعار فاتورة شركة",
+                        "تعديل أسعار وضريبة فاتورة شركة",
                         "فواتير الشركات",
-                        f"تعديل أسعار أصناف فاتورة #{f_id} لشركة ({sup_name}) | الإجمالي الجديد: {new_tot_calc:,.2f} ج.م",
+                        f"تعديل فاتورة #{f_id} لشركة ({sup_name}) | ضريبة: ({edit_tax_choice} {eff_edit_rate:g}%) | الإجمالي الجديد: {new_tot_calc:,.2f} ج.م",
                         sup_name
                     )
                     st.session_state[edit_flag_key] = False
-                    st.success("✅ تم حفظ تعديل سعر الوحدة وتحديث إجمالي الفاتورة وأسعار التشغيلات في المخزن!")
+                    st.success("✅ تم حفظ تعديل سعر الوحدة وحالة الضريبة وتحديث الفاتورة وأسعار التشغيلات في المخزن!")
                     st.rerun()
 
             if st.button("إغلاق", key=f"finv_view_close_{f_id}", use_container_width=True):
