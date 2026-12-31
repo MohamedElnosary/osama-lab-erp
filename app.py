@@ -925,14 +925,14 @@ def generate_auto_transfer_pdf(df_auto: pd.DataFrame, loc_name: str, target_mont
     """
     توليد PDF رسمي لطلبية (إذن الصرف أوتوميشن):
     - العنوان: طلبية شهر {الشهر التالي} الخاصة بـ {الفرع/الوحدة}
-    - الأعمدة: م | اسم الصنف | الجهاز / الماركة | الكمية المطلوبة بالعلبة | الكمية المطلوبة بالوحدة
+    - الأعمدة: م | اسم الصنف | الجهاز / الماركة | الكمية المطلوبة بالعلبة | الكمية المطلوبة بالوحدة | مدة التغطية بعد الصرف | المتبقي
     """
     if df_auto is None or df_auto.empty:
         return b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<< /Root 1 0 R >>\n%%EOF"
 
     font_path = _find_local_arabic_font()
-    pdf = FPDF(orientation="P", unit="mm", format="A4")
-    pdf.set_auto_page_break(auto=True, margin=22)
+    pdf = FPDF(orientation="L", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=16)
 
     use_ar_font = False
     font_name = "ArFont"
@@ -972,48 +972,52 @@ def generate_auto_transfer_pdf(df_auto: pd.DataFrame, loc_name: str, target_mont
     pdf.ln(3)
 
     cols_rtl = [
+        "المتبقي",
+        "مدة التغطية بعد الصرف",
         "الكمية المطلوبة بالوحدة",
         "الكمية المطلوبة بالعلبة",
         "الجهاز / الماركة",
         "اسم الصنف",
         "م"
     ]
-    col_widths = [38.0, 38.0, 52.0, 48.0, 12.0]
+    col_widths = [54.0, 38.0, 36.0, 36.0, 52.0, 48.0, 12.0]
     row_h = 8.5
 
     pdf.set_fill_color(14, 77, 146)
     pdf.set_text_color(255, 255, 255)
-    _f_sz(10.5)
-    pdf.set_x(11)
+    _f_sz(10)
+    pdf.set_x(10.5)
     for col_name, cw in zip(cols_rtl, col_widths):
         pdf.cell(cw, row_h, _t(col_name), border=1, align="C", fill=True)
     pdf.ln(row_h)
 
     pdf.set_text_color(15, 23, 42)
-    _f_sz(10)
+    _f_sz(9.5)
     for idx_r, (_, row_r) in enumerate(df_auto.iterrows(), start=1):
-        if pdf.get_y() > 258:
+        if pdf.get_y() > 180:
             pdf.add_page()
             pdf.set_fill_color(14, 77, 146)
             pdf.set_text_color(255, 255, 255)
-            _f_sz(10.5)
-            pdf.set_x(11)
+            _f_sz(10)
+            pdf.set_x(10.5)
             for col_name, cw in zip(cols_rtl, col_widths):
                 pdf.cell(cw, row_h, _t(col_name), border=1, align="C", fill=True)
             pdf.ln(row_h)
             pdf.set_text_color(15, 23, 42)
-            _f_sz(10)
+            _f_sz(9.5)
 
         fill_b = (idx_r % 2 == 0)
         pdf.set_fill_color(241, 245, 249) if fill_b else pdf.set_fill_color(255, 255, 255)
         vals = [
+            _pdf_safe_str(row_r.get("المتبقي"), "-"),
+            _pdf_safe_str(row_r.get("مدة التغطية بعد الصرف"), "-"),
             _pdf_safe_str(row_r.get("الكمية المطلوبة بالوحدة"), "-"),
             _pdf_safe_str(row_r.get("الكمية المطلوبة بالعلبة"), "-"),
             _pdf_safe_str(row_r.get("الجهاز / الماركة"), "-"),
             _pdf_safe_str(row_r.get("اسم الصنف"), "-"),
             str(idx_r)
         ]
-        pdf.set_x(11)
+        pdf.set_x(10.5)
         for val_s, cw in zip(vals, col_widths):
             pdf.cell(cw, row_h, _t(val_s), border=1, align="C", fill=True)
         pdf.ln(row_h)
@@ -6513,11 +6517,29 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                                 f"[{batch_ref_a}] طلب صرف {ln['kits_requested']} {ln['unit_name']} ({ln['tests_requested']} {ln['sub_unit_name']}) من صنف ({ln['item_name']}) تشغيلة ({ln['lot_number']})",
                                 sel_loc_name_a
                             )
+                            req_target_tests = float(ln.get("_m_rate") or 0.0) * float(months_auto)
+                            after_issue_tests = float(ln.get("_cur_sub_item_total") or 0.0) + float(ln.get("tests_requested") or 0.0)
+                            cov_after_txt = format_coverage_months_only(after_issue_tests, float(ln.get("_m_rate") or 0.0)) if float(ln.get("_m_rate") or 0.0) > 0 else "غير محدد"
+                            rem_tests_need = max(0.0, req_target_tests - after_issue_tests)
+                            if rem_tests_need <= 1e-6:
+                                rem_lbl_pdf = "-"
+                            else:
+                                tpk_ref = float(ln.get("tpk") or 1.0)
+                                rem_boxes = int(rem_tests_need // tpk_ref) if tpk_ref > 0 else 0
+                                rem_units = int(round(rem_tests_need - (rem_boxes * tpk_ref))) if tpk_ref > 0 else int(round(rem_tests_need))
+                                parts_rem = []
+                                if rem_boxes > 0:
+                                    parts_rem.append(f"{rem_boxes} {ln['unit_name']}")
+                                if rem_units > 0:
+                                    parts_rem.append(f"{rem_units} {ln['sub_unit_name']}")
+                                rem_lbl_pdf = " + ".join(parts_rem) if parts_rem else f"{int(round(rem_tests_need))} {ln['sub_unit_name']}"
                             pdf_rows.append({
                                 "اسم الصنف": ln["item_name"],
                                 "الجهاز / الماركة": ln["device_brand"],
                                 "الكمية المطلوبة بالعلبة": ln["qty_box_lbl"],
                                 "الكمية المطلوبة بالوحدة": ln["qty_unit_lbl"],
+                                "مدة التغطية بعد الصرف": cov_after_txt,
+                                "المتبقي": rem_lbl_pdf,
                             })
                             prog_bar.progress(idx_send / max(total_cnt_a, 1), text=f"جاري إرسال الأصناف... {idx_send} / {total_cnt_a}")
                             prog_txt.info(f"📤 تم إرسال الصنف رقم {idx_send} من {total_cnt_a}: **{ln['item_name']}**")
@@ -6555,7 +6577,7 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                     key="auto_tr_dl_pdf_btn"
                 )
             with rst_mid:
-                if st.button("🔄 receipt all", use_container_width=True, key="auto_tr_receipt_all_btn"):
+                if st.button("🔄 Reset all", use_container_width=True, key="auto_tr_reset_all_btn"):
                     st.session_state.pop("auto_tr_last_pdf", None)
                     st.session_state.pop("auto_tr_last_pdf_name", None)
                     st.session_state.pop("auto_tr_sent_msg", None)
