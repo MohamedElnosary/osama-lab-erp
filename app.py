@@ -6132,7 +6132,9 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
 
     def _render_auto_update_form(line_item):
         lk = line_item["_line_key"]
+        item_cnt_key = f"item_count_{line_item['item_id']}"
         ov_cur = loc_overrides.get(lk, {})
+        item_ov_cur = loc_overrides.get(item_cnt_key, {})
         st.markdown(
             f"**الصنف:** {line_item['item_name']} &nbsp;|&nbsp; **الجهاز/الماركة:** {line_item['device_brand']} &nbsp;|&nbsp; **التشغيلة:** `{line_item['lot_number']}`"
         )
@@ -6151,7 +6153,7 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             cnt_major = st.number_input(
                 f"جرد المخزن الفرعي — وحدة كبرى ({line_item['unit_name']})",
                 min_value=0.0,
-                value=float(ov_cur.get("count_major", 0.0)),
+                value=float(item_ov_cur.get("count_major", ov_cur.get("count_major", 0.0))),
                 step=0.25,
                 format="%.2f",
                 key=f"auto_ov_maj_{lk}"
@@ -6160,7 +6162,7 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             cnt_minor = st.number_input(
                 f"جرد المخزن الفرعي — وحدة صغرى ({line_item['sub_unit_name']})",
                 min_value=0.0,
-                value=float(ov_cur.get("count_minor", 0.0)),
+                value=float(item_ov_cur.get("count_minor", ov_cur.get("count_minor", 0.0))),
                 step=1.0,
                 format="%.0f",
                 key=f"auto_ov_min_{lk}"
@@ -6171,6 +6173,10 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                 loc_overrides[lk] = {
                     "visible": bool(new_vis),
                     "pct": float(new_pct),
+                    "count_major": float(cnt_major),
+                    "count_minor": float(cnt_minor)
+                }
+                loc_overrides[item_cnt_key] = {
                     "count_major": float(cnt_major),
                     "count_minor": float(cnt_minor)
                 }
@@ -6239,14 +6245,17 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                 "supplier_id": b0.get("supplier_id")
             }]
 
+        item_cnt_key = f"item_count_{iid}"
+        item_cnt_ov = loc_overrides.get(item_cnt_key, {})
+        item_cnt_maj = float(item_cnt_ov.get("count_major", 0.0))
+        item_cnt_min = float(item_cnt_ov.get("count_minor", 0.0))
+
         for sp_idx, sp in enumerate(splits):
             line_key = f"{iid}_{sp_idx}_{sp['pct']}"
             ov_cur = loc_overrides.get(line_key, {})
             eff_pct = float(ov_cur.get("pct", sp["pct"]))
             share_tests = net_deficit * (eff_pct / 100.0)
             is_vis = bool(ov_cur.get("visible", True))
-            cnt_maj = float(ov_cur.get("count_major", 0.0))
-            cnt_min = float(ov_cur.get("count_minor", 0.0))
 
             # Filter FEFO batches matching manufacturer/device if available
             cand_batches = m_batches
@@ -6263,16 +6272,33 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             if ref_tpk <= 0:
                 ref_tpk = 1.0
 
-            # Deduct temporary branch count from share_tests
-            temp_deduct_tests = (cnt_maj * ref_tpk) + cnt_min
-            adj_tests = max(0.0, share_tests - temp_deduct_tests)
-            if adj_tests <= 0:
+            # Effective temporary branch count for this split
+            cnt_maj = float(item_cnt_maj) if item_cnt_maj > 0 else float(ov_cur.get("count_major", 0.0))
+            cnt_min = float(item_cnt_min) if item_cnt_min > 0 else float(ov_cur.get("count_minor", 0.0))
+            temp_cnt_tests = (cnt_maj * ref_tpk) + cnt_min
+
+            # Base requested boxes/tests before temporary count adjustment
+            base_boxes_ceil = int(math.ceil(share_tests / ref_tpk - 1e-9)) if ref_tpk > 0 else 0
+            if is_splittable:
+                adj_tests = max(0.0, share_tests - temp_cnt_tests)
+            else:
+                # Non-splittable (whole unit only): keep box count unless major count reduces it,
+                # and if minor count is entered, reflect it in sub-unit stock & coverage while keeping box order
+                if cnt_maj > 0 and cnt_maj < base_boxes_ceil:
+                    adj_tests = max(0.0, (base_boxes_ceil - cnt_maj) * ref_tpk)
+                elif cnt_maj >= base_boxes_ceil and base_boxes_ceil > 0:
+                    adj_tests = 0.0
+                else:
+                    adj_tests = share_tests
+
+            if adj_tests <= 0 and temp_cnt_tests <= 0:
                 continue
 
             # FEFO allocation across batches (spawns extra row per batch if needed)
             rem_need = adj_tests
+            allocated_any = False
             for b_inv in cand_batches:
-                if rem_need <= 0:
+                if rem_need <= 0 and allocated_any:
                     break
                 b_obj = b_inv.get("batches") or {}
                 avail_t = float(b_inv.get("tests_available") or 0.0)
@@ -6282,10 +6308,10 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                 if tpk_b <= 0:
                     tpk_b = 1.0
 
-                take_t = min(rem_need, avail_t)
-                rem_need -= take_t
+                take_t = min(rem_need, avail_t) if rem_need > 0 else 0.0
+                rem_need = max(0.0, rem_need - take_t)
+                allocated_any = True
 
-                has_frac_from_count = (cnt_maj > 0 or cnt_min > 0) and ((take_t % tpk_b) > 1e-6)
                 eff_take_t = float(take_t)
                 if is_splittable:
                     boxes_whole = int(take_t // tpk_b)
@@ -6293,15 +6319,15 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                     qty_box_lbl = f"{boxes_whole} {unit_name}" if boxes_whole > 0 else "-"
                     qty_unit_lbl = f"{rem_units} {sub_u}" if rem_units > 0 else "-"
                 else:
-                    if has_frac_from_count:
-                        # Non-splittable item with partial remainder from branch count -> show in sub_unit only
-                        qty_box_lbl = "-"
-                        qty_unit_lbl = f"{int(round(take_t))} {sub_u}"
-                    else:
+                    if take_t > 0:
                         boxes_ceil = int(math.ceil(take_t / tpk_b - 1e-9))
                         qty_box_lbl = f"{boxes_ceil} {unit_name}"
                         qty_unit_lbl = "-"
                         eff_take_t = float(boxes_ceil * tpk_b)
+                    else:
+                        qty_box_lbl = "-"
+                        qty_unit_lbl = "-"
+                        eff_take_t = 0.0
 
                 sup_id_eff = sp["supplier_id"] if sp["supplier_id"] is not None else b_obj.get("supplier_id")
                 p_manuf_k = str(sp["manuf"] or "").strip()
@@ -6309,10 +6335,14 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                 param_sub_t = float(sub_stock_by_param.get((iid, p_manuf_k, p_dev_k), 0.0))
                 if param_sub_t <= 0 and not p_manuf_k and not p_dev_k:
                     param_sub_t = float(cur_sub_stock)
-                param_sub_k = (param_sub_t / tpk_b) if tpk_b > 0 else 0.0
-                sub_stock_lbl = f"{fmt_num_exact(param_sub_t)} {sub_u} ({fmt_num_exact(round(param_sub_k, 1))} {unit_name})"
+                eff_sub_t = param_sub_t + temp_cnt_tests
+                param_sub_k = (eff_sub_t / tpk_b) if tpk_b > 0 else 0.0
+                if cnt_maj > 0 and not is_splittable:
+                    sub_stock_lbl = f"{fmt_num_exact(eff_sub_t)} {sub_u} ({fmt_num_exact(param_sub_k)} {unit_name})"
+                else:
+                    sub_stock_lbl = f"{fmt_num_exact(eff_sub_t)} {sub_u} ({fmt_num_exact(round(param_sub_k, 1))} {unit_name})"
                 eff_param_rate = (m_rate * (eff_pct / 100.0)) if (m_rate > 0 and eff_pct > 0) else m_rate
-                sub_cov_txt = format_coverage_months_only(param_sub_t, eff_param_rate) if eff_param_rate > 0 else "غير محدد"
+                sub_cov_txt = format_coverage_months_only(eff_sub_t, eff_param_rate) if eff_param_rate > 0 else "غير محدد"
 
                 auto_lines.append({
                     "_line_key": line_key,
@@ -6330,7 +6360,7 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                     "sub_stock_lbl": sub_stock_lbl,
                     "sub_cov_txt": sub_cov_txt,
                     "_m_rate": m_rate,
-                    "_cur_sub_item_total": float(cur_sub_stock),
+                    "_cur_sub_item_total": float(cur_sub_stock) + temp_cnt_tests,
                     "lot_number": str(b_obj.get("lot_number") or "-"),
                     "expiry_date": str(b_obj.get("expiry_date") or "-"),
                     "batch_id": int(b_obj["id"]),
