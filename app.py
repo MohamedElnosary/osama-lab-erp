@@ -6137,6 +6137,15 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             f"**الصنف:** {line_item['item_name']} &nbsp;|&nbsp; **الجهاز/الماركة:** {line_item['device_brand']} &nbsp;|&nbsp; **التشغيلة:** `{line_item['lot_number']}`"
         )
         new_vis = st.checkbox("إظهار في الطلبية", value=bool(ov_cur.get("visible", True)), key=f"auto_ov_vis_{lk}")
+        default_pct_val = float(ov_cur.get("pct", line_item.get("_pct_num", 100.0)))
+        new_pct = st.number_input(
+            "تعديل النسبة % (لهذه الطلبية فقط)",
+            min_value=0.0,
+            max_value=100.0,
+            value=default_pct_val,
+            step=5.0,
+            key=f"auto_ov_pct_{lk}"
+        )
         gc1, gc2 = st.columns(2, gap="small")
         with gc1:
             cnt_major = st.number_input(
@@ -6161,6 +6170,7 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             if st.button("💾 حفظ التحديث المؤقت", type="primary", use_container_width=True, key=f"auto_ov_save_{lk}"):
                 loc_overrides[lk] = {
                     "visible": bool(new_vis),
+                    "pct": float(new_pct),
                     "count_major": float(cnt_major),
                     "count_minor": float(cnt_minor)
                 }
@@ -6230,9 +6240,10 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             }]
 
         for sp_idx, sp in enumerate(splits):
-            share_tests = net_deficit * (sp["pct"] / 100.0)
             line_key = f"{iid}_{sp_idx}_{sp['pct']}"
             ov_cur = loc_overrides.get(line_key, {})
+            eff_pct = float(ov_cur.get("pct", sp["pct"]))
+            share_tests = net_deficit * (eff_pct / 100.0)
             is_vis = bool(ov_cur.get("visible", True))
             cnt_maj = float(ov_cur.get("count_major", 0.0))
             cnt_min = float(ov_cur.get("count_minor", 0.0))
@@ -6300,18 +6311,19 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                     param_sub_t = float(cur_sub_stock)
                 param_sub_k = (param_sub_t / tpk_b) if tpk_b > 0 else 0.0
                 sub_stock_lbl = f"{fmt_num_exact(param_sub_t)} {sub_u} ({fmt_num_exact(round(param_sub_k, 1))} {unit_name})"
-                eff_param_rate = (m_rate * (sp["pct"] / 100.0)) if (m_rate > 0 and sp["pct"] > 0) else m_rate
+                eff_param_rate = (m_rate * (eff_pct / 100.0)) if (m_rate > 0 and eff_pct > 0) else m_rate
                 sub_cov_txt = format_coverage_months_only(param_sub_t, eff_param_rate) if eff_param_rate > 0 else "غير محدد"
 
                 auto_lines.append({
                     "_line_key": line_key,
                     "_visible": is_vis,
+                    "_pct_num": eff_pct,
                     "item_id": iid,
                     "item_name": item_name,
                     "unit_name": unit_name,
                     "sub_unit_name": sub_u,
                     "device_brand": sp["dev_brand"],
-                    "pct_lbl": f"{sp['pct']:g}%",
+                    "pct_lbl": f"{eff_pct:g}%",
                     "tpk": int(round(tpk_b)),
                     "qty_unit_lbl": qty_unit_lbl,
                     "qty_box_lbl": qty_box_lbl,
