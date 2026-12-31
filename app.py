@@ -2615,6 +2615,12 @@ def format_coverage_duration(tests_qty: float, monthly_rate: float) -> str:
         return f"{months:.1f} شهر ({days} يوم)"
     return f"{days} يوم"
 
+def format_coverage_months_only(tests_qty: float, monthly_rate: float) -> str:
+    if monthly_rate <= 0:
+        return "غير محدد"
+    months = tests_qty / monthly_rate
+    return f"{months:.1f} شهر"
+
 
 def _safe_num_ms(val):
     f_val = float(val or 0.0)
@@ -6293,7 +6299,7 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                 param_sub_k = (param_sub_t / tpk_b) if tpk_b > 0 else 0.0
                 sub_stock_lbl = f"{fmt_num_exact(param_sub_t)} {sub_u} ({fmt_num_exact(round(param_sub_k, 1))} {unit_name})"
                 eff_param_rate = (m_rate * (sp["pct"] / 100.0)) if (m_rate > 0 and sp["pct"] > 0) else m_rate
-                sub_cov_txt = format_coverage_duration(param_sub_t, eff_param_rate) if eff_param_rate > 0 else "غير محدد"
+                sub_cov_txt = format_coverage_months_only(param_sub_t, eff_param_rate) if eff_param_rate > 0 else "غير محدد"
 
                 auto_lines.append({
                     "_line_key": line_key,
@@ -6334,8 +6340,8 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
         hdr_titles = [
             "م", "اسم الصنف", "الجهاز / الشركة المصنعة", "النسبة %",
             "سعة العلبة", "الكمية بالوحدة", "الكمية المطلوبة",
-            "رصيد الفرعي للبارامتر", "يكفي البارامتر",
-            "إجمالي بعد الصرف", "يكفي الإجمالي",
+            "رصيد الفرعي للبارامتر", "مدة التغطية",
+            "الكمية بعد الصرف", "مدة التغطية بعد الصرف",
             "رقم التشغيلة", "تاريخ الصلاحية", "تحديث"
         ]
         hc = st.columns(hdr_w)
@@ -6344,18 +6350,24 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                 st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
 
         seen_item_totals = set()
+        total_lines_cnt = len(visible_auto_lines)
         for idx_l, ln in enumerate(visible_auto_lines, start=1):
             iid_cur = int(ln["item_id"])
             is_first_of_item = (iid_cur not in seen_item_totals)
             seen_item_totals.add(iid_cur)
 
+            next_same_item = (idx_l < total_lines_cnt and int(visible_auto_lines[idx_l]["item_id"]) == iid_cur)
             if is_first_of_item:
                 tot_after_all = float(ln.get("_cur_sub_item_total") or 0.0) + float(item_req_sum.get(iid_cur, 0.0))
                 tot_after_lbl = f"{fmt_num_exact(tot_after_all)} {ln['sub_unit_name']}"
-                tot_cov_lbl = format_coverage_duration(tot_after_all, float(ln.get("_m_rate") or 0.0)) if float(ln.get("_m_rate") or 0.0) > 0 else "غير محدد"
+                tot_cov_lbl = format_coverage_months_only(tot_after_all, float(ln.get("_m_rate") or 0.0)) if float(ln.get("_m_rate") or 0.0) > 0 else "غير محدد"
             else:
-                tot_after_lbl = "↳"
-                tot_cov_lbl = "↳"
+                tot_after_lbl = "&nbsp;"
+                tot_cov_lbl = "&nbsp;"
+
+            m_b_top = "border-top:none; border-top-left-radius:0; border-top-right-radius:0;" if not is_first_of_item else ""
+            m_b_bot = "border-bottom:none; border-bottom-left-radius:0; border-bottom-right-radius:0; margin-bottom:-6px; padding-bottom:16px;" if next_same_item else ""
+            merge_cell_style = f"background:#f0fdf4; {m_b_top} {m_b_bot}"
 
             rc = st.columns(hdr_w)
             with rc[0]:
@@ -6377,9 +6389,9 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             with rc[8]:
                 st.markdown(f"<div class='tbl-row-cell' style='color:#0369a1; font-weight:800;'>{ln['sub_cov_txt']}</div>", unsafe_allow_html=True)
             with rc[9]:
-                st.markdown(f"<div class='tbl-row-cell' style='background:#f0fdf4; color:#166534; font-weight:900;'>{tot_after_lbl}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#166534; font-weight:900;'>{tot_after_lbl}</div>", unsafe_allow_html=True)
             with rc[10]:
-                st.markdown(f"<div class='tbl-row-cell' style='background:#f0fdf4; color:#16a34a; font-weight:900;'>{tot_cov_lbl}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#16a34a; font-weight:900;'>{tot_cov_lbl}</div>", unsafe_allow_html=True)
             with rc[11]:
                 st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['lot_number']}</div>", unsafe_allow_html=True)
             with rc[12]:
