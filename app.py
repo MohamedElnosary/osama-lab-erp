@@ -6157,7 +6157,7 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             cnt_major = st.number_input(
                 f"جرد المخزن الفرعي — وحدة كبرى ({line_item['unit_name']})",
                 min_value=0.0,
-                value=float(item_ov_cur.get("count_major", ov_cur.get("count_major", 0.0))),
+                value=float(ov_cur.get("count_major", item_ov_cur.get("count_major", 0.0))),
                 step=0.25,
                 format="%.2f",
                 key=f"auto_ov_maj_{lk}"
@@ -6166,7 +6166,7 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             cnt_minor = st.number_input(
                 f"جرد المخزن الفرعي — وحدة صغرى ({line_item['sub_unit_name']})",
                 min_value=0.0,
-                value=float(item_ov_cur.get("count_minor", ov_cur.get("count_minor", 0.0))),
+                value=float(ov_cur.get("count_minor", item_ov_cur.get("count_minor", 0.0))),
                 step=1.0,
                 format="%.0f",
                 key=f"auto_ov_min_{lk}"
@@ -6174,16 +6174,22 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
         uc1, uc2 = st.columns(2, gap="small")
         with uc1:
             if st.button("💾 حفظ التحديث المؤقت", type="primary", use_container_width=True, key=f"auto_ov_save_{lk}"):
+                pct_changed = abs(float(new_pct) - float(default_pct_val)) > 1e-6
+                # If percentage was increased (e.g. 20% -> 100%), don't let old major count cap/zero the new order
+                eff_cnt_maj = 0.0 if (pct_changed and float(new_pct) > float(default_pct_val) and float(cnt_major) == float(ov_cur.get("count_major", 0.0))) else float(cnt_major)
                 loc_overrides[lk] = {
                     "visible": bool(new_vis),
                     "pct": float(new_pct),
-                    "count_major": float(cnt_major),
+                    "count_major": float(eff_cnt_maj),
                     "count_minor": float(cnt_minor)
                 }
-                loc_overrides[item_cnt_key] = {
-                    "count_major": float(cnt_major),
-                    "count_minor": float(cnt_minor)
-                }
+                if float(eff_cnt_maj) > 0 or float(cnt_minor) > 0:
+                    loc_overrides[item_cnt_key] = {
+                        "count_major": float(eff_cnt_maj),
+                        "count_minor": float(cnt_minor)
+                    }
+                elif pct_changed and float(new_pct) > float(default_pct_val):
+                    loc_overrides.pop(item_cnt_key, None)
                 st.session_state.pop("auto_tr_active_edit_key", None)
                 st.rerun()
         with uc2:
@@ -6298,10 +6304,18 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             if adj_tests <= 0 and temp_cnt_tests <= 0:
                 continue
 
-            # FEFO allocation across batches (spawns extra row per batch if needed)
+            # FEFO allocation across batches (allow overflow to other item batches if needed)
             rem_need = adj_tests
             allocated_any = False
-            for b_inv in cand_batches:
+            ordered_batches_eff = list(cand_batches)
+            seen_bids = {int((x.get("batches") or {}).get("id") or -1) for x in ordered_batches_eff}
+            for extra_b in m_batches:
+                eb_id = int((extra_b.get("batches") or {}).get("id") or -1)
+                if eb_id not in seen_bids:
+                    ordered_batches_eff.append(extra_b)
+                    seen_bids.add(eb_id)
+
+            for b_inv in ordered_batches_eff:
                 if rem_need <= 0 and allocated_any:
                     break
                 b_obj = b_inv.get("batches") or {}
