@@ -6081,14 +6081,20 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
     branch_pct_map_a = get_branch_pct_settings()
     branch_uses_pct_a = branch_pct_map_a.get(str(sel_loc_id_a), True)
 
-    # Current sub-location stock grouped by item_id
-    sub_inv_a = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", sel_loc_id_a).gt("tests_available", 0).execute().data or []
+    # Current sub-location stock grouped by item_id AND per parameter (item_id, manufacturer_name, device_code)
+    sub_inv_a = supabase.table("inventory").select("tests_available, batches(item_id, manufacturer_name, device_code)").eq("location_id", sel_loc_id_a).gt("tests_available", 0).execute().data or []
     sub_stock_by_item = {}
+    sub_stock_by_param = {}
     for r_s in sub_inv_a:
         b_s = r_s.get("batches") or {}
         if b_s.get("item_id") is not None:
             iid_s = int(b_s["item_id"])
-            sub_stock_by_item[iid_s] = sub_stock_by_item.get(iid_s, 0.0) + float(r_s.get("tests_available") or 0.0)
+            t_av = float(r_s.get("tests_available") or 0.0)
+            m_s = str(b_s.get("manufacturer_name") or "").strip()
+            d_s = str(b_s.get("device_code") or "").strip()
+            sub_stock_by_item[iid_s] = sub_stock_by_item.get(iid_s, 0.0) + t_av
+            pk = (iid_s, m_s, d_s)
+            sub_stock_by_param[pk] = sub_stock_by_param.get(pk, 0.0) + t_av
 
     # Main warehouse stock (location_id = 1) grouped by item_id, sorted FEFO
     main_inv_a = (
@@ -6279,12 +6285,15 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                         qty_unit_lbl = "-"
 
                 sup_id_eff = sp["supplier_id"] if sp["supplier_id"] is not None else b_obj.get("supplier_id")
-                sub_tot_t = float(cur_sub_stock)
-                sub_tot_k = (sub_tot_t / tpk_b) if tpk_b > 0 else 0.0
-                sub_stock_lbl = f"{fmt_num_exact(sub_tot_t)} {sub_u} ({fmt_num_exact(round(sub_tot_k, 1))} {unit_name})"
-                sub_cov_txt = format_coverage_duration(sub_tot_t, m_rate) if m_rate > 0 else "غير محدد"
-                total_after_t = sub_tot_t + float(take_t)
-                total_after_cov_txt = format_coverage_duration(total_after_t, m_rate) if m_rate > 0 else "غير محدد"
+                p_manuf_k = str(sp["manuf"] or "").strip()
+                p_dev_k = str(sp["dev_code"] or "").strip()
+                param_sub_t = float(sub_stock_by_param.get((iid, p_manuf_k, p_dev_k), 0.0))
+                if param_sub_t <= 0 and not p_manuf_k and not p_dev_k:
+                    param_sub_t = float(cur_sub_stock)
+                param_sub_k = (param_sub_t / tpk_b) if tpk_b > 0 else 0.0
+                sub_stock_lbl = f"{fmt_num_exact(param_sub_t)} {sub_u} ({fmt_num_exact(round(param_sub_k, 1))} {unit_name})"
+                eff_param_rate = (m_rate * (sp["pct"] / 100.0)) if (m_rate > 0 and sp["pct"] > 0) else m_rate
+                sub_cov_txt = format_coverage_duration(param_sub_t, eff_param_rate) if eff_param_rate > 0 else "غير محدد"
 
                 auto_lines.append({
                     "_line_key": line_key,
@@ -6300,7 +6309,8 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                     "qty_box_lbl": qty_box_lbl,
                     "sub_stock_lbl": sub_stock_lbl,
                     "sub_cov_txt": sub_cov_txt,
-                    "total_after_cov_txt": total_after_cov_txt,
+                    "_m_rate": m_rate,
+                    "_cur_sub_item_total": float(cur_sub_stock),
                     "lot_number": str(b_obj.get("lot_number") or "-"),
                     "expiry_date": str(b_obj.get("expiry_date") or "-"),
                     "batch_id": int(b_obj["id"]),
@@ -6314,11 +6324,18 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
     if not auto_lines:
         st.success(f"✅ رصيد فرع (**{sel_loc_name_a}**) مكتمل ولا يحتاج لأي أصناف إضافية لمدة {months_auto} شهر.")
     else:
-        hdr_w = [0.38, 1.1, 1.15, 0.62, 0.72, 0.88, 0.92, 1.18, 0.9, 0.88, 0.82, 0.82, 0.68]
+        # Compute per-item totals (all parameters combined after issue)
+        item_req_sum = {}
+        for ln_t in visible_auto_lines:
+            iid_t = int(ln_t["item_id"])
+            item_req_sum[iid_t] = item_req_sum.get(iid_t, 0.0) + float(ln_t.get("tests_requested") or 0.0)
+
+        hdr_w = [0.35, 1.0, 1.08, 0.58, 0.68, 0.82, 0.85, 1.08, 0.82, 0.92, 0.85, 0.78, 0.78, 0.65]
         hdr_titles = [
             "م", "اسم الصنف", "الجهاز / الشركة المصنعة", "النسبة %",
             "سعة العلبة", "الكمية بالوحدة", "الكمية المطلوبة",
-            "رصيد المخزن الفرعي", "يكفي الفرعي", "يكفي الإجمالي بعد الصرف",
+            "رصيد الفرعي للبارامتر", "يكفي البارامتر",
+            "إجمالي بعد الصرف", "يكفي الإجمالي",
             "رقم التشغيلة", "تاريخ الصلاحية", "تحديث"
         ]
         hc = st.columns(hdr_w)
@@ -6326,7 +6343,20 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             with hc[i_h]:
                 st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
 
+        seen_item_totals = set()
         for idx_l, ln in enumerate(visible_auto_lines, start=1):
+            iid_cur = int(ln["item_id"])
+            is_first_of_item = (iid_cur not in seen_item_totals)
+            seen_item_totals.add(iid_cur)
+
+            if is_first_of_item:
+                tot_after_all = float(ln.get("_cur_sub_item_total") or 0.0) + float(item_req_sum.get(iid_cur, 0.0))
+                tot_after_lbl = f"{fmt_num_exact(tot_after_all)} {ln['sub_unit_name']}"
+                tot_cov_lbl = format_coverage_duration(tot_after_all, float(ln.get("_m_rate") or 0.0)) if float(ln.get("_m_rate") or 0.0) > 0 else "غير محدد"
+            else:
+                tot_after_lbl = "↳"
+                tot_cov_lbl = "↳"
+
             rc = st.columns(hdr_w)
             with rc[0]:
                 st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{idx_l}</div>", unsafe_allow_html=True)
@@ -6347,12 +6377,14 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             with rc[8]:
                 st.markdown(f"<div class='tbl-row-cell' style='color:#0369a1; font-weight:800;'>{ln['sub_cov_txt']}</div>", unsafe_allow_html=True)
             with rc[9]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#16a34a; font-weight:800;'>{ln['total_after_cov_txt']}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' style='background:#f0fdf4; color:#166534; font-weight:900;'>{tot_after_lbl}</div>", unsafe_allow_html=True)
             with rc[10]:
-                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['lot_number']}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' style='background:#f0fdf4; color:#16a34a; font-weight:900;'>{tot_cov_lbl}</div>", unsafe_allow_html=True)
             with rc[11]:
-                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['expiry_date']}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['lot_number']}</div>", unsafe_allow_html=True)
             with rc[12]:
+                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['expiry_date']}</div>", unsafe_allow_html=True)
+            with rc[13]:
                 if st.button("تحديث", key=f"auto_upd_btn_{idx_l}_{ln['_line_key']}", use_container_width=True):
                     st.session_state["auto_tr_active_edit_key"] = ln["_line_key"]
                     if hasattr(st, "dialog"):
