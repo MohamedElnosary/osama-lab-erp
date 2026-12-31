@@ -6101,11 +6101,13 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
         or []
     )
     main_batches_by_item = {}
+    main_stock_total_by_item = {}
     for r_m in main_inv_a:
         b_m = r_m.get("batches") or {}
         if b_m.get("item_id") is not None:
             iid_m = int(b_m["item_id"])
             main_batches_by_item.setdefault(iid_m, []).append(r_m)
+            main_stock_total_by_item[iid_m] = main_stock_total_by_item.get(iid_m, 0.0) + float(r_m.get("tests_available") or 0.0)
     for iid_k in main_batches_by_item:
         main_batches_by_item[iid_k].sort(key=lambda x: str((x.get("batches") or {}).get("expiry_date") or "9999-12-31"))
 
@@ -6277,6 +6279,14 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                         qty_unit_lbl = "-"
 
                 sup_id_eff = sp["supplier_id"] if sp["supplier_id"] is not None else b_obj.get("supplier_id")
+                total_item_rate_all = float(it_row.get("monthly_consumption_rate") or 0.0)
+                main_tot_t = float(main_stock_total_by_item.get(iid, 0.0))
+                main_tot_k = (main_tot_t / tpk_b) if tpk_b > 0 else 0.0
+                main_cov_txt = format_coverage_duration(main_tot_t, total_item_rate_all) if total_item_rate_all > 0 else "غير محدد"
+                main_stock_lbl = f"{fmt_num_exact(main_tot_t)} {sub_u} ({fmt_num_exact(round(main_tot_k, 1))} {unit_name})"
+                eff_branch_share_rate = (m_rate * (sp["pct"] / 100.0)) if (m_rate > 0 and sp["pct"] > 0) else m_rate
+                req_cov_txt = format_coverage_duration(float(take_t), eff_branch_share_rate) if eff_branch_share_rate > 0 else "غير محدد"
+
                 auto_lines.append({
                     "_line_key": line_key,
                     "_visible": is_vis,
@@ -6289,6 +6299,9 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                     "tpk": int(round(tpk_b)),
                     "qty_unit_lbl": qty_unit_lbl,
                     "qty_box_lbl": qty_box_lbl,
+                    "main_stock_lbl": main_stock_lbl,
+                    "main_cov_txt": main_cov_txt,
+                    "req_cov_txt": req_cov_txt,
                     "lot_number": str(b_obj.get("lot_number") or "-"),
                     "expiry_date": str(b_obj.get("expiry_date") or "-"),
                     "batch_id": int(b_obj["id"]),
@@ -6302,10 +6315,11 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
     if not auto_lines:
         st.success(f"✅ رصيد فرع (**{sel_loc_name_a}**) مكتمل ولا يحتاج لأي أصناف إضافية لمدة {months_auto} شهر.")
     else:
-        hdr_w = [0.45, 1.25, 1.35, 0.7, 0.85, 1.0, 1.05, 0.95, 0.95, 0.8]
+        hdr_w = [0.38, 1.1, 1.15, 0.62, 0.72, 0.88, 0.92, 1.18, 0.9, 0.88, 0.82, 0.82, 0.68]
         hdr_titles = [
             "م", "اسم الصنف", "الجهاز / الشركة المصنعة", "النسبة %",
             "سعة العلبة", "الكمية بالوحدة", "الكمية المطلوبة",
+            "رصيد المخزن الرئيسي", "يكفي الرئيسي", "يكفي المطلوب",
             "رقم التشغيلة", "تاريخ الصلاحية", "تحديث"
         ]
         hc = st.columns(hdr_w)
@@ -6330,10 +6344,16 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             with rc[6]:
                 st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{ln['qty_box_lbl']}</div>", unsafe_allow_html=True)
             with rc[7]:
-                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['lot_number']}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0f172a; font-weight:800;'>{ln['main_stock_lbl']}</div>", unsafe_allow_html=True)
             with rc[8]:
-                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['expiry_date']}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0369a1; font-weight:800;'>{ln['main_cov_txt']}</div>", unsafe_allow_html=True)
             with rc[9]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#16a34a; font-weight:800;'>{ln['req_cov_txt']}</div>", unsafe_allow_html=True)
+            with rc[10]:
+                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['lot_number']}</div>", unsafe_allow_html=True)
+            with rc[11]:
+                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['expiry_date']}</div>", unsafe_allow_html=True)
+            with rc[12]:
                 if st.button("تحديث", key=f"auto_upd_btn_{idx_l}_{ln['_line_key']}", use_container_width=True):
                     st.session_state["auto_tr_active_edit_key"] = ln["_line_key"]
                     if hasattr(st, "dialog"):
