@@ -6338,13 +6338,14 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             iid_t = int(ln_t["item_id"])
             item_req_sum[iid_t] = item_req_sum.get(iid_t, 0.0) + float(ln_t.get("tests_requested") or 0.0)
 
-        hdr_w = [0.35, 1.0, 1.08, 0.58, 0.68, 0.82, 0.85, 1.08, 0.82, 0.92, 0.85, 0.78, 0.78, 0.65]
+        hdr_w = [0.35, 1.0, 1.08, 0.58, 0.82, 0.85, 0.68, 0.78, 0.78, 1.08, 0.82, 0.92, 0.85, 0.65]
         hdr_titles = [
             "م", "اسم الصنف", "الجهاز / الشركة المصنعة", "النسبة %",
-            "سعة العلبة", "الكمية بالوحدة", "الكمية المطلوبة",
-            "رصيد الفرعي للبارامتر", "مدة التغطية",
+            "الكمية بالوحدة", "الكمية المطلوبة", "سعة العلبة",
+            "رقم التشغيلة", "تاريخ الصلاحية",
+            "رصيد المخزن الفرعي", "مدة التغطية",
             "الكمية بعد الصرف", "مدة التغطية بعد الصرف",
-            "رقم التشغيلة", "تاريخ الصلاحية", "تحديث"
+            "تحديث"
         ]
         hc = st.columns(hdr_w)
         for i_h, h_t in enumerate(hdr_titles):
@@ -6381,23 +6382,23 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             with rc[3]:
                 st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{ln['pct_lbl']}</div>", unsafe_allow_html=True)
             with rc[4]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{ln['tpk']} {ln['sub_unit_name']}</div>", unsafe_allow_html=True)
-            with rc[5]:
                 st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{ln['qty_unit_lbl']}</div>", unsafe_allow_html=True)
-            with rc[6]:
+            with rc[5]:
                 st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{ln['qty_box_lbl']}</div>", unsafe_allow_html=True)
+            with rc[6]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{ln['tpk']} {ln['sub_unit_name']}</div>", unsafe_allow_html=True)
             with rc[7]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0f172a; font-weight:800;'>{ln['sub_stock_lbl']}</div>", unsafe_allow_html=True)
-            with rc[8]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0369a1; font-weight:800;'>{ln['sub_cov_txt']}</div>", unsafe_allow_html=True)
-            with rc[9]:
-                st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#166534; font-weight:900;'>{tot_after_lbl}</div>", unsafe_allow_html=True)
-            with rc[10]:
-                st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#16a34a; font-weight:900;'>{tot_cov_lbl}</div>", unsafe_allow_html=True)
-            with rc[11]:
                 st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['lot_number']}</div>", unsafe_allow_html=True)
-            with rc[12]:
+            with rc[8]:
                 st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['expiry_date']}</div>", unsafe_allow_html=True)
+            with rc[9]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0f172a; font-weight:800;'>{ln['sub_stock_lbl']}</div>", unsafe_allow_html=True)
+            with rc[10]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0369a1; font-weight:800;'>{ln['sub_cov_txt']}</div>", unsafe_allow_html=True)
+            with rc[11]:
+                st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#166534; font-weight:900;'>{tot_after_lbl}</div>", unsafe_allow_html=True)
+            with rc[12]:
+                st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#16a34a; font-weight:900;'>{tot_cov_lbl}</div>", unsafe_allow_html=True)
             with rc[13]:
                 if st.button("تحديث", key=f"auto_upd_btn_{idx_l}_{ln['_line_key']}", use_container_width=True):
                     st.session_state["auto_tr_active_edit_key"] = ln["_line_key"]
