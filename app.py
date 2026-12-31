@@ -6279,13 +6279,12 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                         qty_unit_lbl = "-"
 
                 sup_id_eff = sp["supplier_id"] if sp["supplier_id"] is not None else b_obj.get("supplier_id")
-                total_item_rate_all = float(it_row.get("monthly_consumption_rate") or 0.0)
-                main_tot_t = float(main_stock_total_by_item.get(iid, 0.0))
-                main_tot_k = (main_tot_t / tpk_b) if tpk_b > 0 else 0.0
-                main_cov_txt = format_coverage_duration(main_tot_t, total_item_rate_all) if total_item_rate_all > 0 else "غير محدد"
-                main_stock_lbl = f"{fmt_num_exact(main_tot_t)} {sub_u} ({fmt_num_exact(round(main_tot_k, 1))} {unit_name})"
-                eff_branch_share_rate = (m_rate * (sp["pct"] / 100.0)) if (m_rate > 0 and sp["pct"] > 0) else m_rate
-                req_cov_txt = format_coverage_duration(float(take_t), eff_branch_share_rate) if eff_branch_share_rate > 0 else "غير محدد"
+                sub_tot_t = float(cur_sub_stock)
+                sub_tot_k = (sub_tot_t / tpk_b) if tpk_b > 0 else 0.0
+                sub_stock_lbl = f"{fmt_num_exact(sub_tot_t)} {sub_u} ({fmt_num_exact(round(sub_tot_k, 1))} {unit_name})"
+                sub_cov_txt = format_coverage_duration(sub_tot_t, m_rate) if m_rate > 0 else "غير محدد"
+                total_after_t = sub_tot_t + float(take_t)
+                total_after_cov_txt = format_coverage_duration(total_after_t, m_rate) if m_rate > 0 else "غير محدد"
 
                 auto_lines.append({
                     "_line_key": line_key,
@@ -6299,9 +6298,9 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                     "tpk": int(round(tpk_b)),
                     "qty_unit_lbl": qty_unit_lbl,
                     "qty_box_lbl": qty_box_lbl,
-                    "main_stock_lbl": main_stock_lbl,
-                    "main_cov_txt": main_cov_txt,
-                    "req_cov_txt": req_cov_txt,
+                    "sub_stock_lbl": sub_stock_lbl,
+                    "sub_cov_txt": sub_cov_txt,
+                    "total_after_cov_txt": total_after_cov_txt,
                     "lot_number": str(b_obj.get("lot_number") or "-"),
                     "expiry_date": str(b_obj.get("expiry_date") or "-"),
                     "batch_id": int(b_obj["id"]),
@@ -6319,7 +6318,7 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
         hdr_titles = [
             "م", "اسم الصنف", "الجهاز / الشركة المصنعة", "النسبة %",
             "سعة العلبة", "الكمية بالوحدة", "الكمية المطلوبة",
-            "رصيد المخزن الرئيسي", "يكفي الرئيسي", "يكفي المطلوب",
+            "رصيد المخزن الفرعي", "يكفي الفرعي", "يكفي الإجمالي بعد الصرف",
             "رقم التشغيلة", "تاريخ الصلاحية", "تحديث"
         ]
         hc = st.columns(hdr_w)
@@ -6344,11 +6343,11 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             with rc[6]:
                 st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{ln['qty_box_lbl']}</div>", unsafe_allow_html=True)
             with rc[7]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0f172a; font-weight:800;'>{ln['main_stock_lbl']}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0f172a; font-weight:800;'>{ln['sub_stock_lbl']}</div>", unsafe_allow_html=True)
             with rc[8]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0369a1; font-weight:800;'>{ln['main_cov_txt']}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0369a1; font-weight:800;'>{ln['sub_cov_txt']}</div>", unsafe_allow_html=True)
             with rc[9]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#16a34a; font-weight:800;'>{ln['req_cov_txt']}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='tbl-row-cell' style='color:#16a34a; font-weight:800;'>{ln['total_after_cov_txt']}</div>", unsafe_allow_html=True)
             with rc[10]:
                 st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['lot_number']}</div>", unsafe_allow_html=True)
             with rc[11]:
