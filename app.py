@@ -6339,6 +6339,13 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                     "tests_requested": float(eff_take_t),
                 })
 
+    auto_lines.sort(
+        key=lambda ln: (
+            _alpha_key(ln.get("item_name", "")),
+            _alpha_key(ln.get("device_brand", "")),
+            _alpha_key(ln.get("lot_number", "")),
+        )
+    )
     visible_auto_lines = [ln for ln in auto_lines if ln.get("_visible", True)]
 
     if not auto_lines:
@@ -6469,6 +6476,12 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                             "الكمية المطلوبة بالوحدة": ln["qty_unit_lbl"],
                         })
 
+                    pdf_rows.sort(
+                        key=lambda r: (
+                            _alpha_key(r.get("اسم الصنف", "")),
+                            _alpha_key(r.get("الجهاز / الماركة", "")),
+                        )
+                    )
                     pdf_bytes_a = generate_auto_transfer_pdf(pd.DataFrame(pdf_rows), sel_loc_name_a, next_m_label)
                     st.session_state["auto_tr_last_pdf"] = pdf_bytes_a
                     st.session_state["auto_tr_last_pdf_name"] = f"auto_transfer_{sel_loc_name_a}_{next_m_label}_{date.today()}.pdf"
