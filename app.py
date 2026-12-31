@@ -6290,65 +6290,6 @@ elif selected_page == "🔄 أذونات الصرف":
                 _alpha_key(ln.get("lot_number", "")),
             )
         )
-        # قفل الشاشة للفرع/الوحدة إذا كان هناك طلبية مرسلة ولم تُصرف من المخزن الرئيسي بعد
-        active_tr_rows = (
-            supabase.table("transfer_requests")
-            .select("id, status, kits_requested, tests_requested, months_requested, created_at, items(name, unit_name, sub_unit_name), batches(lot_number, expiry_date, tests_per_kit, manufacturer_name, device_code)")
-            .eq("to_location_id", sel_loc_id_a)
-            .in_("status", ["pending_gm", "approved_ready_to_issue"])
-            .order("id", desc=True)
-            .execute()
-            .data
-            or []
-        )
-
-        if active_tr_rows:
-            statuses_present = {str(r.get("status") or "") for r in active_tr_rows}
-            if "approved_ready_to_issue" in statuses_present and "pending_gm" in statuses_present:
-                status_msg_ar = "حالياً يوجد أذونات تحت موافقة المدير العام وأذونات لم تُصرف من المخزن الرئيسي بعد."
-            elif "approved_ready_to_issue" in statuses_present:
-                status_msg_ar = "تمت الموافقة على الطلبية وهي بانتظار الصرف من المخزن الرئيسي (مغلقة لحين الصرف)."
-            else:
-                status_msg_ar = "تم إرسال الطلبية وهي حالياً تحت موافقة المدير العام (مغلقة لحين الاعتماد/الصرف)."
-
-            fb_rows = []
-            for r_act in active_tr_rows:
-                it_o = r_act.get("items") or {}
-                b_o = r_act.get("batches") or {}
-                m_n = str(b_o.get("manufacturer_name") or "").strip()
-                d_c = str(b_o.get("device_code") or "").strip()
-                dev_lbl = f"{m_n} / {d_c}" if (m_n and d_c) else (m_n or d_c or "-")
-                u_n = str(it_o.get("unit_name") or "علبة")
-                su_n = "اختبار" if str(it_o.get("sub_unit_name") or "") == "تست" else str(it_o.get("sub_unit_name") or "اختبار")
-                maj_t, min_t, _, _ = fmt_major_minor_units(
-                    r_act.get("kits_requested"), r_act.get("tests_requested"), u_n, su_n, b_o.get("tests_per_kit")
-                )
-                fb_rows.append({
-                    "اسم الصنف": str(it_o.get("name") or "-"),
-                    "الجهاز / الماركة": dev_lbl,
-                    "الكمية المطلوبة بالعلبة": maj_t,
-                    "الكمية المطلوبة بالوحدة": min_t,
-                    "مدة التغطية بعد الصرف": f"{float(r_act.get('months_requested') or months_auto):g} شهر",
-                    "المتبقي": "-",
-                })
-            fb_rows.sort(key=lambda x: (_alpha_key(x.get("اسم الصنف", "")), _alpha_key(x.get("الجهاز / الماركة", ""))))
-            pdf_bytes_show = generate_auto_transfer_pdf(pd.DataFrame(fb_rows), sel_loc_name_a, next_m_label)
-            pdf_name_show = f"auto_transfer_{sel_loc_name_a}_{next_m_label}_{date.today()}.pdf"
-
-            st.markdown("<br>", unsafe_allow_html=True)
-            with st.container(border=True):
-                st.warning(f"🔒 {status_msg_ar}")
-                _, dl_only_col, _ = st.columns([1.6, 1.3, 1.6], gap="small")
-                with dl_only_col:
-                    st.download_button(
-                        "📄 تحميل PDF الطلبية المرسلة",
-                        data=pdf_bytes_show,
-                        file_name=pdf_name_show,
-                        mime="application/pdf",
-                        type="primary",
-                        use_container_width=True,
-                        key=f"auto_tr_locked_pdf_{sel_loc_id_a}"
-                    )
         visible_auto_lines = [ln for ln in auto_lines if ln.get("_visible", True)]
 
         if not auto_lines:
@@ -6387,8 +6328,8 @@ elif selected_page == "🔄 أذونات الصرف":
                     tot_after_lbl = f"{fmt_num_exact(tot_after_all)} {ln['sub_unit_name']}"
                     tot_cov_lbl = format_coverage_months_only(tot_after_all, float(ln.get("_m_rate") or 0.0)) if float(ln.get("_m_rate") or 0.0) > 0 else "غير محدد"
                 else:
-                    tot_after_lbl = "&nbsp;"
-                    tot_cov_lbl = "&nbsp;"
+                    tot_after_lbl = ""
+                    tot_cov_lbl = ""
 
                 m_b_top = "border-top:none; border-top-left-radius:0; border-top-right-radius:0;" if not is_first_of_item else ""
                 m_b_bot = "border-bottom:none; border-bottom-left-radius:0; border-bottom-right-radius:0; margin-bottom:-6px; padding-bottom:16px;" if next_same_item else ""
