@@ -2321,83 +2321,6 @@ def _write_local_settings_file(data: dict):
     except Exception:
         pass
 
-def _read_auto_pdf_batches() -> dict:
-    loaded = {}
-    db_ok = False
-    try:
-        res = (
-            supabase.table("app_settings")
-            .select("setting_key, setting_value")
-            .eq("setting_key", "auto_transfer_pdf_batches")
-            .limit(1)
-            .execute()
-        )
-        if res.data and res.data[0].get("setting_value"):
-            parsed = json.loads(res.data[0]["setting_value"])
-            if isinstance(parsed, dict):
-                loaded = parsed
-                db_ok = True
-    except Exception:
-        db_ok = False
-
-    if not db_ok:
-        local_all = _read_local_settings_file()
-        raw_local = local_all.get("auto_transfer_pdf_batches")
-        if isinstance(raw_local, dict):
-            loaded = raw_local
-
-    if not loaded and isinstance(st.session_state.get("auto_transfer_pdf_batches"), dict):
-        loaded = st.session_state["auto_transfer_pdf_batches"]
-
-    st.session_state["auto_transfer_pdf_batches"] = loaded
-    return loaded
-
-def _save_auto_pdf_batches(batches_map: dict):
-    clean_map = batches_map if isinstance(batches_map, dict) else {}
-    st.session_state["auto_transfer_pdf_batches"] = clean_map
-
-    local_all = _read_local_settings_file()
-    local_all["auto_transfer_pdf_batches"] = clean_map
-    _write_local_settings_file(local_all)
-
-    payload = {
-        "setting_key": "auto_transfer_pdf_batches",
-        "setting_value": json.dumps(clean_map, ensure_ascii=False)
-    }
-    try:
-        supabase.table("app_settings").upsert(payload, on_conflict="setting_key").execute()
-    except Exception:
-        try:
-            existing = supabase.table("app_settings").select("id").eq("setting_key", "auto_transfer_pdf_batches").limit(1).execute().data or []
-            if existing:
-                supabase.table("app_settings").update({"setting_value": payload["setting_value"]}).eq("setting_key", "auto_transfer_pdf_batches").execute()
-            else:
-                supabase.table("app_settings").insert(payload).execute()
-        except Exception:
-            pass
-
-def _record_auto_pdf_batch(loc_id: int, loc_name: str, month_label: str, req_ids: list, pdf_rows: list):
-    import base64
-    batches_map = _read_auto_pdf_batches()
-    loc_key = str(int(loc_id))
-    loc_list = batches_map.get(loc_key)
-    if not isinstance(loc_list, list):
-        loc_list = []
-
-    pdf_bytes = generate_auto_transfer_pdf(pd.DataFrame(pdf_rows), loc_name, month_label)
-    entry = {
-        "ref": datetime.now().strftime("AUTO-%Y%m%d-%H%M%S"),
-        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "month_label": str(month_label),
-        "request_ids": [int(x) for x in req_ids if x is not None],
-        "pdf_b64": base64.b64encode(pdf_bytes).decode("ascii"),
-        "file_name": f"auto_transfer_{loc_name}_{month_label}_{date.today()}.pdf"
-    }
-    loc_list.insert(0, entry)
-    batches_map[loc_key] = loc_list[:15]
-    _save_auto_pdf_batches(batches_map)
-    return pdf_bytes, entry["file_name"]
-
 def get_branch_pct_settings():
     loaded = {}
     db_ok = False
@@ -6423,497 +6346,161 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             _alpha_key(ln.get("lot_number", "")),
         )
     )
-    # Check active (unissued) transfer requests for this unit/branch
-    active_tr_rows = (
-        supabase.table("transfer_requests")
-        .select("id, status, kits_requested, tests_requested, months_requested, created_at, items(name, unit_name, sub_unit_name), batches(lot_number, expiry_date, tests_per_kit, manufacturer_name, device_code)")
-        .eq("to_location_id", sel_loc_id_a)
-        .in_("status", ["pending_gm", "approved_ready_to_issue"])
-        .order("id", desc=True)
-        .execute()
-        .data
-        or []
-    )
+    visible_auto_lines = [ln for ln in auto_lines if ln.get("_visible", True)]
 
-    if active_tr_rows:
-        import base64
-        statuses_present = {str(r.get("status") or "") for r in active_tr_rows}
-        if "approved_ready_to_issue" in statuses_present and "pending_gm" in statuses_present:
-            status_msg_ar = "حالياً يوجد أذونات تحت موافقة المدير العام وأذونات لم تُصرف من المخزن الرئيسي بعد."
-        elif "approved_ready_to_issue" in statuses_present:
-            status_msg_ar = "حالياً لم تُصرف من المخزن الرئيسي (معتمدة وبانتظار الصرف)."
-        else:
-            status_msg_ar = "حالياً تحت موافقة المدير العام."
+    if not auto_lines:
+        st.success(f"✅ رصيد فرع (**{sel_loc_name_a}**) مكتمل ولا يحتاج لأي أصناف إضافية لمدة {months_auto} شهر.")
+    else:
+        # Compute per-item totals (all parameters combined after issue)
+        item_req_sum = {}
+        for ln_t in visible_auto_lines:
+            iid_t = int(ln_t["item_id"])
+            item_req_sum[iid_t] = item_req_sum.get(iid_t, 0.0) + float(ln_t.get("tests_requested") or 0.0)
 
-        # Build PDF bytes from saved batch if available, otherwise from active_tr_rows
-        batches_map = _read_auto_pdf_batches()
-        loc_batches = batches_map.get(str(sel_loc_id_a)) or []
-        active_req_ids = {int(r["id"]) for r in active_tr_rows if r.get("id") is not None}
+        hdr_w = [0.35, 1.0, 1.08, 0.58, 0.82, 0.85, 0.68, 0.78, 0.78, 1.08, 0.82, 0.92, 0.85, 0.65]
+        hdr_titles = [
+            "م", "اسم الصنف", "الجهاز / الشركة المصنعة", "النسبة %",
+            "الكمية بالوحدة", "الكمية المطلوبة", "سعة العلبة",
+            "رقم التشغيلة", "تاريخ الصلاحية",
+            "رصيد المخزن الفرعي", "مدة التغطية",
+            "الكمية بعد الصرف", "مدة التغطية بعد الصرف",
+            "تحديث"
+        ]
+        hc = st.columns(hdr_w)
+        for i_h, h_t in enumerate(hdr_titles):
+            with hc[i_h]:
+                st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
 
-        matched_entry = None
-        for ent in loc_batches:
-            ent_ids = {int(x) for x in (ent.get("request_ids") or [])}
-            if ent_ids & active_req_ids:
-                matched_entry = ent
-                break
+        seen_item_totals = set()
+        total_lines_cnt = len(visible_auto_lines)
+        for idx_l, ln in enumerate(visible_auto_lines, start=1):
+            iid_cur = int(ln["item_id"])
+            is_first_of_item = (iid_cur not in seen_item_totals)
+            seen_item_totals.add(iid_cur)
 
-        if matched_entry and matched_entry.get("pdf_b64"):
-            pdf_bytes_show = base64.b64decode(matched_entry["pdf_b64"])
-            pdf_name_show = matched_entry.get("file_name") or f"auto_transfer_{sel_loc_name_a}_{date.today()}.pdf"
-        else:
-            fb_rows = []
-            for r_act in active_tr_rows:
-                it_o = r_act.get("items") or {}
-                b_o = r_act.get("batches") or {}
-                m_n = str(b_o.get("manufacturer_name") or "").strip()
-                d_c = str(b_o.get("device_code") or "").strip()
-                dev_lbl = f"{m_n} / {d_c}" if (m_n and d_c) else (m_n or d_c or "-")
-                u_n = str(it_o.get("unit_name") or "علبة")
-                su_n = "اختبار" if str(it_o.get("sub_unit_name") or "") == "تست" else str(it_o.get("sub_unit_name") or "اختبار")
-                maj_t, min_t, _, _ = fmt_major_minor_units(
-                    r_act.get("kits_requested"), r_act.get("tests_requested"), u_n, su_n, b_o.get("tests_per_kit")
-                )
-                fb_rows.append({
-                    "اسم الصنف": str(it_o.get("name") or "-"),
-                    "الجهاز / الماركة": dev_lbl,
-                    "الكمية المطلوبة بالعلبة": maj_t,
-                    "الكمية المطلوبة بالوحدة": min_t,
-                })
-            fb_rows.sort(key=lambda x: (_alpha_key(x.get("اسم الصنف", "")), _alpha_key(x.get("الجهاز / الماركة", ""))))
-            pdf_bytes_show = generate_auto_transfer_pdf(pd.DataFrame(fb_rows), sel_loc_name_a, next_m_label)
-            pdf_name_show = f"auto_transfer_{sel_loc_name_a}_{next_m_label}_{date.today()}.pdf"
+            next_same_item = (idx_l < total_lines_cnt and int(visible_auto_lines[idx_l]["item_id"]) == iid_cur)
+            if is_first_of_item:
+                tot_after_all = float(ln.get("_cur_sub_item_total") or 0.0) + float(item_req_sum.get(iid_cur, 0.0))
+                tot_after_lbl = f"{fmt_num_exact(tot_after_all)} {ln['sub_unit_name']}"
+                tot_cov_lbl = format_coverage_months_only(tot_after_all, float(ln.get("_m_rate") or 0.0)) if float(ln.get("_m_rate") or 0.0) > 0 else "غير محدد"
+            else:
+                tot_after_lbl = "&nbsp;"
+                tot_cov_lbl = "&nbsp;"
+
+            m_b_top = "border-top:none; border-top-left-radius:0; border-top-right-radius:0;" if not is_first_of_item else ""
+            m_b_bot = "border-bottom:none; border-bottom-left-radius:0; border-bottom-right-radius:0; margin-bottom:-6px; padding-bottom:16px;" if next_same_item else ""
+            merge_cell_style = f"background:#f0fdf4; {m_b_top} {m_b_bot}"
+
+            rc = st.columns(hdr_w)
+            with rc[0]:
+                st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{idx_l}</div>", unsafe_allow_html=True)
+            with rc[1]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{ln['item_name']}</div>", unsafe_allow_html=True)
+            with rc[2]:
+                st.markdown(f"<div class='tbl-row-cell'>{ln['device_brand']}</div>", unsafe_allow_html=True)
+            with rc[3]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{ln['pct_lbl']}</div>", unsafe_allow_html=True)
+            with rc[4]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{ln['qty_unit_lbl']}</div>", unsafe_allow_html=True)
+            with rc[5]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{ln['qty_box_lbl']}</div>", unsafe_allow_html=True)
+            with rc[6]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{ln['tpk']} {ln['sub_unit_name']}</div>", unsafe_allow_html=True)
+            with rc[7]:
+                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['lot_number']}</div>", unsafe_allow_html=True)
+            with rc[8]:
+                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['expiry_date']}</div>", unsafe_allow_html=True)
+            with rc[9]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0f172a; font-weight:800;'>{ln['sub_stock_lbl']}</div>", unsafe_allow_html=True)
+            with rc[10]:
+                st.markdown(f"<div class='tbl-row-cell' style='color:#0369a1; font-weight:800;'>{ln['sub_cov_txt']}</div>", unsafe_allow_html=True)
+            with rc[11]:
+                st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#166534; font-weight:900;'>{tot_after_lbl}</div>", unsafe_allow_html=True)
+            with rc[12]:
+                st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#16a34a; font-weight:900;'>{tot_cov_lbl}</div>", unsafe_allow_html=True)
+            with rc[13]:
+                if st.button("تحديث", key=f"auto_upd_btn_{idx_l}_{ln['_line_key']}", use_container_width=True):
+                    st.session_state["auto_tr_active_edit_key"] = ln["_line_key"]
+                    if hasattr(st, "dialog"):
+                        open_auto_update_dialog(ln)
+
+        if not hasattr(st, "dialog") and st.session_state.get("auto_tr_active_edit_key"):
+            t_k = st.session_state["auto_tr_active_edit_key"]
+            t_obj = next((x for x in auto_lines if x["_line_key"] == t_k), None)
+            if t_obj:
+                with st.container(border=True):
+                    _render_auto_update_form(t_obj)
+
+        hidden_cnt_a = len(auto_lines) - len(visible_auto_lines)
+        if hidden_cnt_a > 0:
+            st.caption(f"ℹ️ يوجد **{hidden_cnt_a}** بند مخفي مؤقتاً في هذا الفرع.")
 
         st.markdown("<br>", unsafe_allow_html=True)
-        with st.container(border=True):
-            st.markdown(
-                f"""
-                <div style="display:flex; align-items:center; justify-content:center; gap:14px; padding:12px 16px; direction:rtl;">
-                    <span style="background:#fef9c3; color:#854d0e; border:1.5px solid #facc15; border-radius:10px; padding:8px 16px; font-weight:900; font-size:15px;">
-                        ⏳ {status_msg_ar}
-                    </span>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-            _, dl_only_col, _ = st.columns([1.6, 1.3, 1.6], gap="small")
-            with dl_only_col:
-                st.download_button(
-                    "📄 عرض / تحميل PDF الطلبية",
-                    data=pdf_bytes_show,
-                    file_name=pdf_name_show,
-                    mime="application/pdf",
-                    type="primary",
-                    use_container_width=True,
-                    key=f"auto_tr_locked_pdf_{sel_loc_id_a}"
-                )
-    else:
-        months_auto = st.slider("📅 اختر عدد شهور الطلبية:", min_value=1, max_value=6, value=1, key="auto_tr_months_slider")
-
-        if "auto_tr_overrides" not in st.session_state:
-            st.session_state["auto_tr_overrides"] = {}
-        loc_ov_key = str(sel_loc_id_a)
-        loc_overrides = st.session_state["auto_tr_overrides"].setdefault(loc_ov_key, {})
-
-        branch_pct_map_a = get_branch_pct_settings()
-        branch_uses_pct_a = branch_pct_map_a.get(str(sel_loc_id_a), True)
-
-        # Current sub-location stock grouped by item_id AND per parameter (item_id, manufacturer_name, device_code)
-        sub_inv_a = supabase.table("inventory").select("tests_available, batches(item_id, manufacturer_name, device_code)").eq("location_id", sel_loc_id_a).gt("tests_available", 0).execute().data or []
-        sub_stock_by_item = {}
-        sub_stock_by_param = {}
-        for r_s in sub_inv_a:
-            b_s = r_s.get("batches") or {}
-            if b_s.get("item_id") is not None:
-                iid_s = int(b_s["item_id"])
-                t_av = float(r_s.get("tests_available") or 0.0)
-                m_s = str(b_s.get("manufacturer_name") or "").strip()
-                d_s = str(b_s.get("device_code") or "").strip()
-                sub_stock_by_item[iid_s] = sub_stock_by_item.get(iid_s, 0.0) + t_av
-                pk = (iid_s, m_s, d_s)
-                sub_stock_by_param[pk] = sub_stock_by_param.get(pk, 0.0) + t_av
-
-        # Main warehouse stock (location_id = 1) grouped by item_id, sorted FEFO
-        main_inv_a = (
-            supabase.table("inventory")
-            .select("*, batches!inner(*, suppliers(id, name))")
-            .eq("location_id", 1)
-            .gt("tests_available", 0)
-            .execute()
-            .data
-            or []
-        )
-        main_batches_by_item = {}
-        main_stock_total_by_item = {}
-        for r_m in main_inv_a:
-            b_m = r_m.get("batches") or {}
-            if b_m.get("item_id") is not None:
-                iid_m = int(b_m["item_id"])
-                main_batches_by_item.setdefault(iid_m, []).append(r_m)
-                main_stock_total_by_item[iid_m] = main_stock_total_by_item.get(iid_m, 0.0) + float(r_m.get("tests_available") or 0.0)
-        for iid_k in main_batches_by_item:
-            main_batches_by_item[iid_k].sort(key=lambda x: str((x.get("batches") or {}).get("expiry_date") or "9999-12-31"))
-
-        # Linked items for this branch
-        loc_rates_a = rates_df_a[rates_df_a["location_id"] == sel_loc_id_a] if not rates_df_a.empty else pd.DataFrame()
-        rate_by_item_a = {}
-        if not loc_rates_a.empty:
-            for _, rr in loc_rates_a.iterrows():
-                rate_by_item_a[int(rr["item_id"])] = float(rr.get("monthly_tests_rate") or 0.0)
-
-        def _render_auto_update_form(line_item):
-            lk = line_item["_line_key"]
-            ov_cur = loc_overrides.get(lk, {})
-            st.markdown(
-                f"**الصنف:** {line_item['item_name']} &nbsp;|&nbsp; **الجهاز/الماركة:** {line_item['device_brand']} &nbsp;|&nbsp; **التشغيلة:** `{line_item['lot_number']}`"
-            )
-            new_vis = st.checkbox("إظهار في الطلبية", value=bool(ov_cur.get("visible", True)), key=f"auto_ov_vis_{lk}")
-            default_pct_val = float(ov_cur.get("pct", line_item.get("_pct_num", 100.0)))
-            new_pct = st.number_input(
-                "تعديل النسبة % (لهذه الطلبية فقط)",
-                min_value=0.0,
-                max_value=100.0,
-                value=default_pct_val,
-                step=5.0,
-                key=f"auto_ov_pct_{lk}"
-            )
-            gc1, gc2 = st.columns(2, gap="small")
-            with gc1:
-                cnt_major = st.number_input(
-                    f"جرد المخزن الفرعي — وحدة كبرى ({line_item['unit_name']})",
-                    min_value=0.0,
-                    value=float(ov_cur.get("count_major", 0.0)),
-                    step=0.25,
-                    format="%.2f",
-                    key=f"auto_ov_maj_{lk}"
-                )
-            with gc2:
-                cnt_minor = st.number_input(
-                    f"جرد المخزن الفرعي — وحدة صغرى ({line_item['sub_unit_name']})",
-                    min_value=0.0,
-                    value=float(ov_cur.get("count_minor", 0.0)),
-                    step=1.0,
-                    format="%.0f",
-                    key=f"auto_ov_min_{lk}"
-                )
-            uc1, uc2 = st.columns(2, gap="small")
-            with uc1:
-                if st.button("💾 حفظ التحديث المؤقت", type="primary", use_container_width=True, key=f"auto_ov_save_{lk}"):
-                    loc_overrides[lk] = {
-                        "visible": bool(new_vis),
-                        "pct": float(new_pct),
-                        "count_major": float(cnt_major),
-                        "count_minor": float(cnt_minor)
-                    }
-                    st.session_state.pop("auto_tr_active_edit_key", None)
-                    st.rerun()
-            with uc2:
-                if st.button("إلغاء", use_container_width=True, key=f"auto_ov_cancel_{lk}"):
-                    st.session_state.pop("auto_tr_active_edit_key", None)
-                    st.rerun()
-
-        if hasattr(st, "dialog"):
-            @st.dialog("✏️ تحديث / جرد مؤقت للفرع")
-            def open_auto_update_dialog(line_item):
-                _render_auto_update_form(line_item)
-
-        auto_lines = []
-        for _, it_row in items_df_a.iterrows():
-            iid = int(it_row["id"])
-            m_rate = rate_by_item_a.get(iid, 0.0)
-            if m_rate <= 0:
-                continue
-            needed_total = m_rate * float(months_auto)
-            cur_sub_stock = float(sub_stock_by_item.get(iid, 0.0))
-            net_deficit = max(0.0, needed_total - cur_sub_stock)
-            if net_deficit <= 0:
-                continue
-
-            item_name = str(it_row["name"])
-            unit_name = str(it_row.get("unit_name") or "علبة")
-            sub_u = "اختبار" if str(it_row.get("sub_unit_name") or "") == "تست" else str(it_row.get("sub_unit_name") or "اختبار")
-            raw_dm = str(it_row.get("dispensing_mode") or "whole_unit").strip()
-            is_splittable = (raw_dm == "splittable")
-
-            m_batches = main_batches_by_item.get(iid, [])
-            if not m_batches:
-                continue
-
-            it_allocs = alloc_df_a[alloc_df_a["item_id"] == iid] if not alloc_df_a.empty else pd.DataFrame()
-            splits = []
-            if branch_uses_pct_a and not it_allocs.empty:
-                for _, al_r in it_allocs.iterrows():
-                    pct_v = float(al_r.get("order_percentage") or 0.0)
-                    if pct_v <= 0:
-                        continue
-                    m_n = str(al_r.get("manufacturer_name") or "").strip()
-                    d_c = str(al_r.get("device_code") or "").strip()
-                    dev_lbl = f"{m_n} / {d_c}" if (m_n and d_c) else (m_n or d_c or "-")
-                    sup_id_al = int(al_r["supplier_id"]) if pd.notna(al_r.get("supplier_id")) else None
-                    splits.append({
-                        "pct": pct_v,
-                        "dev_brand": dev_lbl,
-                        "manuf": m_n,
-                        "dev_code": d_c,
-                        "supplier_id": sup_id_al
-                    })
-            if not splits:
-                b0 = (m_batches[0].get("batches") or {})
-                m_n0 = str(b0.get("manufacturer_name") or "").strip()
-                d_c0 = str(b0.get("device_code") or "").strip()
-                dev_lbl0 = f"{m_n0} / {d_c0}" if (m_n0 and d_c0) else (m_n0 or d_c0 or "-")
-                splits = [{
-                    "pct": 100.0,
-                    "dev_brand": dev_lbl0,
-                    "manuf": m_n0,
-                    "dev_code": d_c0,
-                    "supplier_id": b0.get("supplier_id")
-                }]
-
-            for sp_idx, sp in enumerate(splits):
-                line_key = f"{iid}_{sp_idx}_{sp['pct']}"
-                ov_cur = loc_overrides.get(line_key, {})
-                eff_pct = float(ov_cur.get("pct", sp["pct"]))
-                share_tests = net_deficit * (eff_pct / 100.0)
-                is_vis = bool(ov_cur.get("visible", True))
-                cnt_maj = float(ov_cur.get("count_major", 0.0))
-                cnt_min = float(ov_cur.get("count_minor", 0.0))
-
-                cand_batches = m_batches
-                if sp["manuf"]:
-                    by_m = [x for x in cand_batches if str((x.get("batches") or {}).get("manufacturer_name") or "").strip() == sp["manuf"]]
-                    if by_m:
-                        cand_batches = by_m
-                if sp["dev_code"]:
-                    by_d = [x for x in cand_batches if str((x.get("batches") or {}).get("device_code") or "").strip() == sp["dev_code"]]
-                    if by_d:
-                        cand_batches = by_d
-
-                ref_tpk = float((cand_batches[0].get("batches") or {}).get("tests_per_kit") or 1.0)
-                if ref_tpk <= 0:
-                    ref_tpk = 1.0
-
-                temp_deduct_tests = (cnt_maj * ref_tpk) + cnt_min
-                adj_tests = max(0.0, share_tests - temp_deduct_tests)
-                if adj_tests <= 0:
-                    continue
-
-                rem_need = adj_tests
-                for b_inv in cand_batches:
-                    if rem_need <= 0:
-                        break
-                    b_obj = b_inv.get("batches") or {}
-                    avail_t = float(b_inv.get("tests_available") or 0.0)
-                    if avail_t <= 0:
-                        continue
-                    tpk_b = float(b_obj.get("tests_per_kit") or ref_tpk or 1.0)
-                    if tpk_b <= 0:
-                        tpk_b = 1.0
-
-                    take_t = min(rem_need, avail_t)
-                    rem_need -= take_t
-
-                    has_frac_from_count = (cnt_maj > 0 or cnt_min > 0) and ((take_t % tpk_b) > 1e-6)
-                    eff_take_t = float(take_t)
-                    if is_splittable:
-                        boxes_whole = int(take_t // tpk_b)
-                        rem_units = int(round(take_t - (boxes_whole * tpk_b)))
-                        qty_box_lbl = f"{boxes_whole} {unit_name}" if boxes_whole > 0 else "-"
-                        qty_unit_lbl = f"{rem_units} {sub_u}" if rem_units > 0 else "-"
-                    else:
-                        if has_frac_from_count:
-                            qty_box_lbl = "-"
-                            qty_unit_lbl = f"{int(round(take_t))} {sub_u}"
-                        else:
-                            boxes_ceil = int(math.ceil(take_t / tpk_b - 1e-9))
-                            qty_box_lbl = f"{boxes_ceil} {unit_name}"
-                            qty_unit_lbl = "-"
-                            eff_take_t = float(boxes_ceil * tpk_b)
-
-                    sup_id_eff = sp["supplier_id"] if sp["supplier_id"] is not None else b_obj.get("supplier_id")
-                    p_manuf_k = str(sp["manuf"] or "").strip()
-                    p_dev_k = str(sp["dev_code"] or "").strip()
-                    param_sub_t = float(sub_stock_by_param.get((iid, p_manuf_k, p_dev_k), 0.0))
-                    if param_sub_t <= 0 and not p_manuf_k and not p_dev_k:
-                        param_sub_t = float(cur_sub_stock)
-                    param_sub_k = (param_sub_t / tpk_b) if tpk_b > 0 else 0.0
-                    sub_stock_lbl = f"{fmt_num_exact(param_sub_t)} {sub_u} ({fmt_num_exact(round(param_sub_k, 1))} {unit_name})"
-                    eff_param_rate = (m_rate * (eff_pct / 100.0)) if (m_rate > 0 and eff_pct > 0) else m_rate
-                    sub_cov_txt = format_coverage_months_only(param_sub_t, eff_param_rate) if eff_param_rate > 0 else "غير محدد"
-
-                    auto_lines.append({
-                        "_line_key": line_key,
-                        "_visible": is_vis,
-                        "_pct_num": eff_pct,
-                        "item_id": iid,
-                        "item_name": item_name,
-                        "unit_name": unit_name,
-                        "sub_unit_name": sub_u,
-                        "device_brand": sp["dev_brand"],
-                        "pct_lbl": f"{eff_pct:g}%",
-                        "tpk": int(round(tpk_b)),
-                        "qty_unit_lbl": qty_unit_lbl,
-                        "qty_box_lbl": qty_box_lbl,
-                        "sub_stock_lbl": sub_stock_lbl,
-                        "sub_cov_txt": sub_cov_txt,
-                        "_m_rate": m_rate,
-                        "_cur_sub_item_total": float(cur_sub_stock),
-                        "lot_number": str(b_obj.get("lot_number") or "-"),
-                        "expiry_date": str(b_obj.get("expiry_date") or "-"),
-                        "batch_id": int(b_obj["id"]),
-                        "supplier_id": int(sup_id_eff) if sup_id_eff is not None else None,
-                        "kits_requested": round(eff_take_t / tpk_b, 4),
-                        "tests_requested": float(eff_take_t),
-                    })
-
-        auto_lines.sort(
-            key=lambda ln: (
-                _alpha_key(ln.get("item_name", "")),
-                _alpha_key(ln.get("device_brand", "")),
-                _alpha_key(ln.get("lot_number", "")),
-            )
-        )
-        visible_auto_lines = [ln for ln in auto_lines if ln.get("_visible", True)]
-
-        if not auto_lines:
-            st.success(f"✅ رصيد فرع (**{sel_loc_name_a}**) مكتمل ولا يحتاج لأي أصناف إضافية لمدة {months_auto} شهر.")
-        else:
-            item_req_sum = {}
-            for ln_t in visible_auto_lines:
-                iid_t = int(ln_t["item_id"])
-                item_req_sum[iid_t] = item_req_sum.get(iid_t, 0.0) + float(ln_t.get("tests_requested") or 0.0)
-
-            hdr_w = [0.35, 1.0, 1.08, 0.58, 0.82, 0.85, 0.68, 0.78, 0.78, 1.08, 0.82, 0.92, 0.85, 0.65]
-            hdr_titles = [
-                "م", "اسم الصنف", "الجهاز / الشركة المصنعة", "النسبة %",
-                "الكمية بالوحدة", "الكمية المطلوبة", "سعة العلبة",
-                "رقم التشغيلة", "تاريخ الصلاحية",
-                "رصيد المخزن الفرعي", "مدة التغطية",
-                "الكمية بعد الصرف", "مدة التغطية بعد الصرف",
-                "تحديث"
-            ]
-            hc = st.columns(hdr_w)
-            for i_h, h_t in enumerate(hdr_titles):
-                with hc[i_h]:
-                    st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
-
-            seen_item_totals = set()
-            total_lines_cnt = len(visible_auto_lines)
-            for idx_l, ln in enumerate(visible_auto_lines, start=1):
-                iid_cur = int(ln["item_id"])
-                is_first_of_item = (iid_cur not in seen_item_totals)
-                seen_item_totals.add(iid_cur)
-
-                next_same_item = (idx_l < total_lines_cnt and int(visible_auto_lines[idx_l]["item_id"]) == iid_cur)
-                if is_first_of_item:
-                    tot_after_all = float(ln.get("_cur_sub_item_total") or 0.0) + float(item_req_sum.get(iid_cur, 0.0))
-                    tot_after_lbl = f"{fmt_num_exact(tot_after_all)} {ln['sub_unit_name']}"
-                    tot_cov_lbl = format_coverage_months_only(tot_after_all, float(ln.get("_m_rate") or 0.0)) if float(ln.get("_m_rate") or 0.0) > 0 else "غير محدد"
+        act_c1, act_c2, act_c3 = st.columns([1.6, 1.2, 1.6], gap="small")
+        with act_c2:
+            if st.button("🚀 إرسال الطلبية للموافقة", type="primary", use_container_width=True, key="auto_send_approve_btn"):
+                if not visible_auto_lines:
+                    st.error("❌ لا توجد بنود ظاهرة لإرسالها.")
                 else:
-                    tot_after_lbl = "&nbsp;"
-                    tot_cov_lbl = "&nbsp;"
+                    batch_ref_a = datetime.now().strftime("AUTO-%Y%m%d-%H%M%S")
+                    pdf_rows = []
+                    for ln in visible_auto_lines:
+                        def _safe_num_a(v):
+                            fv = float(v)
+                            return int(round(fv)) if abs(fv - round(fv)) < 1e-9 else fv
 
-                m_b_top = "border-top:none; border-top-left-radius:0; border-top-right-radius:0;" if not is_first_of_item else ""
-                m_b_bot = "border-bottom:none; border-bottom-left-radius:0; border-bottom-right-radius:0; margin-bottom:-6px; padding-bottom:16px;" if next_same_item else ""
-                merge_cell_style = f"background:#f0fdf4; {m_b_top} {m_b_bot}"
+                        supabase.table("transfer_requests").insert({
+                            "from_location_id": 1,
+                            "to_location_id": sel_loc_id_a,
+                            "item_id": int(ln["item_id"]),
+                            "supplier_id": ln["supplier_id"],
+                            "batch_id": int(ln["batch_id"]),
+                            "months_requested": float(months_auto),
+                            "kits_requested": _safe_num_a(ln["kits_requested"]),
+                            "tests_requested": _safe_num_a(ln["tests_requested"]),
+                            "status": "pending_gm",
+                            "requested_by": user["id"]
+                        }).execute()
 
-                rc = st.columns(hdr_w)
-                with rc[0]:
-                    st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{idx_l}</div>", unsafe_allow_html=True)
-                with rc[1]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{ln['item_name']}</div>", unsafe_allow_html=True)
-                with rc[2]:
-                    st.markdown(f"<div class='tbl-row-cell'>{ln['device_brand']}</div>", unsafe_allow_html=True)
-                with rc[3]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{ln['pct_lbl']}</div>", unsafe_allow_html=True)
-                with rc[4]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{ln['qty_unit_lbl']}</div>", unsafe_allow_html=True)
-                with rc[5]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{ln['qty_box_lbl']}</div>", unsafe_allow_html=True)
-                with rc[6]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{ln['tpk']} {ln['sub_unit_name']}</div>", unsafe_allow_html=True)
-                with rc[7]:
-                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['lot_number']}</div>", unsafe_allow_html=True)
-                with rc[8]:
-                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['expiry_date']}</div>", unsafe_allow_html=True)
-                with rc[9]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0f172a; font-weight:800;'>{ln['sub_stock_lbl']}</div>", unsafe_allow_html=True)
-                with rc[10]:
-                    st.markdown(f"<div class='tbl-row-cell' style='color:#0369a1; font-weight:800;'>{ln['sub_cov_txt']}</div>", unsafe_allow_html=True)
-                with rc[11]:
-                    st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#166534; font-weight:900;'>{tot_after_lbl}</div>", unsafe_allow_html=True)
-                with rc[12]:
-                    st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#16a34a; font-weight:900;'>{tot_cov_lbl}</div>", unsafe_allow_html=True)
-                with rc[13]:
-                    if st.button("تحديث", key=f"auto_upd_btn_{idx_l}_{ln['_line_key']}", use_container_width=True):
-                        st.session_state["auto_tr_active_edit_key"] = ln["_line_key"]
-                        if hasattr(st, "dialog"):
-                            open_auto_update_dialog(ln)
-
-            if not hasattr(st, "dialog") and st.session_state.get("auto_tr_active_edit_key"):
-                t_k = st.session_state["auto_tr_active_edit_key"]
-                t_obj = next((x for x in auto_lines if x["_line_key"] == t_k), None)
-                if t_obj:
-                    with st.container(border=True):
-                        _render_auto_update_form(t_obj)
-
-            hidden_cnt_a = len(auto_lines) - len(visible_auto_lines)
-            if hidden_cnt_a > 0:
-                st.caption(f"ℹ️ يوجد **{hidden_cnt_a}** بند مخفي مؤقتاً في هذا الفرع.")
-
-            st.markdown("<br>", unsafe_allow_html=True)
-            act_c1, act_c2, act_c3 = st.columns([1.6, 1.2, 1.6], gap="small")
-            with act_c2:
-                if st.button("🚀 إرسال الطلبية للموافقة", type="primary", use_container_width=True, key="auto_send_approve_btn"):
-                    if not visible_auto_lines:
-                        st.error("❌ لا توجد بنود ظاهرة لإرسالها.")
-                    else:
-                        batch_ref_a = datetime.now().strftime("AUTO-%Y%m%d-%H%M%S")
-                        pdf_rows = []
-                        inserted_req_ids = []
-                        for ln in visible_auto_lines:
-                            def _safe_num_a(v):
-                                fv = float(v)
-                                return int(round(fv)) if abs(fv - round(fv)) < 1e-9 else fv
-
-                            ins_r = supabase.table("transfer_requests").insert({
-                                "from_location_id": 1,
-                                "to_location_id": sel_loc_id_a,
-                                "item_id": int(ln["item_id"]),
-                                "supplier_id": ln["supplier_id"],
-                                "batch_id": int(ln["batch_id"]),
-                                "months_requested": float(months_auto),
-                                "kits_requested": _safe_num_a(ln["kits_requested"]),
-                                "tests_requested": _safe_num_a(ln["tests_requested"]),
-                                "status": "pending_gm",
-                                "requested_by": user["id"]
-                            }).execute()
-                            if ins_r.data:
-                                inserted_req_ids.append(int(ins_r.data[0]["id"]))
-
-                            log_user_action(
-                                user,
-                                "إرسال طلب صرف أوتوميشن",
-                                "إذن الصرف أوتوميشن",
-                                f"[{batch_ref_a}] طلب صرف {ln['kits_requested']} {ln['unit_name']} ({ln['tests_requested']} {ln['sub_unit_name']}) من صنف ({ln['item_name']}) تشغيلة ({ln['lot_number']})",
-                                sel_loc_name_a
-                            )
-                            pdf_rows.append({
-                                "اسم الصنف": ln["item_name"],
-                                "الجهاز / الماركة": ln["device_brand"],
-                                "الكمية المطلوبة بالعلبة": ln["qty_box_lbl"],
-                                "الكمية المطلوبة بالوحدة": ln["qty_unit_lbl"],
-                            })
-
-                        pdf_rows.sort(
-                            key=lambda r: (
-                                _alpha_key(r.get("اسم الصنف", "")),
-                                _alpha_key(r.get("الجهاز / الماركة", "")),
-                            )
+                        log_user_action(
+                            user,
+                            "إرسال طلب صرف أوتوميشن",
+                            "إذن الصرف أوتوميشن",
+                            f"[{batch_ref_a}] طلب صرف {ln['kits_requested']} {ln['unit_name']} ({ln['tests_requested']} {ln['sub_unit_name']}) من صنف ({ln['item_name']}) تشغيلة ({ln['lot_number']})",
+                            sel_loc_name_a
                         )
-                        _record_auto_pdf_batch(sel_loc_id_a, sel_loc_name_a, next_m_label, inserted_req_ids, pdf_rows)
-                        st.session_state["auto_tr_overrides"][loc_ov_key] = {}
-                        st.success(f"🎉 تم إرسال الطلبية ({len(visible_auto_lines)} بند) للموافقة!")
-                        st.rerun()
+                        pdf_rows.append({
+                            "اسم الصنف": ln["item_name"],
+                            "الجهاز / الماركة": ln["device_brand"],
+                            "الكمية المطلوبة بالعلبة": ln["qty_box_lbl"],
+                            "الكمية المطلوبة بالوحدة": ln["qty_unit_lbl"],
+                        })
+
+                    pdf_rows.sort(
+                        key=lambda r: (
+                            _alpha_key(r.get("اسم الصنف", "")),
+                            _alpha_key(r.get("الجهاز / الماركة", "")),
+                        )
+                    )
+                    pdf_bytes_a = generate_auto_transfer_pdf(pd.DataFrame(pdf_rows), sel_loc_name_a, next_m_label)
+                    st.session_state["auto_tr_last_pdf"] = pdf_bytes_a
+                    st.session_state["auto_tr_last_pdf_name"] = f"auto_transfer_{sel_loc_name_a}_{next_m_label}_{date.today()}.pdf"
+                    st.session_state["auto_tr_overrides"][loc_ov_key] = {}
+                    st.success(f"🎉 تم إرسال الطلبية ({len(visible_auto_lines)} بند) للموافقة وتوليد الـ PDF!")
+                    st.rerun()
+
+        if st.session_state.get("auto_tr_last_pdf"):
+            _, dl_mid, _ = st.columns([1.5, 1.4, 1.5], gap="small")
+            with dl_mid:
+                st.download_button(
+                    "📄 تحميل PDF الطلبية المرسلة",
+                    data=st.session_state["auto_tr_last_pdf"],
+                    file_name=st.session_state.get("auto_tr_last_pdf_name") or f"auto_transfer_{date.today()}.pdf",
+                    mime="application/pdf",
+                    type="secondary",
+                    use_container_width=True,
+                    key="auto_tr_dl_pdf_btn"
+                )
 
 # =========================================================================
 # 11. الموافقات (عرض الأصناف المطلوبة بوضوح وإمكانية الموافقة عليها)
