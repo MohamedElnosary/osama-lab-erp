@@ -6275,6 +6275,7 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                 rem_need -= take_t
 
                 has_frac_from_count = (cnt_maj > 0 or cnt_min > 0) and ((take_t % tpk_b) > 1e-6)
+                eff_take_t = float(take_t)
                 if is_splittable:
                     boxes_whole = int(take_t // tpk_b)
                     rem_units = int(round(take_t - (boxes_whole * tpk_b)))
@@ -6289,6 +6290,7 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                         boxes_ceil = int(math.ceil(take_t / tpk_b - 1e-9))
                         qty_box_lbl = f"{boxes_ceil} {unit_name}"
                         qty_unit_lbl = "-"
+                        eff_take_t = float(boxes_ceil * tpk_b)
 
                 sup_id_eff = sp["supplier_id"] if sp["supplier_id"] is not None else b_obj.get("supplier_id")
                 p_manuf_k = str(sp["manuf"] or "").strip()
@@ -6321,8 +6323,8 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
                     "expiry_date": str(b_obj.get("expiry_date") or "-"),
                     "batch_id": int(b_obj["id"]),
                     "supplier_id": int(sup_id_eff) if sup_id_eff is not None else None,
-                    "kits_requested": round(take_t / tpk_b, 4),
-                    "tests_requested": float(take_t),
+                    "kits_requested": round(eff_take_t / tpk_b, 4),
+                    "tests_requested": float(eff_take_t),
                 })
 
     visible_auto_lines = [ln for ln in auto_lines if ln.get("_visible", True)]
