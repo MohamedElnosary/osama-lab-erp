@@ -1905,7 +1905,6 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "↳ ⏳ تنبيهات تاريخ الصلاحية",
             "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
             "↳ 🛒 الطلبيات",
-            "↳ 📤 طلب من الشركات",
             "↳ 📥 إضافة فاتورة",
             "💳 فواتير الشركات",
             f"📦 صرف من المخزن الرئيسي{store_badge_txt}",
@@ -1921,7 +1920,6 @@ def get_default_pages_for_role(r_name: str, store_badge_txt: str = "", gm_badge_
             "↳ ⏳ تنبيهات تاريخ الصلاحية",
             "↳ 🔮 التنبؤ بكفاية المخزون الرئيسي",
             "↳ 🛒 الطلبيات",
-            "↳ 📤 طلب من الشركات",
             "↳ 📥 إضافة فاتورة",
             "💳 فواتير الشركات",
             "🧪 المخازن الفرعية",
@@ -2841,7 +2839,6 @@ if selected_page == "🏠 الصفحة الرئيسية":
                 ("↳ 📥 إضافة فاتورة", "add_inv", "📥", "إضافة فاتورة", "linear-gradient(135deg, #ffffff 0%, #fff1f2 100%)", "linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%)"),
                 ("💳 فواتير الشركات", "sup_inv", "💳", "فواتير الشركات", "linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)", "linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)"),
                 ("↳ 🛒 الطلبيات", "orders", "🛒", "الطلبيات", "linear-gradient(135deg, #ffffff 0%, #faf5ff 100%)", "linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%)"),
-                ("↳ 📤 طلب من الشركات", "sup_po", "📤", "طلب من الشركات", "linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)", "linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)"),
             ]
         ),
         (
@@ -4143,133 +4140,6 @@ elif selected_page == "↳ 🛒 الطلبيات":
                         st.session_state["ord_main_overrides"] = {}
                         st.session_state.pop("ord_active_edit_key", None)
                         st.rerun()
-
-elif selected_page == "↳ 📤 طلب من الشركات":
-    render_page_header("📤 طلب من الشركات")
-
-    items_df_po = get_df("items")
-    locs_df_po = get_df("locations")
-    rates_df_po = get_df("location_consumption_rates")
-    sups_df_po = get_df("suppliers")
-    alloc_df_po = get_df("item_manufacturer_allocations")
-
-    sub_locs_po = locs_df_po[locs_df_po["location_type"] != "main"] if not locs_df_po.empty else pd.DataFrame()
-    loc_opts_po = ["الكل (إجمالي المعمل)"] + (sub_locs_po["name"].tolist() if not sub_locs_po.empty else [])
-
-    with st.container(border=True):
-        p_c1, p_c2, p_c3 = st.columns(3, gap="small")
-        with p_c1:
-            sel_po_loc = st.selectbox("🏥 الوحدة أو الفرع:", loc_opts_po, key="spo_flt_loc")
-        with p_c2:
-            months_po = st.slider("📅 عدد الشهور المطلوب تغطيتها:", min_value=1, max_value=12, value=3, key="spo_months_sld")
-        with p_c3:
-            sup_opts_po = sups_df_po["name"].tolist() if not sups_df_po.empty else []
-            sel_po_sup = st.selectbox("🏢 اختر الشركة الموردة:", sup_opts_po if sup_opts_po else ["-"], key="spo_flt_sup")
-
-    if sel_po_loc == "الكل (إجمالي المعمل)":
-        inv_res_po = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", 1).execute()
-    else:
-        target_loc_id_po = int(sub_locs_po[sub_locs_po["name"] == sel_po_loc].iloc[0]["id"])
-        inv_res_po = supabase.table("inventory").select("tests_available, batches(item_id)").eq("location_id", target_loc_id_po).execute()
-
-    stock_by_item_po = {}
-    for r in (inv_res_po.data or []):
-        if r.get("batches"):
-            iid = r["batches"]["item_id"]
-            stock_by_item_po[iid] = stock_by_item_po.get(iid, 0) + float(r["tests_available"])
-
-    sup_name_map_po = {int(sr["id"]): str(sr["name"]) for _, sr in sups_df_po.iterrows()} if not sups_df_po.empty else {}
-
-    po_rows_all = []
-    for _, it in items_df_po.iterrows():
-        iid = int(it["id"])
-        if sel_po_loc == "الكل (إجمالي المعمل)":
-            rate = float(it["monthly_consumption_rate"] or 0)
-        else:
-            if not rates_df_po.empty:
-                match_r = rates_df_po[(rates_df_po["location_id"] == target_loc_id_po) & (rates_df_po["item_id"] == iid)]
-                rate = float(match_r.iloc[0]["monthly_tests_rate"]) if not match_r.empty else 0.0
-            else:
-                rate = 0.0
-        if rate > 0:
-            needed_total = rate * months_po
-            current_stock = stock_by_item_po.get(iid, 0)
-            deficit = max(0, needed_total - current_stock)
-            unit_label = "اختبار" if it["sub_unit_name"] == "تست" else it["sub_unit_name"]
-            if deficit > 0:
-                item_allocs = alloc_df_po[alloc_df_po["item_id"] == iid] if not alloc_df_po.empty else pd.DataFrame()
-                if not item_allocs.empty:
-                    for _, al in item_allocs.iterrows():
-                        pct_val = float(al.get("order_percentage") or 0)
-                        sup_n = sup_name_map_po.get(int(al["supplier_id"]), "-") if pd.notna(al.get("supplier_id")) else "-"
-                        if sup_n != sel_po_sup:
-                            continue
-                        share_qty = int(math.ceil(deficit * (pct_val / 100.0) - 1e-9))
-                        po_rows_all.append({
-                            "الصنف": str(it["name"]),
-                            "الشركة المصنعة": str(al.get("manufacturer_name") or "-"),
-                            "كود الجهاز": str(al.get("device_code") or "-"),
-                            "الكمية المطلوبة": float(share_qty),
-                            "الوحدة": str(unit_label)
-                        })
-
-    with st.container(border=True):
-        st.markdown("<h3 class='section-center-title'>🔎 معاينة البيانات التي ستظهر داخل الـ PDF قبل الإصدار</h3>", unsafe_allow_html=True)
-        st.markdown("""
-        <div style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:12px; padding:12px 16px; margin-bottom:12px; line-height:1.8;">
-            <b>معامل التحاليل الطبية وأبحاث الدم والغدد — أ.د/ أسامة عبدالمتعال منصور</b><br>
-            تسجيل ضريبي: <b>761004653</b> &nbsp;|&nbsp; تاريخ إصدارها: <b>2024/02/01</b> &nbsp;|&nbsp; كود النشاط: <b>8690</b><br>
-            العنوان: <b>78 ش طلعت حرب - إمبابة</b>
-        </div>
-        """, unsafe_allow_html=True)
-
-        if not po_rows_all:
-            st.info(f"ℹ️ لا توجد أصناف مطلوبة للشركة (**{sel_po_sup}**) للمدة المحددة ({months_po} شهور).")
-        else:
-            df_po_view = pd.DataFrame(po_rows_all)
-            styled_po_rows = []
-            for idx_p, r_p in enumerate(po_rows_all, start=1):
-                styled_po_rows.append([
-                    str(idx_p),
-                    (r_p["الصنف"], "color:#0e4d92; font-weight:800;"),
-                    r_p["الشركة المصنعة"],
-                    r_p["كود الجهاز"],
-                    (f"{r_p['الكمية المطلوبة']:,.0f}", "color:#dc2626; font-weight:800;"),
-                    (r_p["الوحدة"], "color:#0d9488; font-weight:800;"),
-                    ""
-                ])
-            render_styled_table(
-                ["م", "الصنف", "الشركة المصنعة", "كود الجهاز", "الكمية المطلوبة", "الوحدة", "ملاحظات / السعر (فارغ)"],
-                styled_po_rows
-            )
-
-            df_po_excel = build_supplier_po_excel_df(df_po_view, sel_po_sup, months_po)
-            po_pdf_bytes = generate_supplier_po_pdf(df_po_view, sel_po_sup, months_po, sel_po_loc)
-            po_csv_bytes = df_po_excel.to_csv(index=False).encode("utf-8-sig")
-            safe_sup_fn = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in sel_po_sup)
-
-            st.markdown("<br>", unsafe_allow_html=True)
-            pc_dl1, pc_dl2 = st.columns(2)
-            with pc_dl1:
-                st.download_button(
-                    f"📄 إصدار طلب شراء ({sel_po_sup}) - PDF",
-                    data=po_pdf_bytes,
-                    file_name=f"PO_{safe_sup_fn}_{months_po}M_{date.today()}.pdf",
-                    mime="application/pdf",
-                    type="secondary",
-                    key=f"spo_pdf_{safe_sup_fn}",
-                    use_container_width=True
-                )
-            with pc_dl2:
-                st.download_button(
-                    f"📥 إصدار طلب شراء ({sel_po_sup}) - Excel/CSV",
-                    data=po_csv_bytes,
-                    file_name=f"PO_{safe_sup_fn}_{months_po}M_{date.today()}.csv",
-                    mime="text/csv",
-                    type="primary",
-                    key=f"spo_csv_{safe_sup_fn}",
-                    use_container_width=True
-                )
 
 # =========================================================================
 # 7. شاشة: إضافة فاتورة (خط أسود بولد أصغر بـ 2pt + نسبة الضريبة بجانب الضريبة في نفس الصف)
