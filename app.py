@@ -6394,210 +6394,270 @@ elif selected_page == "⚡ إذن الصرف أوتوميشن":
             _alpha_key(ln.get("lot_number", "")),
         )
     )
-    visible_auto_lines = [ln for ln in auto_lines if ln.get("_visible", True)]
+    # قفل الشاشة للفرع/الوحدة إذا كان هناك طلبية مرسلة ولم تُصرف من المخزن الرئيسي بعد
+    active_tr_rows = (
+        supabase.table("transfer_requests")
+        .select("id, status, kits_requested, tests_requested, months_requested, created_at, items(name, unit_name, sub_unit_name), batches(lot_number, expiry_date, tests_per_kit, manufacturer_name, device_code)")
+        .eq("to_location_id", sel_loc_id_a)
+        .in_("status", ["pending_gm", "approved_ready_to_issue"])
+        .order("id", desc=True)
+        .execute()
+        .data
+        or []
+    )
 
-    if not auto_lines:
-        st.success(f"✅ رصيد فرع (**{sel_loc_name_a}**) مكتمل ولا يحتاج لأي أصناف إضافية لمدة {months_auto} شهر.")
-    else:
-        # Compute per-item totals (all parameters combined after issue)
-        item_req_sum = {}
-        for ln_t in visible_auto_lines:
-            iid_t = int(ln_t["item_id"])
-            item_req_sum[iid_t] = item_req_sum.get(iid_t, 0.0) + float(ln_t.get("tests_requested") or 0.0)
+    if active_tr_rows:
+        statuses_present = {str(r.get("status") or "") for r in active_tr_rows}
+        if "approved_ready_to_issue" in statuses_present and "pending_gm" in statuses_present:
+            status_msg_ar = "حالياً يوجد أذونات تحت موافقة المدير العام وأذونات لم تُصرف من المخزن الرئيسي بعد."
+        elif "approved_ready_to_issue" in statuses_present:
+            status_msg_ar = "تمت الموافقة على الطلبية وهي بانتظار الصرف من المخزن الرئيسي (مغلقة لحين الصرف)."
+        else:
+            status_msg_ar = "تم إرسال الطلبية وهي حالياً تحت موافقة المدير العام (مغلقة لحين الاعتماد/الصرف)."
 
-        hdr_w = [0.35, 1.0, 1.08, 0.58, 0.82, 0.85, 0.68, 0.78, 0.78, 1.08, 0.82, 0.92, 0.85, 0.65]
-        hdr_titles = [
-            "م", "اسم الصنف", "الجهاز / الشركة المصنعة", "النسبة %",
-            "الكمية بالوحدة", "الكمية المطلوبة", "سعة العلبة",
-            "رقم التشغيلة", "تاريخ الصلاحية",
-            "رصيد المخزن الفرعي", "مدة التغطية",
-            "الكمية بعد الصرف", "مدة التغطية بعد الصرف",
-            "تحديث"
-        ]
-        hc = st.columns(hdr_w)
-        for i_h, h_t in enumerate(hdr_titles):
-            with hc[i_h]:
-                st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
-
-        seen_item_totals = set()
-        total_lines_cnt = len(visible_auto_lines)
-        for idx_l, ln in enumerate(visible_auto_lines, start=1):
-            iid_cur = int(ln["item_id"])
-            is_first_of_item = (iid_cur not in seen_item_totals)
-            seen_item_totals.add(iid_cur)
-
-            next_same_item = (idx_l < total_lines_cnt and int(visible_auto_lines[idx_l]["item_id"]) == iid_cur)
-            if is_first_of_item:
-                tot_after_all = float(ln.get("_cur_sub_item_total") or 0.0) + float(item_req_sum.get(iid_cur, 0.0))
-                tot_after_lbl = f"{fmt_num_exact(tot_after_all)} {ln['sub_unit_name']}"
-                tot_cov_lbl = format_coverage_months_only(tot_after_all, float(ln.get("_m_rate") or 0.0)) if float(ln.get("_m_rate") or 0.0) > 0 else "غير محدد"
-            else:
-                tot_after_lbl = "&nbsp;"
-                tot_cov_lbl = "&nbsp;"
-
-            m_b_top = "border-top:none; border-top-left-radius:0; border-top-right-radius:0;" if not is_first_of_item else ""
-            m_b_bot = "border-bottom:none; border-bottom-left-radius:0; border-bottom-right-radius:0; margin-bottom:-6px; padding-bottom:16px;" if next_same_item else ""
-            merge_cell_style = f"background:#f0fdf4; {m_b_top} {m_b_bot}"
-
-            rc = st.columns(hdr_w)
-            with rc[0]:
-                st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{idx_l}</div>", unsafe_allow_html=True)
-            with rc[1]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{ln['item_name']}</div>", unsafe_allow_html=True)
-            with rc[2]:
-                st.markdown(f"<div class='tbl-row-cell'>{ln['device_brand']}</div>", unsafe_allow_html=True)
-            with rc[3]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{ln['pct_lbl']}</div>", unsafe_allow_html=True)
-            with rc[4]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{ln['qty_unit_lbl']}</div>", unsafe_allow_html=True)
-            with rc[5]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{ln['qty_box_lbl']}</div>", unsafe_allow_html=True)
-            with rc[6]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{ln['tpk']} {ln['sub_unit_name']}</div>", unsafe_allow_html=True)
-            with rc[7]:
-                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['lot_number']}</div>", unsafe_allow_html=True)
-            with rc[8]:
-                st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['expiry_date']}</div>", unsafe_allow_html=True)
-            with rc[9]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0f172a; font-weight:800;'>{ln['sub_stock_lbl']}</div>", unsafe_allow_html=True)
-            with rc[10]:
-                st.markdown(f"<div class='tbl-row-cell' style='color:#0369a1; font-weight:800;'>{ln['sub_cov_txt']}</div>", unsafe_allow_html=True)
-            with rc[11]:
-                st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#166534; font-weight:900;'>{tot_after_lbl}</div>", unsafe_allow_html=True)
-            with rc[12]:
-                st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#16a34a; font-weight:900;'>{tot_cov_lbl}</div>", unsafe_allow_html=True)
-            with rc[13]:
-                if st.button("تحديث", key=f"auto_upd_btn_{idx_l}_{ln['_line_key']}", use_container_width=True):
-                    st.session_state["auto_tr_active_edit_key"] = ln["_line_key"]
-                    if hasattr(st, "dialog"):
-                        open_auto_update_dialog(ln)
-
-        if not hasattr(st, "dialog") and st.session_state.get("auto_tr_active_edit_key"):
-            t_k = st.session_state["auto_tr_active_edit_key"]
-            t_obj = next((x for x in auto_lines if x["_line_key"] == t_k), None)
-            if t_obj:
-                with st.container(border=True):
-                    _render_auto_update_form(t_obj)
-
-        hidden_cnt_a = len(auto_lines) - len(visible_auto_lines)
-        if hidden_cnt_a > 0:
-            st.caption(f"ℹ️ يوجد **{hidden_cnt_a}** بند مخفي مؤقتاً في هذا الفرع.")
+        fb_rows = []
+        for r_act in active_tr_rows:
+            it_o = r_act.get("items") or {}
+            b_o = r_act.get("batches") or {}
+            m_n = str(b_o.get("manufacturer_name") or "").strip()
+            d_c = str(b_o.get("device_code") or "").strip()
+            dev_lbl = f"{m_n} / {d_c}" if (m_n and d_c) else (m_n or d_c or "-")
+            u_n = str(it_o.get("unit_name") or "علبة")
+            su_n = "اختبار" if str(it_o.get("sub_unit_name") or "") == "تست" else str(it_o.get("sub_unit_name") or "اختبار")
+            maj_t, min_t, _, _ = fmt_major_minor_units(
+                r_act.get("kits_requested"), r_act.get("tests_requested"), u_n, su_n, b_o.get("tests_per_kit")
+            )
+            fb_rows.append({
+                "اسم الصنف": str(it_o.get("name") or "-"),
+                "الجهاز / الماركة": dev_lbl,
+                "الكمية المطلوبة بالعلبة": maj_t,
+                "الكمية المطلوبة بالوحدة": min_t,
+                "مدة التغطية بعد الصرف": f"{float(r_act.get('months_requested') or months_auto):g} شهر",
+                "المتبقي": "-",
+            })
+        fb_rows.sort(key=lambda x: (_alpha_key(x.get("اسم الصنف", "")), _alpha_key(x.get("الجهاز / الماركة", ""))))
+        pdf_bytes_show = generate_auto_transfer_pdf(pd.DataFrame(fb_rows), sel_loc_name_a, next_m_label)
+        pdf_name_show = f"auto_transfer_{sel_loc_name_a}_{next_m_label}_{date.today()}.pdf"
 
         st.markdown("<br>", unsafe_allow_html=True)
-        act_c1, act_c2, act_c3 = st.columns([1.6, 1.2, 1.6], gap="small")
-        confirm_key_a = f"auto_tr_confirm_send_{sel_loc_id_a}"
-        with act_c2:
-            if st.button("🚀 إرسال الطلبية للموافقة", type="primary", use_container_width=True, key="auto_send_approve_btn"):
-                if not visible_auto_lines:
-                    st.error("❌ لا توجد بنود ظاهرة لإرسالها.")
-                else:
-                    st.session_state[confirm_key_a] = True
-                    st.rerun()
-
-        if st.session_state.get(confirm_key_a):
-            with st.container(border=True):
-                st.warning(f"⚠️ هل أنت متأكد من إرسال الطلبية ({len(visible_auto_lines)} صنف) لفرع **{sel_loc_name_a}** للاعتماد؟")
-                c_yes, c_no = st.columns(2, gap="small")
-                with c_yes:
-                    if st.button("✅ نعم، إرسال الطلبية", type="primary", use_container_width=True, key=f"auto_confirm_yes_{sel_loc_id_a}"):
-                        batch_ref_a = datetime.now().strftime("AUTO-%Y%m%d-%H%M%S")
-                        pdf_rows = []
-                        total_cnt_a = len(visible_auto_lines)
-                        prog_bar = st.progress(0, text=f"جاري إرسال الأصناف... 0 / {total_cnt_a}")
-                        prog_txt = st.empty()
-
-                        for idx_send, ln in enumerate(visible_auto_lines, start=1):
-                            def _safe_num_a(v):
-                                fv = float(v)
-                                return int(round(fv)) if abs(fv - round(fv)) < 1e-9 else fv
-
-                            supabase.table("transfer_requests").insert({
-                                "from_location_id": 1,
-                                "to_location_id": sel_loc_id_a,
-                                "item_id": int(ln["item_id"]),
-                                "supplier_id": ln["supplier_id"],
-                                "batch_id": int(ln["batch_id"]),
-                                "months_requested": float(months_auto),
-                                "kits_requested": _safe_num_a(ln["kits_requested"]),
-                                "tests_requested": _safe_num_a(ln["tests_requested"]),
-                                "status": "pending_gm",
-                                "requested_by": user["id"]
-                            }).execute()
-
-                            log_user_action(
-                                user,
-                                "إرسال طلب صرف أوتوميشن",
-                                "إذن الصرف أوتوميشن",
-                                f"[{batch_ref_a}] طلب صرف {ln['kits_requested']} {ln['unit_name']} ({ln['tests_requested']} {ln['sub_unit_name']}) من صنف ({ln['item_name']}) تشغيلة ({ln['lot_number']})",
-                                sel_loc_name_a
-                            )
-                            req_target_tests = float(ln.get("_m_rate") or 0.0) * float(months_auto)
-                            after_issue_tests = float(ln.get("_cur_sub_item_total") or 0.0) + float(ln.get("tests_requested") or 0.0)
-                            cov_after_txt = format_coverage_months_only(after_issue_tests, float(ln.get("_m_rate") or 0.0)) if float(ln.get("_m_rate") or 0.0) > 0 else "غير محدد"
-                            rem_tests_need = max(0.0, req_target_tests - after_issue_tests)
-                            if rem_tests_need <= 1e-6:
-                                rem_lbl_pdf = "-"
-                            else:
-                                tpk_ref = float(ln.get("tpk") or 1.0)
-                                rem_boxes = int(rem_tests_need // tpk_ref) if tpk_ref > 0 else 0
-                                rem_units = int(round(rem_tests_need - (rem_boxes * tpk_ref))) if tpk_ref > 0 else int(round(rem_tests_need))
-                                parts_rem = []
-                                if rem_boxes > 0:
-                                    parts_rem.append(f"{rem_boxes} {ln['unit_name']}")
-                                if rem_units > 0:
-                                    parts_rem.append(f"{rem_units} {ln['sub_unit_name']}")
-                                rem_lbl_pdf = " + ".join(parts_rem) if parts_rem else f"{int(round(rem_tests_need))} {ln['sub_unit_name']}"
-                            pdf_rows.append({
-                                "اسم الصنف": ln["item_name"],
-                                "الجهاز / الماركة": ln["device_brand"],
-                                "الكمية المطلوبة بالعلبة": ln["qty_box_lbl"],
-                                "الكمية المطلوبة بالوحدة": ln["qty_unit_lbl"],
-                                "مدة التغطية بعد الصرف": cov_after_txt,
-                                "المتبقي": rem_lbl_pdf,
-                            })
-                            prog_bar.progress(idx_send / max(total_cnt_a, 1), text=f"جاري إرسال الأصناف... {idx_send} / {total_cnt_a}")
-                            prog_txt.info(f"📤 تم إرسال الصنف رقم {idx_send} من {total_cnt_a}: **{ln['item_name']}**")
-
-                        pdf_rows.sort(
-                            key=lambda r: (
-                                _alpha_key(r.get("اسم الصنف", "")),
-                                _alpha_key(r.get("الجهاز / الماركة", "")),
-                            )
-                        )
-                        pdf_bytes_a = generate_auto_transfer_pdf(pd.DataFrame(pdf_rows), sel_loc_name_a, next_m_label)
-                        st.session_state["auto_tr_last_pdf"] = pdf_bytes_a
-                        st.session_state["auto_tr_last_pdf_name"] = f"auto_transfer_{sel_loc_name_a}_{next_m_label}_{date.today()}.pdf"
-                        st.session_state["auto_tr_sent_msg"] = f"تم إرسال الطلبية للموافقة ({total_cnt_a} صنف)."
-                        st.session_state["auto_tr_overrides"][loc_ov_key] = {}
-                        st.session_state.pop(confirm_key_a, None)
-                        st.rerun()
-                with c_no:
-                    if st.button("❌ لا، إلغاء", use_container_width=True, key=f"auto_confirm_no_{sel_loc_id_a}"):
-                        st.session_state.pop(confirm_key_a, None)
-                        st.rerun()
-
-        if st.session_state.get("auto_tr_last_pdf"):
-            if st.session_state.get("auto_tr_sent_msg"):
-                st.success(f"✅ {st.session_state['auto_tr_sent_msg']}")
-            _, dl_mid, rst_mid, _ = st.columns([1.3, 1.4, 1.1, 1.3], gap="small")
-            with dl_mid:
+        with st.container(border=True):
+            st.warning(f"🔒 {status_msg_ar}")
+            _, dl_only_col, _ = st.columns([1.6, 1.3, 1.6], gap="small")
+            with dl_only_col:
                 st.download_button(
-                    "📄 تحميل PDF",
-                    data=st.session_state["auto_tr_last_pdf"],
-                    file_name=st.session_state.get("auto_tr_last_pdf_name") or f"auto_transfer_{date.today()}.pdf",
+                    "📄 تحميل PDF الطلبية المرسلة",
+                    data=pdf_bytes_show,
+                    file_name=pdf_name_show,
                     mime="application/pdf",
-                    type="secondary",
+                    type="primary",
                     use_container_width=True,
-                    key="auto_tr_dl_pdf_btn"
+                    key=f"auto_tr_locked_pdf_{sel_loc_id_a}"
                 )
-            with rst_mid:
-                if st.button("🔄 Reset all", use_container_width=True, key="auto_tr_reset_all_btn"):
-                    st.session_state.pop("auto_tr_last_pdf", None)
-                    st.session_state.pop("auto_tr_last_pdf_name", None)
-                    st.session_state.pop("auto_tr_sent_msg", None)
-                    st.session_state["auto_tr_overrides"] = {}
-                    st.session_state.pop("auto_tr_active_edit_key", None)
-                    st.rerun()
+    else:
+        visible_auto_lines = [ln for ln in auto_lines if ln.get("_visible", True)]
+
+        if not auto_lines:
+            st.success(f"✅ رصيد فرع (**{sel_loc_name_a}**) مكتمل ولا يحتاج لأي أصناف إضافية لمدة {months_auto} شهر.")
+        else:
+            # Compute per-item totals (all parameters combined after issue)
+            item_req_sum = {}
+            for ln_t in visible_auto_lines:
+                iid_t = int(ln_t["item_id"])
+                item_req_sum[iid_t] = item_req_sum.get(iid_t, 0.0) + float(ln_t.get("tests_requested") or 0.0)
+
+            hdr_w = [0.35, 1.0, 1.08, 0.58, 0.82, 0.85, 0.68, 0.78, 0.78, 1.08, 0.82, 0.92, 0.85, 0.65]
+            hdr_titles = [
+                "م", "اسم الصنف", "الجهاز / الشركة المصنعة", "النسبة %",
+                "الكمية بالوحدة", "الكمية المطلوبة", "سعة العلبة",
+                "رقم التشغيلة", "تاريخ الصلاحية",
+                "رصيد المخزن الفرعي", "مدة التغطية",
+                "الكمية بعد الصرف", "مدة التغطية بعد الصرف",
+                "تحديث"
+            ]
+            hc = st.columns(hdr_w)
+            for i_h, h_t in enumerate(hdr_titles):
+                with hc[i_h]:
+                    st.markdown(f"<div class='tbl-hdr-cell'>{h_t}</div>", unsafe_allow_html=True)
+
+            seen_item_totals = set()
+            total_lines_cnt = len(visible_auto_lines)
+            for idx_l, ln in enumerate(visible_auto_lines, start=1):
+                iid_cur = int(ln["item_id"])
+                is_first_of_item = (iid_cur not in seen_item_totals)
+                seen_item_totals.add(iid_cur)
+
+                next_same_item = (idx_l < total_lines_cnt and int(visible_auto_lines[idx_l]["item_id"]) == iid_cur)
+                if is_first_of_item:
+                    tot_after_all = float(ln.get("_cur_sub_item_total") or 0.0) + float(item_req_sum.get(iid_cur, 0.0))
+                    tot_after_lbl = f"{fmt_num_exact(tot_after_all)} {ln['sub_unit_name']}"
+                    tot_cov_lbl = format_coverage_months_only(tot_after_all, float(ln.get("_m_rate") or 0.0)) if float(ln.get("_m_rate") or 0.0) > 0 else "غير محدد"
+                else:
+                    tot_after_lbl = "&nbsp;"
+                    tot_cov_lbl = "&nbsp;"
+
+                m_b_top = "border-top:none; border-top-left-radius:0; border-top-right-radius:0;" if not is_first_of_item else ""
+                m_b_bot = "border-bottom:none; border-bottom-left-radius:0; border-bottom-right-radius:0; margin-bottom:-6px; padding-bottom:16px;" if next_same_item else ""
+                merge_cell_style = f"background:#f0fdf4; {m_b_top} {m_b_bot}"
+
+                rc = st.columns(hdr_w)
+                with rc[0]:
+                    st.markdown(f"<div class='tbl-row-cell' style='font-weight:800;'>{idx_l}</div>", unsafe_allow_html=True)
+                with rc[1]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:800;'>{ln['item_name']}</div>", unsafe_allow_html=True)
+                with rc[2]:
+                    st.markdown(f"<div class='tbl-row-cell'>{ln['device_brand']}</div>", unsafe_allow_html=True)
+                with rc[3]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0284c7; font-weight:800;'>{ln['pct_lbl']}</div>", unsafe_allow_html=True)
+                with rc[4]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0d9488; font-weight:800;'>{ln['qty_unit_lbl']}</div>", unsafe_allow_html=True)
+                with rc[5]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0e4d92; font-weight:900;'>{ln['qty_box_lbl']}</div>", unsafe_allow_html=True)
+                with rc[6]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#475569; font-weight:800;'>{ln['tpk']} {ln['sub_unit_name']}</div>", unsafe_allow_html=True)
+                with rc[7]:
+                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['lot_number']}</div>", unsafe_allow_html=True)
+                with rc[8]:
+                    st.markdown(f"<div class='tbl-row-cell' dir='ltr'>{ln['expiry_date']}</div>", unsafe_allow_html=True)
+                with rc[9]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0f172a; font-weight:800;'>{ln['sub_stock_lbl']}</div>", unsafe_allow_html=True)
+                with rc[10]:
+                    st.markdown(f"<div class='tbl-row-cell' style='color:#0369a1; font-weight:800;'>{ln['sub_cov_txt']}</div>", unsafe_allow_html=True)
+                with rc[11]:
+                    st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#166534; font-weight:900;'>{tot_after_lbl}</div>", unsafe_allow_html=True)
+                with rc[12]:
+                    st.markdown(f"<div class='tbl-row-cell' style='{merge_cell_style} color:#16a34a; font-weight:900;'>{tot_cov_lbl}</div>", unsafe_allow_html=True)
+                with rc[13]:
+                    if st.button("تحديث", key=f"auto_upd_btn_{idx_l}_{ln['_line_key']}", use_container_width=True):
+                        st.session_state["auto_tr_active_edit_key"] = ln["_line_key"]
+                        if hasattr(st, "dialog"):
+                            open_auto_update_dialog(ln)
+
+            if not hasattr(st, "dialog") and st.session_state.get("auto_tr_active_edit_key"):
+                t_k = st.session_state["auto_tr_active_edit_key"]
+                t_obj = next((x for x in auto_lines if x["_line_key"] == t_k), None)
+                if t_obj:
+                    with st.container(border=True):
+                        _render_auto_update_form(t_obj)
+
+            hidden_cnt_a = len(auto_lines) - len(visible_auto_lines)
+            if hidden_cnt_a > 0:
+                st.caption(f"ℹ️ يوجد **{hidden_cnt_a}** بند مخفي مؤقتاً في هذا الفرع.")
+
+            st.markdown("<br>", unsafe_allow_html=True)
+            act_c1, act_c2, act_c3 = st.columns([1.6, 1.2, 1.6], gap="small")
+            confirm_key_a = f"auto_tr_confirm_send_{sel_loc_id_a}"
+            with act_c2:
+                if st.button("🚀 إرسال الطلبية للموافقة", type="primary", use_container_width=True, key="auto_send_approve_btn"):
+                    if not visible_auto_lines:
+                        st.error("❌ لا توجد بنود ظاهرة لإرسالها.")
+                    else:
+                        st.session_state[confirm_key_a] = True
+                        st.rerun()
+
+            if st.session_state.get(confirm_key_a):
+                with st.container(border=True):
+                    st.warning(f"⚠️ هل أنت متأكد من إرسال الطلبية ({len(visible_auto_lines)} صنف) لفرع **{sel_loc_name_a}** للاعتماد؟")
+                    c_yes, c_no = st.columns(2, gap="small")
+                    with c_yes:
+                        if st.button("✅ نعم، إرسال الطلبية", type="primary", use_container_width=True, key=f"auto_confirm_yes_{sel_loc_id_a}"):
+                            batch_ref_a = datetime.now().strftime("AUTO-%Y%m%d-%H%M%S")
+                            pdf_rows = []
+                            total_cnt_a = len(visible_auto_lines)
+                            prog_bar = st.progress(0, text=f"جاري إرسال الأصناف... 0 / {total_cnt_a}")
+                            prog_txt = st.empty()
+
+                            for idx_send, ln in enumerate(visible_auto_lines, start=1):
+                                def _safe_num_a(v):
+                                    fv = float(v)
+                                    return int(round(fv)) if abs(fv - round(fv)) < 1e-9 else fv
+
+                                supabase.table("transfer_requests").insert({
+                                    "from_location_id": 1,
+                                    "to_location_id": sel_loc_id_a,
+                                    "item_id": int(ln["item_id"]),
+                                    "supplier_id": ln["supplier_id"],
+                                    "batch_id": int(ln["batch_id"]),
+                                    "months_requested": float(months_auto),
+                                    "kits_requested": _safe_num_a(ln["kits_requested"]),
+                                    "tests_requested": _safe_num_a(ln["tests_requested"]),
+                                    "status": "pending_gm",
+                                    "requested_by": user["id"]
+                                }).execute()
+
+                                log_user_action(
+                                    user,
+                                    "إرسال طلب صرف أوتوميشن",
+                                    "إذن الصرف أوتوميشن",
+                                    f"[{batch_ref_a}] طلب صرف {ln['kits_requested']} {ln['unit_name']} ({ln['tests_requested']} {ln['sub_unit_name']}) من صنف ({ln['item_name']}) تشغيلة ({ln['lot_number']})",
+                                    sel_loc_name_a
+                                )
+                                req_target_tests = float(ln.get("_m_rate") or 0.0) * float(months_auto)
+                                after_issue_tests = float(ln.get("_cur_sub_item_total") or 0.0) + float(ln.get("tests_requested") or 0.0)
+                                cov_after_txt = format_coverage_months_only(after_issue_tests, float(ln.get("_m_rate") or 0.0)) if float(ln.get("_m_rate") or 0.0) > 0 else "غير محدد"
+                                rem_tests_need = max(0.0, req_target_tests - after_issue_tests)
+                                if rem_tests_need <= 1e-6:
+                                    rem_lbl_pdf = "-"
+                                else:
+                                    tpk_ref = float(ln.get("tpk") or 1.0)
+                                    rem_boxes = int(rem_tests_need // tpk_ref) if tpk_ref > 0 else 0
+                                    rem_units = int(round(rem_tests_need - (rem_boxes * tpk_ref))) if tpk_ref > 0 else int(round(rem_tests_need))
+                                    parts_rem = []
+                                    if rem_boxes > 0:
+                                        parts_rem.append(f"{rem_boxes} {ln['unit_name']}")
+                                    if rem_units > 0:
+                                        parts_rem.append(f"{rem_units} {ln['sub_unit_name']}")
+                                    rem_lbl_pdf = " + ".join(parts_rem) if parts_rem else f"{int(round(rem_tests_need))} {ln['sub_unit_name']}"
+                                pdf_rows.append({
+                                    "اسم الصنف": ln["item_name"],
+                                    "الجهاز / الماركة": ln["device_brand"],
+                                    "الكمية المطلوبة بالعلبة": ln["qty_box_lbl"],
+                                    "الكمية المطلوبة بالوحدة": ln["qty_unit_lbl"],
+                                    "مدة التغطية بعد الصرف": cov_after_txt,
+                                    "المتبقي": rem_lbl_pdf,
+                                })
+                                prog_bar.progress(idx_send / max(total_cnt_a, 1), text=f"جاري إرسال الأصناف... {idx_send} / {total_cnt_a}")
+                                prog_txt.info(f"📤 تم إرسال الصنف رقم {idx_send} من {total_cnt_a}: **{ln['item_name']}**")
+
+                            pdf_rows.sort(
+                                key=lambda r: (
+                                    _alpha_key(r.get("اسم الصنف", "")),
+                                    _alpha_key(r.get("الجهاز / الماركة", "")),
+                                )
+                            )
+                            pdf_bytes_a = generate_auto_transfer_pdf(pd.DataFrame(pdf_rows), sel_loc_name_a, next_m_label)
+                            st.session_state["auto_tr_last_pdf"] = pdf_bytes_a
+                            st.session_state["auto_tr_last_pdf_name"] = f"auto_transfer_{sel_loc_name_a}_{next_m_label}_{date.today()}.pdf"
+                            st.session_state["auto_tr_sent_msg"] = f"تم إرسال الطلبية للموافقة ({total_cnt_a} صنف)."
+                            st.session_state["auto_tr_overrides"][loc_ov_key] = {}
+                            st.session_state.pop(confirm_key_a, None)
+                            st.rerun()
+                    with c_no:
+                        if st.button("❌ لا، إلغاء", use_container_width=True, key=f"auto_confirm_no_{sel_loc_id_a}"):
+                            st.session_state.pop(confirm_key_a, None)
+                            st.rerun()
+
+            if st.session_state.get("auto_tr_last_pdf"):
+                if st.session_state.get("auto_tr_sent_msg"):
+                    st.success(f"✅ {st.session_state['auto_tr_sent_msg']}")
+                _, dl_mid, rst_mid, _ = st.columns([1.3, 1.4, 1.1, 1.3], gap="small")
+                with dl_mid:
+                    st.download_button(
+                        "📄 تحميل PDF",
+                        data=st.session_state["auto_tr_last_pdf"],
+                        file_name=st.session_state.get("auto_tr_last_pdf_name") or f"auto_transfer_{date.today()}.pdf",
+                        mime="application/pdf",
+                        type="secondary",
+                        use_container_width=True,
+                        key="auto_tr_dl_pdf_btn"
+                    )
+                with rst_mid:
+                    if st.button("🔄 Reset all", use_container_width=True, key="auto_tr_reset_all_btn"):
+                        st.session_state.pop("auto_tr_last_pdf", None)
+                        st.session_state.pop("auto_tr_last_pdf_name", None)
+                        st.session_state.pop("auto_tr_sent_msg", None)
+                        st.session_state["auto_tr_overrides"] = {}
+                        st.session_state.pop("auto_tr_active_edit_key", None)
+                        st.rerun()
 
 # =========================================================================
 # 11. الموافقات (عرض الأصناف المطلوبة بوضوح وإمكانية الموافقة عليها)
